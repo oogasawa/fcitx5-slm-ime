@@ -12,9 +12,13 @@ are read at random positions, and only the text column of those row groups is do
 of up to --run-length neighbouring sentences is taken. A sentence is used only if it looks like ordinary
 Japanese prose (see good_sentence); a run ends at the first sentence that is not.
 
-Usage: make_chunks.py OUT_DIR [--row-groups-per-file 3] [--seed 1] [--run-length 10] [--chunk-sentences 450]
-                      [--target-sentences 3300000] [--max-files N] [--first-chunk N] [--exclude DIR]
-Besides the chunk files, OUT_DIR/provenance.tsv tells for every run: chunk, page, document id, URL, dump.
+Usage: make_chunks.py OUT_DIR [--revision main] [--row-groups-per-file 3] [--seed 1] [--run-length 10]
+                      [--chunk-sentences 450] [--target-sentences 3300000] [--max-files N] [--first-chunk N]
+                      [--exclude DIR]
+--revision is a branch, tag or commit of the data set on Hugging Face. It is turned into a commit before anything is
+read, and every file is read at that commit, so that the same arguments take the same sample again later.
+Besides the chunk files, OUT_DIR/provenance.tsv tells for every run: chunk, page, document id, URL, dump, and
+OUT_DIR/source.tsv tells the data set, the revision that was asked for and the commit that was read.
 To add a second sample to a first one, give another --seed, a --first-chunk past the names of the first sample (the
 names must still start with fw_), and --exclude the directory of the first sample: its documents (provenance.tsv)
 and its sentences (fw_*.tsv) are not taken again.
@@ -29,9 +33,10 @@ import sys
 import time
 
 import pyarrow.parquet as pq
-from huggingface_hub import HfFileSystem
+from huggingface_hub import HfApi, HfFileSystem
 
-REPO_DIR = "datasets/HuggingFaceFW/fineweb-2/data/jpn_Jpan/train"
+REPO_ID = "HuggingFaceFW/fineweb-2"
+DATA_DIR = "data/jpn_Jpan/train"
 SENTENCE = re.compile(r"[^。！？]*[。！？]+[」』）)]*|[^。！？]+$")
 URLISH = re.compile(r"https?:|www\.|@|\.com|\.jp/|©|&#|&[a-z]+;")
 REPEAT = re.compile(r"(.)\1{4,}")
@@ -158,6 +163,7 @@ class ChunkWriter:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out_dir")
+    ap.add_argument("--revision", default="main", help="a branch, tag or commit of the data set (default: main)")
     ap.add_argument("--row-groups-per-file", type=int, default=3)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--run-length", type=int, default=10)
@@ -169,8 +175,13 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
 
+    commit = HfApi().dataset_info(REPO_ID, revision=args.revision).sha
+    with open(os.path.join(args.out_dir, "source.tsv"), "w", encoding="utf-8") as src:
+        src.write("dataset\trevision\tcommit\n%s\t%s\t%s\n" % (REPO_ID, args.revision, commit))
+    print("dataset %s, revision %s, commit %s" % (REPO_ID, args.revision, commit), flush=True)
     fs = HfFileSystem()
-    files = sorted(p for p in fs.ls(REPO_DIR, detail=False) if p.endswith(".parquet"))
+    files = sorted(p for p in fs.ls("datasets/%s@%s/%s" % (REPO_ID, commit, DATA_DIR), detail=False)
+                   if p.endswith(".parquet"))
     if args.max_files:
         files = files[:args.max_files]
     writer = ChunkWriter(args.out_dir, args.chunk_sentences, args.first_chunk)
