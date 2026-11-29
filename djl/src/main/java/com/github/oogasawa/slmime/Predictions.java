@@ -45,6 +45,8 @@ final class Predictions {
     static final int KEY_CHARS = 6;
     /** A prediction adds at least this many kana to what was typed. */
     static final int FEWEST_MORE = 2;
+    /** A match from the tail of the reading typed covers at least this many kana of it. */
+    static final int MIN_TAIL = 4;
     static final double HALF_LIFE_DAYS = 90;
     private static final double DAY_MS = 24 * 60 * 60 * 1000.0;
 
@@ -158,6 +160,51 @@ final class Predictions {
             out.add(s.text());
         }
         return new ArrayList<>(out);
+    }
+
+    /** A prediction found by the tail of the reading typed: its text, where in the reading it was found
+     *  ({@code from}, in code points) and the reading stored for it. */
+    record Hit(String text, int from, String reading) {
+    }
+
+    /**
+     * The predictions for the reading typed so far, found from every position of it that leaves {@link #MIN_TAIL}
+     * kana or more: the tail from there is matched with the readings kept, as {@link #predict} matches the whole
+     * reading. A reading kept begins at the head of a bunsetsu, so a position that is not one finds little. The
+     * longest tail comes first ({@code from} small, so a match of the whole reading comes before all), then the
+     * heaviest, then the shortest text; a text found from more than one position is kept once, from the longest.
+     */
+    List<Hit> predictTail(String typed, int limit, long now) {
+        int[] chars = typed.codePoints().toArray();
+        record Scored(Hit hit, double weight) {
+        }
+        List<Scored> scored = new ArrayList<>();
+        for (int from = 0; chars.length - from >= MIN_TAIL; from++) {
+            String tail = new String(chars, from, chars.length - from);
+            int tailLength = chars.length - from;
+            for (var entry : byReading.subMap(tail, true, tail + Character.MAX_VALUE, false).entrySet()) {
+                if (entry.getKey().codePointCount(0, entry.getKey().length()) < tailLength + FEWEST_MORE) {
+                    continue;
+                }
+                for (var t : entry.getValue().entrySet()) {
+                    scored.add(new Scored(new Hit(t.getKey(), from, entry.getKey()), decayed(t.getValue(), now)));
+                }
+            }
+        }
+        scored.sort(Comparator.<Scored>comparingInt(s -> s.hit().from())
+                .thenComparing(Comparator.comparingDouble(Scored::weight).reversed())
+                .thenComparingInt(s -> s.hit().text().length()));
+        Set<String> seen = new java.util.HashSet<>();
+        List<Hit> out = new ArrayList<>();
+        for (Scored s : scored) {
+            if (out.size() == limit) {
+                break;
+            }
+            if (seen.add(s.hit().text())) {
+                out.add(s.hit());
+            }
+        }
+        return out;
     }
 
     /** How many texts are kept. */
