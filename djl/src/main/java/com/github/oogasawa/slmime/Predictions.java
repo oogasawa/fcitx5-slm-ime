@@ -207,6 +207,11 @@ final class Predictions {
         return out;
     }
 
+    /** The readings kept, for the timing run by hand ({@code PredictionTailTiming}). */
+    List<String> readingsForTiming() {
+        return new ArrayList<>(byReading.keySet());
+    }
+
     /** How many texts are kept. */
     int size() {
         return texts;
