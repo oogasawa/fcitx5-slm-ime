@@ -82,6 +82,11 @@ add_executable(char-kinds-test test/char-kinds-test.cpp)
 target_include_directories(char-kinds-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME char-kinds-test COMMAND char-kinds-test)
 
+# Tests that need no fcitx5: the complete kana of the reading, the predictions that stay right, the text committed
+add_executable(prediction-tail-test test/prediction-tail-test.cpp)
+target_include_directories(prediction-tail-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME prediction-tail-test COMMAND prediction-tail-test)
+
 # Tests of the key binding profiles (the fcitx5 utilities read the keys)
 add_executable(key-actions-test test/key-actions-test.cpp)
 target_include_directories(key-actions-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

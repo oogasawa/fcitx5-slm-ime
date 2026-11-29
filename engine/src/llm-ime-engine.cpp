@@ -2,6 +2,7 @@
 #include "char-kinds.h"
 #include "committed-text.h"
 #include "corrections.h"
+#include "prediction-tail.h"
 #include "romaji.h"
 #include "slm-ime-config.h"
 #include <fcitx-config/iniparser.h>
@@ -484,18 +485,21 @@ private:
         }
 
         // While the predictions of the reading typed so far are shown, Down and Up choose one and Tab commits it;
-        // after Down or Up, Return commits the one chosen too (before, Return commits the reading as it is)
-        if (!predictions_.empty() && predictionsFor_ == romajiToHiragana(state->buffer_.userInput())) {
+        // after Down or Up, Return commits the one chosen too (before, Return commits the reading as it is).
+        // A romaji consonant still pending is not part of the reading they are for. A prediction found from the tail
+        // of the reading is committed after the conversion of the head: until it has come, Tab does nothing, and
+        // Return commits the reading as it is.
+        if (!predictions_.empty() && predictionsFor_ == completeKana(romajiToHiragana(state->buffer_.userInput()))) {
             int n = static_cast<int>(predictions_.size());
             if (key.check(Key(FcitxKey_Down)) || key.check(Key(FcitxKey_Up))) {
                 predictionIndex_ = (predictionIndex_ + (key.check(Key(FcitxKey_Down)) ? 1 : n - 1)) % n;
                 predictionChosen_ = true;
-                showPredictions(ic);
-                ic->updateUserInterface(UserInterfaceComponent::InputPanel);
+                updatePreedit(ic, state);
                 event.filterAndAccept();
                 return;
             }
-            if (key.check(Key(FcitxKey_Tab)) || (predictionChosen_ && key.check(Key(FcitxKey_Return)))) {
+            if (key.check(Key(FcitxKey_Tab)) ||
+                (predictionChosen_ && predictionIsReady(predictionIndex_) && key.check(Key(FcitxKey_Return)))) {
                 commitPrediction(ic, predictionIndex_);
                 event.filterAndAccept();
                 return;
@@ -1423,24 +1427,49 @@ private:
 
         if (state->buffer_.size() > 0) {
             std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+            // The predictions are for the kana of the reading: a romaji consonant still pending (おせわなk) is not
+            // one, and the predictions shown stay while it is
+            const std::string typed = completeKana(hiragana);
+            const bool predicting = utf8CharCount(typed) >= 5;
+
+            // Predictions of the server for the reading typed so far: asked for on another thread, and shown when
+            // they come for the reading still typed. Those already shown are kept, as far as the kana typed since
+            // are the next kana of their readings, until the answer for the longer reading comes.
+            if (predicting && predictionsFor_ != typed) {
+                if (!predictions_.empty() && startsWith(typed, predictionsFor_)) {
+                    predictions_ = narrowedTo(predictions_, predictionsFor_, typed);
+                    predictionsFor_ = typed;
+                    if (predictionIndex_ >= static_cast<int>(predictions_.size())) {
+                        predictionIndex_ = 0;
+                        predictionChosen_ = false;
+                    }
+                }
+                requestPredictions(ic, typed);
+            }
+
             Text preedit;
             preedit.append(hiragana,
                            TextFormatFlag::Underline);
             preedit.setCursor(shownCursorBytes(state->buffer_.userInput(), state->buffer_.cursor()));
+            // What Tab commits, after the reading: in the client preedit the application shows it after the cursor
+            // (DontCommit: it is not text of the application), else the panel does
+            const bool shown = predicting && predictionsFor_ == typed && !predictions_.empty();
+            if (shown) {
+                const Prediction &chosen = predictions_[predictionIndex_];
+                const std::string ghost = ghostText(chosen, convertedHeadOf(chosen));
+                if (!ghost.empty()) {
+                    TextFormatFlags flags = TextFormatFlag::DontCommit;
+                    flags |= TextFormatFlag::Italic;
+                    preedit.append(ghost, flags);
+                }
+            }
             if (ic->capabilityFlags().test(CapabilityFlag::Preedit)) {
                 panel.setClientPreedit(preedit);
             } else {
                 panel.setPreedit(preedit);
             }
-
-            // Predictions of the server for the reading typed so far: asked for on another thread, and shown when
-            // they come for the reading still typed
-            if (utf8CharCount(hiragana) >= 5) {
-                if (predictionsFor_ == hiragana) {
-                    showPredictions(ic);
-                } else {
-                    requestPredictions(ic, hiragana);
-                }
+            if (shown) {
+                showPredictions(ic);
             }
         }
         ic->updatePreedit();
@@ -1472,14 +1501,23 @@ private:
         predicting_ = true;
         auto ref = ic->watch();
         runInBackground([this, ref, hiragana]() {
-            std::vector<std::string> found;
+            std::vector<Prediction> found;
             try {
                 llm_ime::HttpClient client(kDaemonUrl);
-                json resp = client.get("/api/predict?prefix=" + urlEncode(hiragana) + "&limit=5");
+                // tail=1: the reading is matched from its tail too, and each answer says from which kana
+                json resp = client.get("/api/predict?prefix=" + urlEncode(hiragana) + "&limit=5&tail=1");
                 if (resp.is_array()) {
                     for (auto &r : resp) {
                         if (r.contains("candidate") && r["candidate"].is_string()) {
-                            found.push_back(r["candidate"].get<std::string>());
+                            Prediction p;
+                            p.text = r["candidate"].get<std::string>();
+                            if (r.contains("from") && r["from"].is_number_integer()) {
+                                p.from = r["from"].get<int>();
+                            }
+                            if (r.contains("reading") && r["reading"].is_string()) {
+                                p.reading = r["reading"].get<std::string>();
+                            }
+                            found.push_back(std::move(p));
                         }
                     }
                 }
@@ -1492,19 +1530,19 @@ private:
                 predictionsFor_ = hiragana;
                 predictionIndex_ = 0;
                 predictionChosen_ = false;
+                headFailed_.clear();
                 if (auto *ic = ref.get()) {
                     auto *state = ic->propertyFor(&factory_);
                     if (!state->converting_ && state->buffer_.size() > 0 &&
-                        romajiToHiragana(state->buffer_.userInput()) == hiragana) {
-                        showPredictions(ic);
-                        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
+                        completeKana(romajiToHiragana(state->buffer_.userInput())) == hiragana) {
+                        updatePreedit(ic, state);
                     }
                 }
                 if (auto *next = predictNext_.get()) {
                     predictNext_.unwatch();
                     auto *state = next->propertyFor(&factory_);
                     if (!state->converting_ && state->buffer_.size() > 0) {
-                        std::string typed = romajiToHiragana(state->buffer_.userInput());
+                        std::string typed = completeKana(romajiToHiragana(state->buffer_.userInput()));
                         if (typed != hiragana && utf8CharCount(typed) >= 5) {
                             requestPredictions(next, typed);
                         }
@@ -1515,7 +1553,9 @@ private:
     }
 
     // The predictions for the reading typed so far as a list under it, told from the candidates of a conversion
-    // by the mark » where those have their numbers, and by italics; the one chosen with Down and Up is highlighted
+    // by the mark » where those have their numbers, and by italics; the one chosen with Down and Up is highlighted.
+    // A prediction found from the tail of the reading is shown after its head as converted; while the head is
+    // not converted, after it as typed, and with the mark … in place of », as it cannot be committed yet.
     void showPredictions(InputContext *ic) {
         if (predictions_.empty()) {
             return;
@@ -1523,12 +1563,89 @@ private:
         auto candidateList = std::make_unique<CommonCandidateList>();
         candidateList->setPageSize(5);
         candidateList->setLayoutHint(CandidateLayoutHint::Vertical);
+        std::vector<std::string> labels;
         for (int i = 0; i < (int)predictions_.size(); i++) {
-            candidateList->append<PredictionWord>(this, Text(predictions_[i], TextFormatFlag::Italic), i);
+            const Prediction &p = predictions_[i];
+            candidateList->append<PredictionWord>(
+                this, Text(listedText(p, predictionsFor_, convertedHeadOf(p)), TextFormatFlag::Italic), i);
+            labels.push_back(predictionIsReady(i) ? "» " : "… ");
         }
-        candidateList->setLabels(std::vector<std::string>(predictions_.size(), "» "));
+        candidateList->setLabels(labels);
         candidateList->setGlobalCursorIndex(predictionIndex_);
         ic->inputPanel().setCandidateList(std::move(candidateList));
+        convertHeadOfChosen(ic);
+    }
+
+    // The head of the reading as converted for a prediction found from its tail, once it has come; else empty
+    std::string convertedHeadOf(const Prediction &p) const {
+        if (!needsHead(p)) {
+            return "";
+        }
+        auto it = headConverted_.find(headOf(predictionsFor_, p.from));
+        return it == headConverted_.end() ? "" : it->second;
+    }
+
+    // Whether the prediction at `index` can be committed now: not a prediction from the tail whose head is waiting
+    bool predictionIsReady(int index) const {
+        if (index < 0 || index >= (int)predictions_.size()) {
+            return false;
+        }
+        const Prediction &p = predictions_[index];
+        return !needsHead(p) || !convertedHeadOf(p).empty();
+    }
+
+    // Asks the model, on another thread, for the conversion of the head of the reading for the prediction chosen if
+    // it is found from the tail, so that what Tab commits can be shown before it is committed. One head at a time;
+    // a head that failed is not asked again until new predictions come.
+    void convertHeadOfChosen(InputContext *ic) {
+        if (predictionIndex_ < 0 || predictionIndex_ >= (int)predictions_.size()) {
+            return;
+        }
+        const Prediction &p = predictions_[predictionIndex_];
+        if (!needsHead(p)) {
+            return;
+        }
+        const std::string head = headOf(predictionsFor_, p.from);
+        if (head.empty() || headConverted_.count(head) || headFailed_.count(head) || !headAsking_.empty()) {
+            return;
+        }
+        headAsking_ = head;
+        const std::string context = textBeforeCursor(ic, ic->propertyFor(&factory_));
+        auto ref = ic->watch();
+        runInBackground([this, ref, head, context]() {
+            std::string converted;
+            try {
+                llm_ime::HttpClient client(kDaemonUrl);
+                json req = {{"input", head}};
+                if (!context.empty()) {
+                    req["context"] = context;
+                }
+                json resp = client.post("/api/convert", req);
+                if (resp.contains("candidates") && resp["candidates"].is_array() && !resp["candidates"].empty() &&
+                    resp["candidates"][0].is_string()) {
+                    converted = resp["candidates"][0].get<std::string>();
+                } else if (resp.contains("output") && resp["output"].is_string()) {
+                    converted = resp["output"].get<std::string>();
+                }
+            } catch (const std::exception &) {
+                // not converted: the prediction is not committed
+            }
+            dispatcher_.schedule([this, ref, head, converted = std::move(converted)]() {
+                headAsking_.clear();
+                if (converted.empty()) {
+                    headFailed_.insert(head);
+                } else {
+                    headConverted_[head] = converted;
+                }
+                if (auto *ic = ref.get()) {
+                    auto *state = ic->propertyFor(&factory_);
+                    if (!state->converting_ && state->buffer_.size() > 0 &&
+                        completeKana(romajiToHiragana(state->buffer_.userInput())) == predictionsFor_) {
+                        updatePreedit(ic, state);
+                    }
+                }
+            });
+        });
     }
 
 public:
@@ -1536,10 +1653,12 @@ public:
     void commitPrediction(InputContext *ic, int index) {
         auto *state = ic->propertyFor(&factory_);
         if (index < 0 || index >= (int)predictions_.size() || state->converting_ || state->buffer_.size() == 0 ||
-            predictionsFor_ != romajiToHiragana(state->buffer_.userInput())) {
+            predictionsFor_ != completeKana(romajiToHiragana(state->buffer_.userInput())) ||
+            !predictionIsReady(index)) {
             return;
         }
-        std::string text = predictions_[index];
+        // The text the user saw after the reading; a consonant pending is dropped with the reading
+        std::string text = committedText(predictions_[index], convertedHeadOf(predictions_[index]));
         ic->commitString(text);
         rememberCommitted(ic, state, text);
         resetState(ic, state);
@@ -1653,6 +1772,8 @@ private:
         state->llmMode_ = false;
         state->fullHiragana_.clear();
         state->offered_.clear();
+        headConverted_.clear();
+        headFailed_.clear();
 
         auto &panel = ic->inputPanel();
         panel.reset();
@@ -1812,8 +1933,13 @@ private:
     llm_ime::HttpClient predictClient_;
     // The predictions of the server and the reading they are for; whether one is being asked for, and the input
     // context whose reading is to be asked for after it
-    std::vector<std::string> predictions_;
+    std::vector<Prediction> predictions_;
     std::string predictionsFor_;
+    // The heads of the reading as the model converted them, for the predictions found from the tail of it; the heads
+    // it did not convert; the head it is converting now (empty if none)
+    std::map<std::string, std::string> headConverted_;
+    std::set<std::string> headFailed_;
+    std::string headAsking_;
     bool predicting_ = false;
     int predictionIndex_ = 0;  // the prediction chosen with Down and Up
     bool predictionChosen_ = false;  // whether Down or Up was pressed since the predictions came
