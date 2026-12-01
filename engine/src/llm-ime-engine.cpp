@@ -2,6 +2,7 @@
 #include "char-kinds.h"
 #include "committed-text.h"
 #include "corrections.h"
+#include "live-conversion.h"
 #include "romaji.h"
 #include "slm-ime-config.h"
 #include <fcitx-config/iniparser.h>
@@ -169,6 +170,12 @@ public:
         size_t erased = 0;  // characters erased from its end since
     };
     PendingRecord pendingRecord_;
+
+    // Live conversion: the conversion of the start of the reading, shown in its place; how long the reading was when
+    // it was last asked for; whether an answer is still to come
+    LiveConversion live_;
+    size_t liveAskedAt_ = 0;
+    bool liveAsking_ = false;
 
     // The keys wait here while the model computes an answer one of them needs, and are handled in order when it
     // comes. The answers of the key being handled, by request.
@@ -525,7 +532,7 @@ private:
 
         // Commit the reading as hiragana
         if (is(key, Action::Commit)) {
-            std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+            std::string hiragana = shownReading(state);
             ic->commitString(hiragana);
             rememberCommitted(ic, state, hiragana);
             resetState(ic, state);
@@ -1423,10 +1430,22 @@ private:
 
         if (state->buffer_.size() > 0) {
             std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+            size_t chars = utf8CharCount(hiragana);
+            if (chars < state->liveAskedAt_) {
+                // erased below where it was asked for: asked for again when it grows long again
+                state->liveAskedAt_ = 0;
+                state->live_ = {};
+            }
+            std::string shown = shownReading(state);
             Text preedit;
-            preedit.append(hiragana,
+            preedit.append(shown,
                            TextFormatFlag::Underline);
-            preedit.setCursor(shownCursorBytes(state->buffer_.userInput(), state->buffer_.cursor()));
+            if (shown == hiragana) {
+                preedit.setCursor(shownCursorBytes(state->buffer_.userInput(), state->buffer_.cursor()));
+            } else {
+                preedit.setCursor(shown.size());
+            }
+            requestLiveConversion(ic, state, hiragana);
             if (ic->capabilityFlags().test(CapabilityFlag::Preedit)) {
                 panel.setClientPreedit(preedit);
             } else {
@@ -1445,6 +1464,69 @@ private:
         }
         ic->updatePreedit();
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
+    }
+
+    // What the reading is shown as: with the live conversion of its start when the cursor is at its end (a cursor
+    // inside it edits the kana, which are then shown)
+    std::string shownReading(LlmImeState *state) const {
+        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+        if (state->buffer_.cursor() != state->buffer_.userInput().size()) {
+            return hiragana;
+        }
+        return liveShown(hiragana, state->live_);
+    }
+
+    // Asks the server, on another thread, for the conversion of the reading once it is long enough (see
+    // live-conversion.h), one request at a time; shown when it comes, if the reading still starts with what was asked.
+    void requestLiveConversion(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
+        size_t chars = utf8CharCount(hiragana);
+        if (state->liveAsking_ || state->converting_ ||
+            !wantsLiveConversion(chars, state->liveAskedAt_, static_cast<size_t>(*config_.liveConversionChars))) {
+            return;
+        }
+        // a letter still waiting for the rest of its kana (the k of か) is not a reading
+        unsigned char last = hiragana.empty() ? 0 : static_cast<unsigned char>(hiragana.back());
+        if (last < 0x80) {
+            return;
+        }
+        state->liveAsking_ = true;
+        state->liveAskedAt_ = chars;
+        json req = {{"input", hiragana}};
+        std::string context = textBeforeCursor(ic, state);
+        if (!context.empty()) {
+            req["context"] = context;
+        }
+        auto ref = ic->watch();
+        runInBackground([this, ref, hiragana, req]() {
+            std::string text;
+            try {
+                llm_ime::HttpClient client(kDaemonUrl);
+                json resp = client.post("/api/convert", req);
+                if (resp.contains("output") && resp["output"].is_string()) {
+                    text = resp["output"].get<std::string>();
+                }
+            } catch (const std::exception &) {
+                // nothing is shown when the server does not answer
+            }
+            dispatcher_.schedule([this, ref, hiragana, text = std::move(text)]() {
+                auto *ic = ref.get();
+                if (ic == nullptr) {
+                    return;
+                }
+                auto *state = ic->propertyFor(&factory_);
+                state->liveAsking_ = false;
+                if (state->converting_ || state->buffer_.size() == 0) {
+                    return;
+                }
+                LiveConversion live{hiragana, text};
+                if (text.empty() || text == hiragana ||
+                    !liveConversionApplies(romajiToHiragana(state->buffer_.userInput()), live)) {
+                    return;
+                }
+                state->live_ = std::move(live);
+                updatePreedit(ic, state);
+            });
+        });
     }
 
     // Percent-encode a UTF-8 string for use in URL query parameters
@@ -1653,6 +1735,8 @@ private:
         state->llmMode_ = false;
         state->fullHiragana_.clear();
         state->offered_.clear();
+        state->live_ = {};
+        state->liveAskedAt_ = 0;
 
         auto &panel = ic->inputPanel();
         panel.reset();

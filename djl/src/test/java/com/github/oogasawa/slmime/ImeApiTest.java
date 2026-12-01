@@ -232,6 +232,66 @@ class ImeApiTest {
         assertEquals("せいどがよ", readings.toString());
     }
 
+    /** An api with the reading check of the kana, whose model answers with {@code model} and whose dictionary
+     *  converts with {@code dictionary}. */
+    private static ImeApi checked(ImeApi.Converter model, ImeApi.Converter dictionary, UserHistory history) {
+        return new ImeApi(model, CandidateSource.NONE, new com.scivicslab.pojoactor.core.ActorRef<>("history", history),
+                ImeApi.Scorer.NONE, 0, HistoryMode.HINTS, new ReadingCheck(null), dictionary);
+    }
+
+    @Test
+    void anAnswerThatDoesNotSayWhatWasTypedIsAskedForAgainWithoutTheTextBefore() {
+        List<String> contexts = new java.util.ArrayList<>();
+        ImeApi api = checked((k, c) -> {
+            contexts.add(c);
+            return c.isEmpty() ? "今ちょうど" : "今ちょうと";
+        }, (k, c) -> "いま|ちょうど", UserHistory.inMemory());
+        String body = "{\"input\":\"いまちょうど\",\"context\":\"あと\"}";
+        assertEquals("今ちょうど", parse(call(() -> api.convert(body))).get("output").getAsString());
+        assertEquals(List.of("あと", ""), contexts);
+    }
+
+    @Test
+    void whenTheModelAgainDoesNotSayWhatWasTypedTheDictionarysConversionIsTaken() {
+        ImeApi api = checked((k, c) -> "今ちょうと", (k, c) -> "今|ちょうど", UserHistory.inMemory());
+        var segments = parse(call(() -> api.segmentConvert("{\"input\":\"いまちょうど\",\"context\":\"あと\"}")))
+                .getAsJsonArray("segments");
+        assertEquals(2, segments.size());
+        assertEquals("今", candidatesOf(segments.get(0).getAsJsonObject()).get(0));
+        assertEquals("ちょうど", candidatesOf(segments.get(1).getAsJsonObject()).get(0));
+        assertEquals("ちょうど", segments.get(1).getAsJsonObject().get("reading").getAsString());
+    }
+
+    @Test
+    void anAnswerThatSaysWhatWasTypedAsksNothingMore() {
+        List<String> asked = new java.util.ArrayList<>();
+        ImeApi api = checked((k, c) -> {
+            asked.add(c);
+            return "今ちょうど";
+        }, (k, c) -> {
+            throw new AssertionError("the dictionary is not asked");
+        }, UserHistory.inMemory());
+        assertEquals("今ちょうど", outputOf(api, "いまちょうど"));
+        assertEquals(1, asked.size());
+    }
+
+    @Test
+    void withoutADictionaryTheModelsAnswerIsKept() {
+        ImeApi api = checked((k, c) -> "今ちょうと", null, UserHistory.inMemory());
+        assertEquals("今ちょうと", outputOf(api, "いまちょうど"));
+    }
+
+    @Test
+    void aChoiceThatDoesNotSayItsReadingIsNotLearned() {
+        UserHistory history = UserHistory.inMemory();
+        ImeApi api = checked((k, c) -> k, null, history);
+        api.record("{\"corrections\":[{\"reading\":\"いまちょうど\",\"chosen\":\"今ちょうと\"},"
+                + "{\"reading\":\"うったら\",\"chosen\":\"打ったら\"}]}");
+        api.awaitLearning();
+        assertTrue(history.preferred("いまちょうど").isEmpty());
+        assertEquals("打ったら", history.preferred("うったら").orElseThrow());
+    }
+
     @Test
     void thePassiveRequestsGetEmptyAnswers() {
         assertEquals("{}", api.record("{}"));

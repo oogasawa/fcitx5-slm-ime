@@ -50,6 +50,31 @@ public class KanjiServer {
         return path.isEmpty() ? UserHistory.inMemory() : UserHistory.inFile(java.nio.file.Paths.get(path));
     }
 
+    /**
+     * The check of the model's answers against what was typed: with the words and readings of Sudachi when
+     * {@code -Dcheck.dict} (by default {@code -Dpredict.dict}) names a {@code system.dic} of SudachiDict, of the kana
+     * only otherwise; none with {@code -Dreading.check=false}.
+     */
+    private ReadingCheck readingCheck() {
+        if (!Boolean.parseBoolean(System.getProperty("reading.check", "true"))) {
+            return ReadingCheck.NONE;
+        }
+        String dict = System.getProperty("check.dict", System.getProperty("predict.dict", ""));
+        if (dict.isBlank() || !java.nio.file.Files.isRegularFile(java.nio.file.Paths.get(dict))) {
+            log.info("reading check: kana only");
+            return new ReadingCheck(null);
+        }
+        try {
+            ActorRef<Readings> readings = system.actorOf("check-readings", new Readings(java.nio.file.Paths.get(dict)));
+            log.info("reading check: with the readings of " + dict);
+            return new ReadingCheck(text -> Actors.ask(readings, r -> r.words(text)).stream()
+                    .map(w -> new ReadingCheck.Word(w.surface(), w.reading())).toList());
+        } catch (Exception e) {
+            log.warning("reading check: kana only, " + dict + " cannot be read: " + e.getMessage());
+            return new ReadingCheck(null);
+        }
+    }
+
     public KanjiServer(String modelDir, String tokenizerPath) throws Exception {
         model = system.actorOf("model", new KanjiModel(modelDir, tokenizerPath));
         history = system.actorOf("history", openHistory());
@@ -69,7 +94,11 @@ public class KanjiServer {
                 history,
                 KanjiModel.MOST_SCORED > 0 ? (reading, context, texts) -> Actors.ask(model, m -> m.scores(reading, context, texts))
                         : ImeApi.Scorer.NONE,
-                KanjiModel.SOURCE_WEIGHT);
+                KanjiModel.SOURCE_WEIGHT,
+                HistoryMode.fromProperty(),
+                readingCheck(),
+                (kana, context) -> Actors.ask(anthy, a -> a instanceof AnthyCandidates dictionary
+                        ? dictionary.conversion(kana) : null));
         predictions = PredictionService.fromProperties(system);
         review = HistoryReview.fromProperties(history);
     }

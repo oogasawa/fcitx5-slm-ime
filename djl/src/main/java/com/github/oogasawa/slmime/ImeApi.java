@@ -63,6 +63,10 @@ public final class ImeApi {
     private final double sourceWeight;
     /** How the history is used and added to. */
     private final HistoryMode historyMode;
+    /** Whether an answer says what was typed. */
+    private final ReadingCheck readingCheck;
+    /** The conversion used when the model's does not say what was typed, or {@code null}. */
+    private final Converter dictionary;
 
     /**
      * @param converter the model
@@ -106,6 +110,19 @@ public final class ImeApi {
      */
     public ImeApi(Converter converter, CandidateSource alternatives, ActorRef<UserHistory> history, Scorer scorer,
                   double sourceWeight, HistoryMode historyMode) {
+        this(converter, alternatives, history, scorer, sourceWeight, historyMode, ReadingCheck.NONE, null);
+    }
+
+    /**
+     * @param readingCheck whether an answer says what was typed; an answer that does not is converted again
+     *                     without the hints and the text before it, and failing that replaced by {@code dictionary}'s
+     * @param dictionary the conversion of a dictionary-based converter (Anthy), bunsetsu separated by {@code |};
+     *                   {@code null} for none
+     */
+    public ImeApi(Converter converter, CandidateSource alternatives, ActorRef<UserHistory> history, Scorer scorer,
+                  double sourceWeight, HistoryMode historyMode, ReadingCheck readingCheck, Converter dictionary) {
+        this.readingCheck = readingCheck;
+        this.dictionary = dictionary;
         this.historyMode = historyMode;
         this.converter = converter;
         this.alternatives = alternatives;
@@ -183,6 +200,10 @@ public final class ImeApi {
                     String reading = text(correction, "reading");
                     String chosen = text(correction, "chosen");
                     String turnedDown = text(correction, "turnedDown");
+                    if (!readingCheck.follows(reading, chosen)) {
+                        // a text that does not say what was typed was not chosen for that reading
+                        continue;
+                    }
                     history.tell(h -> h.takeCorrection(reading, chosen, turnedDown));
                 }
             }
@@ -209,7 +230,32 @@ public final class ImeApi {
     /** The model's answer for the reading, cut into bunsetsu, with the user's earlier choices used as the mode says. */
     private HistorySubstitution.Result converted(String input, String context) throws Exception {
         List<DictionaryHints.Hint> choices = historyMode.hints() ? choicesIn(input) : List.of();
-        return withHistory(input, covered(input, converter.convert(input, context, choices)));
+        return withHistory(input, saying(input, context, choices,
+                covered(input, converter.convert(input, context, choices))));
+    }
+
+    /**
+     * The model's answer if it says what was typed. If not, the model is asked again without the hints and the text
+     * before the reading, which may have led it astray; if that answer does not say it either, the dictionary's
+     * conversion is taken, whose candidates the model puts in order when the user goes through them. The model's
+     * answer is kept when there is nothing better.
+     */
+    private String saying(String input, String context, List<DictionaryHints.Hint> choices, String answer)
+            throws Exception {
+        if (answer == null || readingCheck.follows(input, answer)) {
+            return answer;
+        }
+        if (!choices.isEmpty() || (context != null && !context.isEmpty())) {
+            String again = covered(input, converter.convert(input, ""));
+            if (again != null && !again.isEmpty() && readingCheck.follows(input, again)) {
+                return again;
+            }
+        }
+        String fallback = dictionary == null ? null : dictionary.convert(input, context);
+        if (fallback != null && !fallback.replace("|", "").isEmpty() && readingCheck.follows(input, fallback)) {
+            return fallback;
+        }
+        return answer;
     }
 
     /** The user's earlier choices whose readings the input holds, as hints {@code reading~text}. */

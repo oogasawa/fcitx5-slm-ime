@@ -163,6 +163,34 @@ public final class AnthyCandidates implements CandidateSource {
         }
     }
 
+    /**
+     * Anthy's own conversion of a whole reading: the first candidate of each bunsetsu Anthy cuts it into, separated by
+     * {@code |}, as the model writes its answers; {@code null} when Anthy gives none.
+     */
+    public String conversion(String reading) {
+        if (reading == null || reading.isEmpty()) {
+            return null;
+        }
+        try (Arena call = Arena.ofConfined()) {
+            setString.invoke(context, call.allocateFrom(reading));
+            MemorySegment stat = call.allocate(4);
+            MemorySegment buffer = call.allocate(BUFFER_BYTES);
+            List<String> segments = new ArrayList<>();
+            int count = segmentCount(stat);
+            for (int i = 0; i < count; i++) {
+                int written = (int) getSegment.invoke(context, i, 0, buffer, BUFFER_BYTES);
+                if (written <= 0) {
+                    return null;
+                }
+                segments.add(buffer.getString(0));
+            }
+            return segments.isEmpty() ? null : String.join("|", segments);
+        } catch (Throwable e) {
+            log.warning("Anthy failed for a reading of " + reading.length() + " characters: " + e);
+            return null;
+        }
+    }
+
     private static final String SMALL_KANA = "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ";
 
     /**

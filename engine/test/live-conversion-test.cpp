@@ -1,0 +1,41 @@
+// Tests of live conversion (src/live-conversion.h). No fcitx5 is needed.
+#include "live-conversion.h"
+
+#include <cstdio>
+#include <string>
+
+using namespace llmime;
+
+static int failures = 0;
+
+static void check(const char *what, bool ok) {
+    if (!ok) {
+        std::printf("FAIL %s\n", what);
+        failures++;
+    }
+}
+
+int main() {
+    // asked for at 20 characters, and again at each 20 more
+    check("short", !wantsLiveConversion(19, 0, 20));
+    check("at 20", wantsLiveConversion(20, 0, 20));
+    check("once at 20", !wantsLiveConversion(21, 20, 20));
+    check("not before 40", !wantsLiveConversion(39, 20, 20));
+    check("at 40", wantsLiveConversion(40, 20, 20));
+    check("off", !wantsLiveConversion(100, 0, 0));
+    // erased below the last one and typed again: asked for when it is 20 more than that
+    check("after erasing", !wantsLiveConversion(25, 20, 20));
+
+    LiveConversion live{"いじょううったら", "以上打ったら"};
+    check("shown with the kana after it", liveShown("いじょううったらいっかい", live) == "以上打ったらいっかい");
+    check("shown alone", liveShown("いじょううったら", live) == "以上打ったら");
+    check("erased into it", liveShown("いじょううった", live) == "いじょううった");
+    check("changed inside it", liveShown("いじょうをうったら", live) == "いじょうをうったら");
+    check("none", liveShown("いじょう", LiveConversion{}) == "いじょう");
+    check("empty text", liveShown("いじょううったら", LiveConversion{"いじょううったら", ""}) == "いじょううったら");
+
+    if (failures == 0) {
+        std::printf("live-conversion-test: all passed\n");
+    }
+    return failures == 0 ? 0 : 1;
+}
