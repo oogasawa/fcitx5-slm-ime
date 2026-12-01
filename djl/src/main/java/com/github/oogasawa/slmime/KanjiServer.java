@@ -139,7 +139,8 @@ public class KanjiServer {
         }
     }
 
-    /** {@code GET /api/predict?prefix=<reading typed so far>&limit=<n>}: {@code [{"candidate":..},..]}. */
+    /** {@code GET /api/predict?prefix=<reading typed so far>&limit=<n>[&tail=1]}: {@code [{"candidate":..},..]}; with
+     *  {@code tail=1} the reading is matched from its tail too, and each element has {@code from} and {@code reading}. */
     private void handlePredict(HttpExchange ex) throws IOException {
         String query = ex.getRequestURI().getRawQuery();
         String prefix = extractParam(query, "prefix");
@@ -154,7 +155,7 @@ public class KanjiServer {
             // the default
         }
         try {
-            respond(ex, 200, predictions.predict(prefix, limit));
+            respond(ex, 200, predictions.predict(prefix, limit, "1".equals(extractParam(query, "tail"))));
         } catch (Exception e) {
             log.warning("Predict error: " + e.getMessage());
             respond(ex, 200, "[]");

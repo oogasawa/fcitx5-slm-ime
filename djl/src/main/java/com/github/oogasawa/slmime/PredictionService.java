@@ -117,12 +117,31 @@ final class PredictionService {
         predictions.tell(p -> p.learn(words, WEIGHT, when));
     }
 
-    /** {@code [{"candidate":..},..]}, the predictions for the reading typed so far. */
-    String predict(String typed, int limit) {
+    /**
+     * {@code [{"candidate":..},..]}, the predictions for the reading typed so far. With {@code tail}, the reading
+     * is also matched from every position that leaves {@link Predictions#MIN_TAIL} characters or more, and each
+     * element has {@code from} and {@code reading} too (see {@link #toJson}).
+     */
+    String predict(String typed, int limit, boolean tail) {
+        long now = System.currentTimeMillis();
+        List<Predictions.Hit> hits = tail
+                ? Actors.ask(predictions, p -> p.predictTail(typed, limit, now))
+                : Actors.ask(predictions, p -> p.predict(typed, limit, now)).stream()
+                        .map(t -> new Predictions.Hit(t, 0, "")).toList();
+        return toJson(hits, tail);
+    }
+
+    /** The answer of {@code /api/predict}: {@code candidate} only, unless {@code tail}, which adds {@code from} and
+     *  {@code reading}. Without {@code tail} the answer is what the engines before the tail matching read. */
+    static String toJson(List<Predictions.Hit> hits, boolean tail) {
         JsonArray out = new JsonArray();
-        for (String text : Actors.ask(predictions, p -> p.predict(typed, limit, System.currentTimeMillis()))) {
+        for (Predictions.Hit hit : hits) {
             JsonObject candidate = new JsonObject();
-            candidate.addProperty("candidate", text);
+            candidate.addProperty("candidate", hit.text());
+            if (tail) {
+                candidate.addProperty("from", hit.from());
+                candidate.addProperty("reading", hit.reading());
+            }
             out.add(candidate);
         }
         return out.toString();
