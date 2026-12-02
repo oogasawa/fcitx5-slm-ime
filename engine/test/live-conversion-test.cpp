@@ -22,7 +22,7 @@ int main() {
     check("once at 20", !wantsLiveConversion(21, 20, 20));
     check("not before 40", !wantsLiveConversion(39, 20, 20));
     check("at 40", wantsLiveConversion(40, 20, 20));
-    check("off", !wantsLiveConversion(100, 0, 0));
+    check("count off", !wantsLiveConversion(100, 0, 0));
     // erased below the last one and typed again: asked for when it is 20 more than that
     check("after erasing", !wantsLiveConversion(25, 20, 20));
     // a punctuation mark typed: asked for at once, however short, but not for the mark alone nor twice
@@ -30,7 +30,10 @@ int main() {
     check("period after the one at 20", wantsLiveConversion(23, 20, 20, true));
     check("mark alone", !wantsLiveConversion(1, 0, 20, true));
     check("already asked", !wantsLiveConversion(5, 5, 20, true));
-    check("off with a mark", !wantsLiveConversion(5, 0, 0, true));
+    // the count off (0, the default): a punctuation mark still asks for one
+    check("count off, a mark", wantsLiveConversion(5, 0, 0, true));
+    check("count off, a mark once", !wantsLiveConversion(5, 5, 0, true));
+    check("count off, a mark alone", !wantsLiveConversion(1, 0, 0, true));
     check("ends with 、", endsWithPunctuation("きょうは、"));
     check("ends with 。", endsWithPunctuation("はれです。"));
     check("ends with ？", endsWithPunctuation("ですか？"));

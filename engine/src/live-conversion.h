@@ -29,13 +29,15 @@ inline bool endsWithPunctuation(const std::string &reading) {
 }
 
 // Whether a reading of `chars` characters is to be converted now, the last conversion having been asked for at
-// `askedAt` characters (0 when none): at `every` characters and at each `every` more, and whenever it has grown to
-// end with a punctuation mark (`punctuated`) and holds something before it. 0 for `every` turns it off.
+// `askedAt` characters (0 when none): whenever it has grown to end with a punctuation mark (`punctuated`) and holds
+// something before it, and, when `every` is not 0, at `every` characters and at each `every` more. The model takes
+// a conversion at a time, so a conversion asked for every few characters keeps it busy while the user types and
+// makes the convert key wait: by default (`every` 0) only the punctuation marks and the pause ask for one.
 inline bool wantsLiveConversion(size_t chars, size_t askedAt, size_t every, bool punctuated = false) {
-    if (every == 0 || chars <= askedAt) {
+    if (chars <= askedAt) {
         return false;
     }
-    return (punctuated && chars >= 2) || (chars >= every && chars >= askedAt + every);
+    return (punctuated && chars >= 2) || (every != 0 && chars >= every && chars >= askedAt + every);
 }
 
 // Whether `reading`, the user having stopped typing, is to be converted now, `askedFor` being the reading last asked

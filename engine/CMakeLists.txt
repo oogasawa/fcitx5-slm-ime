@@ -114,3 +114,11 @@ target_link_libraries(switch-commit-test PRIVATE Fcitx5::Core Fcitx5::Module::Te
 target_compile_definitions(switch-commit-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
 add_dependencies(switch-commit-test llm-ime)
 add_test(NAME switch-commit-test COMMAND switch-commit-test)
+
+# The requests the engine makes on its own are marked as background ones, and the live conversion is asked for at a
+# punctuation mark, not every few characters: the engine against a server on its port that keeps the requests
+add_executable(live-priority-test test/live-priority-test.cpp)
+target_link_libraries(live-priority-test PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend nlohmann_json::nlohmann_json)
+target_compile_definitions(live-priority-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
+add_dependencies(live-priority-test llm-ime)
+add_test(NAME live-priority-test COMMAND live-priority-test)

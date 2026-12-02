@@ -54,6 +54,14 @@ struct Segment {
 // The address of the conversion daemon
 constexpr const char *kDaemonUrl = "http://localhost:8190";
 
+// The requests the engine makes on its own, not for a key (the live conversion, the candidates fetched ahead), carry "background" with the name of their kind: the server takes the
+// requests of the keys before them, and of a kind keeps only the newest waiting, answering an older one
+// {"superseded":true} at once. A server older than this ignores the mark.
+static bool isSuperseded(const nlohmann::json &resp) {
+    return resp.is_object() && resp.contains("superseded") && resp["superseded"].is_boolean() &&
+           resp["superseded"].get<bool>();
+}
+
 // The number of candidates on one page of the candidate list
 constexpr int kPageSize = 9;
 
@@ -873,7 +881,11 @@ private:
             std::optional<json> resp;
             try {
                 llm_ime::HttpClient client(kDaemonUrl);
-                resp = client.post("/api/segment-candidates", {{"input", reading}, {"context", context}, {"n", 5}});
+                resp = client.post("/api/segment-candidates",
+                                   {{"input", reading}, {"context", context}, {"n", 5}, {"background", "candidates"}});
+                if (isSuperseded(*resp)) {
+                    resp.reset();  // the first Space fetches them then
+                }
             } catch (const std::exception &) {
                 // the first Space fetches them then
             }
@@ -1517,7 +1529,8 @@ private:
         state->liveAsking_ = true;
         state->liveAskedAt_ = chars;
         state->liveAskedFor_ = hiragana;
-        json req = {{"input", hiragana}};
+        // in the background: the server lets the keys' requests go first (see isSuperseded)
+        json req = {{"input", hiragana}, {"background", "live"}};
         std::string context = textBeforeCursor(ic, state);
         if (!context.empty()) {
             req["context"] = context;
@@ -1525,22 +1538,27 @@ private:
         auto ref = ic->watch();
         runInBackground([this, ref, hiragana, req]() {
             std::string text;
+            bool superseded = false;
             try {
                 llm_ime::HttpClient client(kDaemonUrl);
                 json resp = client.post("/api/convert", req);
+                superseded = isSuperseded(resp);
                 if (resp.contains("output") && resp["output"].is_string()) {
                     text = resp["output"].get<std::string>();
                 }
             } catch (const std::exception &) {
                 // nothing is shown when the server does not answer
             }
-            dispatcher_.schedule([this, ref, hiragana, text = std::move(text)]() {
+            dispatcher_.schedule([this, ref, hiragana, superseded, text = std::move(text)]() {
                 auto *ic = ref.get();
                 if (ic == nullptr) {
                     return;
                 }
                 auto *state = ic->propertyFor(&factory_);
                 state->liveAsking_ = false;
+                if (superseded && state->liveAskedFor_ == hiragana) {
+                    state->liveAskedFor_.clear();  // not converted: the pause may ask for it again
+                }
                 const bool pending = state->livePausePending_;
                 state->livePausePending_ = false;
                 if (state->converting_ || state->buffer_.size() == 0) {
