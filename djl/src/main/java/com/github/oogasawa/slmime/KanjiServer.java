@@ -22,7 +22,9 @@ import java.util.logging.Logger;
  * <p>The parts that the requests share are actors, each taking its messages one at a time in the order they came:
  * the model ({@link KanjiModel}, whose predictors cannot be used by two threads at once), the history of the user's
  * choices ({@link UserHistory}) and the dictionary candidates of Anthy. The requests themselves run each on a
- * virtual thread of its own, so that learning a choice does not wait for a conversion.</p>
+ * virtual thread of its own, so that learning a choice does not wait for a conversion. The requests that use the
+ * model take their turns at it through {@link ModelGate}: the ones asked for by a key the user pressed before the
+ * ones the engine asks for in the background.</p>
  *
  * GET /api/convert?kana=...
  * Response: {"kanji":"機械学習","segments":["機械学習"]}
@@ -36,6 +38,11 @@ public class KanjiServer {
     private final ActorRef<UserHistory> history;
     private final ActorRef<CandidateSource> anthy;
     private final BunsetsuSegmenter segmenter = new BunsetsuSegmenter();
+    /** The model's last answers, so that Space after the live conversion of the same reading does not run it again;
+     *  used only in the messages of {@link #model}. */
+    private final RecentConversions recent = new RecentConversions(32);
+    /** The requests that use the model, let in one at a time: a key's request first, the background ones after. */
+    private final ModelGate turns = new ModelGate(system.actorOf("turns", new ModelTurns()));
     /** The requests of the fcitx5 engine, answered with this model. */
     private final ImeApi ime;
     /** The predictions ({@code /api/predict}), or {@code null} when they are off (see {@link PredictionService}). */
@@ -82,12 +89,14 @@ public class KanjiServer {
         ime = new ImeApi(new ImeApi.Converter() {
                     @Override
                     public String convert(String kana, String context) {
-                        return Actors.ask(model, m -> m.translate(kana, context));
+                        return Actors.ask(model, m -> recent.answer(kana, context, List.of(),
+                                () -> m.translate(kana, context)));
                     }
 
                     @Override
                     public String convert(String kana, String context, List<DictionaryHints.Hint> choices) {
-                        return Actors.ask(model, m -> m.translate(kana, context, choices));
+                        return Actors.ask(model, m -> recent.answer(kana, context, choices,
+                                () -> m.translate(kana, context, choices)));
                     }
                 },
                 (reading, limit) -> Actors.ask(anthy, a -> a.candidates(reading, limit)),
@@ -114,9 +123,10 @@ public class KanjiServer {
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/api/convert", this::handleConvert).getFilters().add(guard);
         server.createContext("/api/health", ex -> respond(ex, 200, "{\"status\":\"ok\"}"));
-        server.createContext("/api/segment-convert", ex -> answer(ex, ime::segmentConvert)).getFilters().add(guard);
-        server.createContext("/api/segment-candidates", ex -> answer(ex, ime::segmentCandidates))
+        server.createContext("/api/segment-convert", ex -> answer(ex, body -> turns.answer(body, ime::segmentConvert)))
             .getFilters().add(guard);
+        server.createContext("/api/segment-candidates",
+                ex -> answer(ex, body -> turns.answer(body, ime::segmentCandidates))).getFilters().add(guard);
         server.createContext("/api/record", ex -> answer(ex, body -> {
             if (predictions != null) {
                 predictions.learnCommitted(body);
@@ -164,7 +174,7 @@ public class KanjiServer {
 
     private void handleConvert(HttpExchange ex) throws IOException {
         if ("POST".equals(ex.getRequestMethod())) {
-            answer(ex, ime::convert); // the engine's JSON request
+            answer(ex, body -> turns.answer(body, ime::convert)); // the engine's JSON request
             return;
         }
         if (!"GET".equals(ex.getRequestMethod())) {
@@ -179,7 +189,7 @@ public class KanjiServer {
         }
         try {
             long start = System.currentTimeMillis();
-            String kanji = Actors.ask(model, m -> m.translate(kana));
+            String kanji = turns.answer("", body -> Actors.ask(model, m -> m.translate(kana)));
             List<String> segments = segmenter.segment(kanji);
             long ms = System.currentTimeMillis() - start;
             String json = buildJson(String.join("", segments), segments, ms);
