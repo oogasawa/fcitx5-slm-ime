@@ -302,6 +302,21 @@ public:
         }
     }
 
+    // Switching to another input method (the trigger key turning the IME off, among others) commits what is shown,
+    // as Enter does, instead of throwing it away; reset then clears the rest
+    void deactivate(const InputMethodEntry &entry, InputContextEvent &event) override {
+        if (event.type() == EventType::InputContextSwitchInputMethod) {
+            auto *ic = event.inputContext();
+            auto *state = ic->propertyFor(&factory_);
+            if (state->converting_) {
+                commitConversion(ic, state);
+            } else if (state->buffer_.size() != 0) {
+                commitReading(ic, state);
+            }
+        }
+        reset(entry, event);
+    }
+
     void reset(const InputMethodEntry & /*entry*/,
                InputContextEvent &event) override {
         auto *ic = event.inputContext();
@@ -488,10 +503,7 @@ private:
 
         // Commit the reading as hiragana
         if (is(key, Action::Commit)) {
-            std::string hiragana = romajiToHiragana(state->buffer_.userInput());
-            ic->commitString(hiragana);
-            rememberCommitted(ic, state, hiragana);
-            resetState(ic, state);
+            commitReading(ic, state);
             event.filterAndAccept();
             return;
         }
@@ -1180,6 +1192,14 @@ private:
         for (auto &seg : state->segments_) {
             state->offered_.push_back({seg.reading, seg.candidates.front()});
         }
+    }
+
+    // Commits the reading as hiragana
+    void commitReading(InputContext *ic, LlmImeState *state) {
+        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+        ic->commitString(hiragana);
+        rememberCommitted(ic, state, hiragana);
+        resetState(ic, state);
     }
 
     void commitConversion(InputContext *ic, LlmImeState *state) {

@@ -99,3 +99,14 @@ target_include_directories(slm-ime-config-test PRIVATE ${CMAKE_CURRENT_SOURCE_DI
 target_link_libraries(slm-ime-config-test PRIVATE Fcitx5::Core)
 target_compile_definitions(slm-ime-config-test PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime" SLM_IME_KEYS_PATH="slm-ime-keys")
 add_test(NAME slm-ime-config-test COMMAND slm-ime-config-test)
+
+# Turning the IME off commits the reading shown: a fcitx5 instance with its test frontend and test keyboard runs the
+# engine built here, found by the configuration files of the addon copied under test-data
+find_package(Fcitx5Module REQUIRED COMPONENTS TestFrontend)
+configure_file(src/llm-ime-addon.conf ${CMAKE_BINARY_DIR}/test-data/addon/llm-ime.conf COPYONLY)
+configure_file(src/llm-ime.conf ${CMAKE_BINARY_DIR}/test-data/inputmethod/llm-ime.conf COPYONLY)
+add_executable(switch-commit-test test/switch-commit-test.cpp)
+target_link_libraries(switch-commit-test PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend)
+target_compile_definitions(switch-commit-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
+add_dependencies(switch-commit-test llm-ime)
+add_test(NAME switch-commit-test COMMAND switch-commit-test)
