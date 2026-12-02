@@ -94,7 +94,7 @@ FCITX_CONFIGURATION(
     // and when the user has stopped typing for this long
     fcitx::Option<int, fcitx::IntConstrain> liveConversionPauseMs{
         this, "LiveConversionPauseMs",
-        _("Show the reading converted when no key has been typed for this many milliseconds (0: never)"), 2000,
+        _("Show the reading converted when no key has been typed for this many milliseconds (0: never)"), 1000,
         fcitx::IntConstrain(0, 60000)};);
 
 // The keys in effect of the operation at `index` in actionInfos().
