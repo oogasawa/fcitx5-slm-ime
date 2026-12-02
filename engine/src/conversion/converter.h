@@ -5,6 +5,7 @@
 // It answers the requests that the engine sent to the conversion server of version 1, with the same JSON, so that
 // the engine changes little (post()). The model is read once; the methods can be called from several threads.
 #include "conversion/candidate-source.h"
+#include "conversion/recent-answers.h"
 #include "conversion/tokenizer.h"
 #include "conversion/user-history.h"
 #include "model/transformer.h"
@@ -65,9 +66,16 @@ public:
     // The model's conversion, with '|' between the bunsetsu.
     std::u32string translate(const std::u32string &input, const std::u32string &context) const;
 
+    // How many times the model was run to convert a reading (an answer kept from an earlier request is not counted).
+    size_t modelRuns() const { return recent_.runs(); }
+
 private:
     std::vector<int> sourceIds(const std::u32string &input, const std::u32string &context) const;
     std::u32string translate(const model::Transformer::Memory &memory, const std::u32string &input) const;
+    // The model's answer for the source `ids` of the reading `input`, kept from an earlier request when the source was
+    // the same; else the source is encoded (or `memory` is used, when it is its encoding) and decoded.
+    std::u32string answerOf(const std::vector<int> &ids, const std::u32string &input,
+                            const model::Transformer::Memory *memory = nullptr) const;
     std::vector<std::u32string> modelSegments(const std::u32string &input, const std::u32string &translated) const;
     // `memory`: the encoded reading and context, to score the dictionary candidates with; null: not scored.
     std::vector<std::u32string> withAlternatives(const std::u32string &own, const std::u32string &original,
@@ -85,6 +93,8 @@ private:
     std::atomic<bool> historyUsed_;
     std::unique_ptr<CandidateSource> source_;
     int barId_;
+    // The live conversion and Space ask for the same reading after the same text: the model runs once for both
+    mutable RecentAnswers recent_{32};
 };
 
 // The model leaves out the last characters of a reading that ends inside a word: asked to convert せいどがよ it

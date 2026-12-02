@@ -132,7 +132,7 @@ std::vector<int> Converter::sourceIds(const std::u32string &input, const std::u3
 
 std::u32string Converter::translate(const std::u32string &input, const std::u32string &context) const {
     if (input.size() <= kLongestPiece) {
-        return translate(*model_.encode(sourceIds(input, context)), input);
+        return answerOf(sourceIds(input, context), input);
     }
     // A long reading in pieces, each after the text before it and the conversion of the pieces before it
     std::u32string answer;
@@ -140,7 +140,7 @@ std::u32string Converter::translate(const std::u32string &input, const std::u32s
     for (size_t start = 0; start < input.size();) {
         size_t end = pieceEnd(input, start);
         std::u32string piece = input.substr(start, end - start);
-        std::u32string converted = covered(piece, translate(*model_.encode(sourceIds(piece, before)), piece));
+        std::u32string converted = covered(piece, answerOf(sourceIds(piece, before), piece));
         if (!answer.empty() && !converted.empty()) {
             answer.push_back(U'|');
         }
@@ -158,6 +158,13 @@ std::u32string Converter::translate(const std::u32string &input, const std::u32s
 std::u32string Converter::translate(const model::Transformer::Memory &memory, const std::u32string &input) const {
     int readingLen = static_cast<int>(input.size()) + 1;
     return tokenizer_.decode(model_.greedy(memory, readingLen, barId_));
+}
+
+std::u32string Converter::answerOf(const std::vector<int> &ids, const std::u32string &input,
+                                   const model::Transformer::Memory *memory) const {
+    return recent_.answer(ids, static_cast<int>(input.size()), [&] {
+        return memory != nullptr ? translate(*memory, input) : translate(*model_.encode(ids), input);
+    });
 }
 
 std::vector<std::u32string> Converter::modelSegments(const std::u32string &input,
@@ -251,8 +258,9 @@ std::vector<std::u32string> Converter::segmentCandidates(const std::u32string &i
     std::shared_ptr<const model::Transformer::Memory> memory;
     std::u32string translated;
     if (input.size() <= kLongestPiece) {
-        memory = model_.encode(sourceIds(input, context));
-        translated = translate(*memory, input);
+        std::vector<int> ids = sourceIds(input, context);
+        memory = model_.encode(ids);
+        translated = answerOf(ids, input, memory.get());
     } else {
         translated = translate(input, context);
     }

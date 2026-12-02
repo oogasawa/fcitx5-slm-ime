@@ -89,11 +89,11 @@ FCITX_CONFIGURATION(
         this, "TypingKeys", _("Keys while typing the reading (changing one makes the profile Custom)")};
     fcitx::Option<SlmImeKeyGroup<1>> convertingKeys{this, "ConvertingKeys", _("Keys while converting")};
     fcitx::Option<SlmImeKeyGroup<2>> bothKeys{this, "KeysInBoth", _("Keys in both")};
-    // Live conversion: the reading converted and shown in its place at this many characters, at each as many more and
-    // when a punctuation mark is typed
+    // Live conversion: the reading converted and shown in its place when a punctuation mark is typed and, unless 0, at
+    // this many characters and at each as many more
     fcitx::Option<int, fcitx::IntConstrain> liveConversionChars{
         this, "LiveConversionChars",
-        _("Show the reading converted once it has this many characters, at each as many more, and when a punctuation mark is typed (0: never)"), 10,
+        _("Show the reading converted also once it has this many characters, and at each as many more (0: only at a punctuation mark and a pause)"), 0,
         fcitx::IntConstrain(0, 1000)};
     // and when the user has stopped typing for this long
     fcitx::Option<int, fcitx::IntConstrain> liveConversionPauseMs{
