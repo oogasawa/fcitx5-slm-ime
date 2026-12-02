@@ -157,6 +157,11 @@ add_executable(weights-test test/weights-test.cpp)
 target_link_libraries(weights-test PRIVATE slm-ime-model)
 add_test(NAME weights-test COMMAND weights-test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
+# The live conversion and Space ask for the same reading: the model runs once for both (a tiny model is written)
+add_executable(recent-answers-test test/recent-answers-test.cpp)
+target_link_libraries(recent-answers-test PRIVATE slm-ime-conversion)
+add_test(NAME recent-answers-test COMMAND recent-answers-test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
 # The model against the answers of PyTorch (needs SLM_IME_WEIGHTS and SLM_IME_GOLDEN; skipped without them)
 add_executable(model-check test/model-check.cpp)
 target_link_libraries(model-check PRIVATE slm-ime-model)

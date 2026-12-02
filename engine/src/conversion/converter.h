@@ -6,6 +6,7 @@
 // the engine changes little (post()). The model is read once; the methods can be called from several threads.
 #include "conversion/candidate-source.h"
 #include "conversion/dictionary-hints.h"
+#include "conversion/recent-answers.h"
 #include "conversion/tokenizer.h"
 #include "conversion/user-history.h"
 #include "model/transformer.h"
@@ -73,12 +74,16 @@ public:
     // The model's conversion, with '|' between the bunsetsu.
     std::u32string translate(const std::u32string &input, const std::u32string &context) const;
 
+    // How many times the model was run to convert a reading (an answer kept from an earlier request is not counted).
+    size_t modelRuns() const { return recent_.runs(); }
+
 private:
     // The source of the model, with the hints of the dictionary in front when there are any (`hints` gets them).
     std::vector<int> sourceIds(const std::u32string &input, const std::u32string &context,
                                std::vector<Hint> *hints = nullptr) const;
     // The model's conversion of a reading short enough for one run, with the words of its hints put in
-    // (substituteHints); `memory` gets the encoded source, for the scores of the dictionary candidates.
+    // (substituteHints); `memory` gets the encoded source, for the scores of the dictionary candidates. The model's
+    // answer for the same source (the same hints too) is kept from an earlier request (recent_).
     std::u32string run(const std::u32string &input, const std::u32string &context,
                        std::shared_ptr<const model::Transformer::Memory> *memory = nullptr) const;
     std::u32string translate(const model::Transformer::Memory &memory, const std::u32string &input) const;
@@ -100,6 +105,8 @@ private:
     UserHistory history_;
     UserHistory noHistory_;  // put into the answers instead of history_ when settings_.historySubstitution is off
     DictionaryHints hints_;
+    // The live conversion and Space ask for the same reading after the same text: the model runs once for both
+    mutable RecentAnswers recent_{32};
     std::atomic<bool> historyUsed_;
     std::unique_ptr<CandidateSource> source_;
     int barId_;

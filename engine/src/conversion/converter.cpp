@@ -151,12 +151,20 @@ std::vector<int> Converter::sourceIds(const std::u32string &input, const std::u3
 std::u32string Converter::run(const std::u32string &input, const std::u32string &context,
                               std::shared_ptr<const model::Transformer::Memory> *memory) const {
     std::vector<Hint> hints;
-    auto encoded = model_.encode(sourceIds(input, context, &hints));
+    std::vector<int> ids = sourceIds(input, context, &hints);
+    std::shared_ptr<const model::Transformer::Memory> encoded;
     if (memory != nullptr) {
+        encoded = model_.encode(ids);
         *memory = encoded;
     }
+    std::u32string decoded = recent_.answer(ids, static_cast<int>(input.size()), [&] {
+        if (!encoded) {
+            encoded = model_.encode(ids);
+        }
+        return translate(*encoded, input);
+    });
     // The words the model could not copy from its hints are put in by rule
-    return substituteHints(input, translate(*encoded, input), hints);
+    return substituteHints(input, decoded, hints);
 }
 
 std::u32string Converter::translate(const std::u32string &input, const std::u32string &context) const {
