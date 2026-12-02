@@ -103,6 +103,10 @@ add_executable(committed-text-test test/committed-text-test.cpp)
 target_include_directories(committed-text-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME committed-text-test COMMAND committed-text-test)
 
+# Tests that need no fcitx5: live conversion
+add_executable(live-conversion-test test/live-conversion-test.cpp)
+target_include_directories(live-conversion-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME live-conversion-test COMMAND live-conversion-test)
 # Tests that need no fcitx5: the reading in other kinds of characters (F6 to F10)
 add_executable(char-kinds-test test/char-kinds-test.cpp)
 target_include_directories(char-kinds-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
