@@ -37,6 +37,13 @@ int main() {
     check("no mark", !endsWithPunctuation("きょうは"));
     check("mark inside", !endsWithPunctuation("きょうは、はれ"));
     check("empty", !endsWithPunctuation(""));
+    // the user stopped typing: asked for unless one character, already asked or a letter pending
+    check("paused", wantsPausedConversion("きょうは", ""));
+    check("paused after a longer one", wantsPausedConversion("きょうはは", "きょうは"));
+    check("paused, one character", !wantsPausedConversion("に", ""));
+    check("paused, already asked", !wantsPausedConversion("きょうは", "きょうは"));
+    check("paused, letter pending", !wantsPausedConversion("きょうはk", ""));
+    check("paused, empty", !wantsPausedConversion("", ""));
 
     LiveConversion live{"いじょううったら", "以上打ったら"};
     check("shown with the kana after it", liveShown("いじょううったらいっかい", live) == "以上打ったらいっかい");

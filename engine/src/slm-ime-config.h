@@ -89,8 +89,13 @@ FCITX_CONFIGURATION(
     // when a punctuation mark is typed
     fcitx::Option<int, fcitx::IntConstrain> liveConversionChars{
         this, "LiveConversionChars",
-        _("Show the reading converted once it has this many characters, at each as many more, and when a punctuation mark is typed (0: never)"), 20,
-        fcitx::IntConstrain(0, 1000)};);
+        _("Show the reading converted once it has this many characters, at each as many more, and when a punctuation mark is typed (0: never)"), 10,
+        fcitx::IntConstrain(0, 1000)};
+    // and when the user has stopped typing for this long
+    fcitx::Option<int, fcitx::IntConstrain> liveConversionPauseMs{
+        this, "LiveConversionPauseMs",
+        _("Show the reading converted when no key has been typed for this many milliseconds (0: never)"), 2000,
+        fcitx::IntConstrain(0, 60000)};);
 
 // The keys in effect of the operation at `index` in actionInfos().
 inline fcitx::KeyList configKeys(const SlmImeConfig &config, size_t index) {

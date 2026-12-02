@@ -38,6 +38,16 @@ inline bool wantsLiveConversion(size_t chars, size_t askedAt, size_t every, bool
     return (punctuated && chars >= 2) || (chars >= every && chars >= askedAt + every);
 }
 
+// Whether `reading`, the user having stopped typing, is to be converted now, `askedFor` being the reading last asked
+// for: when it has two characters or more (one alone is often a particle, に or を, better left as kana), is not the
+// one already asked for, and does not end with a letter still waiting for the rest of its kana (the k of か).
+inline bool wantsPausedConversion(const std::string &reading, const std::string &askedFor) {
+    if (reading.empty() || reading == askedFor || static_cast<unsigned char>(reading.back()) < 0x80) {
+        return false;
+    }
+    return utf8CharCount(reading) >= 2;
+}
+
 // Whether the conversion is still one of the start of `reading`: the user may have erased into it since.
 inline bool liveConversionApplies(const std::string &reading, const LiveConversion &live) {
     return !live.reading.empty() && !live.text.empty() && reading.size() >= live.reading.size() &&

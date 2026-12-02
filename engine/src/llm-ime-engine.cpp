@@ -16,6 +16,7 @@
 #include <fcitx/inputpanel.h>
 #include <fcitx/instance.h>
 #include <fcitx/candidatelist.h>
+#include <fcitx-utils/event.h>
 #include <fcitx-utils/eventdispatcher.h>
 #include <fcitx-utils/inputbuffer.h>
 #include <fcitx-utils/key.h>
@@ -173,10 +174,16 @@ public:
     PendingRecord pendingRecord_;
 
     // Live conversion: the conversion of the start of the reading, shown in its place; how long the reading was when
-    // it was last asked for; whether an answer is still to come
+    // it was last asked for, and what it was; whether an answer is still to come
     LiveConversion live_;
     size_t liveAskedAt_ = 0;
+    std::string liveAskedFor_;
     bool liveAsking_ = false;
+    // The timer of the pause after the last key (LiveConversionPauseMs), for the reading it was set for; whether it
+    // ran out while another conversion was being asked for, the reading then being asked for when that answer comes
+    std::unique_ptr<fcitx::EventSourceTime> livePause_;
+    std::string livePauseFor_;
+    bool livePausePending_ = false;
 
     // The keys wait here while the model computes an answer one of them needs, and are handled in order when it
     // comes. The answers of the key being handled, by request.
@@ -1470,6 +1477,7 @@ private:
                 preedit.setCursor(shown.size());
             }
             requestLiveConversion(ic, state, hiragana);
+            awaitPause(ic, state, hiragana);
             // What Tab commits, after the reading: in the client preedit the application shows it after the cursor
             // (DontCommit: it is not text of the application), else the panel does
             const bool ghostShown = predicting && predictionsFor_ == typed && !predictions_.empty();
@@ -1505,13 +1513,50 @@ private:
         return liveShown(hiragana, state->live_);
     }
 
-    // Asks the server, on another thread, for the conversion of the reading once it is long enough (see
-    // live-conversion.h), one request at a time; shown when it comes, if the reading still starts with what was asked.
-    void requestLiveConversion(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
+    // Sets the timer of the pause after the last key for the reading `hiragana`, when it is not the one it is set for
+    // already (the preedit is also redrawn when no key was typed: a prediction or a conversion came). When it runs out
+    // with the reading unchanged, the reading is converted (see wantsPausedConversion).
+    void awaitPause(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
+        const int ms = *config_.liveConversionPauseMs;
+        if (ms <= 0 || hiragana == state->livePauseFor_) {
+            return;
+        }
+        state->livePauseFor_ = hiragana;
+        state->livePause_.reset();
+        if (state->buffer_.cursor() != state->buffer_.userInput().size() ||
+            !wantsPausedConversion(hiragana, state->liveAskedFor_)) {
+            return;
+        }
+        auto ref = ic->watch();
+        state->livePause_ = instance_->eventLoop().addTimeEvent(
+            CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + static_cast<uint64_t>(ms) * 1000, 0,
+            [this, ref, hiragana](fcitx::EventSourceTime *, uint64_t) {
+                auto *ic = ref.get();
+                if (ic != nullptr) {
+                    auto *state = ic->propertyFor(&factory_);
+                    if (!state->converting_ && romajiToHiragana(state->buffer_.userInput()) == hiragana) {
+                        requestLiveConversion(ic, state, hiragana, true);
+                    }
+                }
+                return true;
+            });
+    }
+
+    // Asks the server, on another thread, for the conversion of the reading once it is long enough, or when it ends
+    // with a punctuation mark, or when the user has stopped typing (`paused`; see live-conversion.h), one request at a
+    // time; shown when it comes, if the reading still starts with what was asked.
+    void requestLiveConversion(InputContext *ic, LlmImeState *state, const std::string &hiragana,
+                               bool paused = false) {
         size_t chars = utf8CharCount(hiragana);
-        if (state->liveAsking_ || state->converting_ ||
-            !wantsLiveConversion(chars, state->liveAskedAt_, static_cast<size_t>(*config_.liveConversionChars),
-                                 endsWithPunctuation(hiragana))) {
+        if (paused && state->liveAsking_) {
+            state->livePausePending_ = true;  // asked for when the answer being waited for comes
+            return;
+        }
+        const bool wanted = paused ? wantsPausedConversion(hiragana, state->liveAskedFor_)
+                                   : wantsLiveConversion(chars, state->liveAskedAt_,
+                                                         static_cast<size_t>(*config_.liveConversionChars),
+                                                         endsWithPunctuation(hiragana));
+        if (state->liveAsking_ || state->converting_ || !wanted) {
             return;
         }
         // a letter still waiting for the rest of its kana (the k of か) is not a reading
@@ -1521,6 +1566,7 @@ private:
         }
         state->liveAsking_ = true;
         state->liveAskedAt_ = chars;
+        state->liveAskedFor_ = hiragana;
         json req = {{"input", hiragana}};
         std::string context = textBeforeCursor(ic, state);
         if (!context.empty()) {
@@ -1545,16 +1591,21 @@ private:
                 }
                 auto *state = ic->propertyFor(&factory_);
                 state->liveAsking_ = false;
+                const bool pending = state->livePausePending_;
+                state->livePausePending_ = false;
                 if (state->converting_ || state->buffer_.size() == 0) {
                     return;
                 }
+                const std::string reading = romajiToHiragana(state->buffer_.userInput());
                 LiveConversion live{hiragana, text};
-                if (text.empty() || text == hiragana ||
-                    !liveConversionApplies(romajiToHiragana(state->buffer_.userInput()), live)) {
-                    return;
+                if (!text.empty() && text != hiragana && liveConversionApplies(reading, live)) {
+                    state->live_ = std::move(live);
+                    updatePreedit(ic, state);
                 }
-                state->live_ = std::move(live);
-                updatePreedit(ic, state);
+                // the user stopped typing while this was asked for: the reading as it is now
+                if (pending && state->buffer_.cursor() == state->buffer_.userInput().size()) {
+                    requestLiveConversion(ic, state, reading, true);
+                }
             });
         });
     }
@@ -1857,6 +1908,10 @@ private:
         state->offered_.clear();
         state->live_ = {};
         state->liveAskedAt_ = 0;
+        state->liveAskedFor_.clear();
+        state->livePause_.reset();
+        state->livePauseFor_.clear();
+        state->livePausePending_ = false;
         headConverted_.clear();
         headFailed_.clear();
 
