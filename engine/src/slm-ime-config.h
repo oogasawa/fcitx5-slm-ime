@@ -84,7 +84,18 @@ FCITX_CONFIGURATION(
     fcitx::Option<SlmImeKeyGroup<0>> typingKeys{
         this, "TypingKeys", _("Keys while typing the reading (changing one makes the profile Custom)")};
     fcitx::Option<SlmImeKeyGroup<1>> convertingKeys{this, "ConvertingKeys", _("Keys while converting")};
-    fcitx::Option<SlmImeKeyGroup<2>> bothKeys{this, "KeysInBoth", _("Keys in both")};);
+    fcitx::Option<SlmImeKeyGroup<2>> bothKeys{this, "KeysInBoth", _("Keys in both")};
+    // Live conversion: the reading converted and shown in its place at this many characters, at each as many more and
+    // when a punctuation mark is typed
+    fcitx::Option<int, fcitx::IntConstrain> liveConversionChars{
+        this, "LiveConversionChars",
+        _("Show the reading converted once it has this many characters, at each as many more, and when a punctuation mark is typed (0: never)"), 10,
+        fcitx::IntConstrain(0, 1000)};
+    // and when the user has stopped typing for this long
+    fcitx::Option<int, fcitx::IntConstrain> liveConversionPauseMs{
+        this, "LiveConversionPauseMs",
+        _("Show the reading converted when no key has been typed for this many milliseconds (0: never)"), 1000,
+        fcitx::IntConstrain(0, 60000)};);
 
 // The keys in effect of the operation at `index` in actionInfos().
 inline fcitx::KeyList configKeys(const SlmImeConfig &config, size_t index) {
