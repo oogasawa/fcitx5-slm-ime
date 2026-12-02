@@ -1510,7 +1510,8 @@ private:
     void requestLiveConversion(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
         size_t chars = utf8CharCount(hiragana);
         if (state->liveAsking_ || state->converting_ ||
-            !wantsLiveConversion(chars, state->liveAskedAt_, static_cast<size_t>(*config_.liveConversionChars))) {
+            !wantsLiveConversion(chars, state->liveAskedAt_, static_cast<size_t>(*config_.liveConversionChars),
+                                 endsWithPunctuation(hiragana))) {
             return;
         }
         // a letter still waiting for the rest of its kana (the k of か) is not a reading

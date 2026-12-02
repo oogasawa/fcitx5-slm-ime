@@ -25,6 +25,18 @@ int main() {
     check("off", !wantsLiveConversion(100, 0, 0));
     // erased below the last one and typed again: asked for when it is 20 more than that
     check("after erasing", !wantsLiveConversion(25, 20, 20));
+    // a punctuation mark typed: asked for at once, however short, but not for the mark alone nor twice
+    check("comma", wantsLiveConversion(5, 0, 20, true));
+    check("period after the one at 20", wantsLiveConversion(23, 20, 20, true));
+    check("mark alone", !wantsLiveConversion(1, 0, 20, true));
+    check("already asked", !wantsLiveConversion(5, 5, 20, true));
+    check("off with a mark", !wantsLiveConversion(5, 0, 0, true));
+    check("ends with 、", endsWithPunctuation("きょうは、"));
+    check("ends with 。", endsWithPunctuation("はれです。"));
+    check("ends with ？", endsWithPunctuation("ですか？"));
+    check("no mark", !endsWithPunctuation("きょうは"));
+    check("mark inside", !endsWithPunctuation("きょうは、はれ"));
+    check("empty", !endsWithPunctuation(""));
 
     LiveConversion live{"いじょううったら", "以上打ったら"};
     check("shown with the kana after it", liveShown("いじょううったらいっかい", live) == "以上打ったらいっかい");

@@ -15,10 +15,27 @@ struct LiveConversion {
     std::string text;
 };
 
+// Whether `reading` ends with a mark that closes a phrase or a sentence (、。，．！？): the user has finished a part of
+// it, which is then worth converting however short it is.
+inline bool endsWithPunctuation(const std::string &reading) {
+    static const char *const marks[] = {"、", "。", "，", "．", "！", "？"};
+    for (const char *mark : marks) {
+        const std::string m(mark);
+        if (reading.size() >= m.size() && reading.compare(reading.size() - m.size(), m.size(), m) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Whether a reading of `chars` characters is to be converted now, the last conversion having been asked for at
-// `askedAt` characters (0 when none): at `every` characters and at each `every` more. 0 for `every` turns it off.
-inline bool wantsLiveConversion(size_t chars, size_t askedAt, size_t every) {
-    return every > 0 && chars >= every && chars >= askedAt + every;
+// `askedAt` characters (0 when none): at `every` characters and at each `every` more, and whenever it has grown to
+// end with a punctuation mark (`punctuated`) and holds something before it. 0 for `every` turns it off.
+inline bool wantsLiveConversion(size_t chars, size_t askedAt, size_t every, bool punctuated = false) {
+    if (every == 0 || chars <= askedAt) {
+        return false;
+    }
+    return (punctuated && chars >= 2) || (chars >= every && chars >= askedAt + every);
 }
 
 // Whether the conversion is still one of the start of `reading`: the user may have erased into it since.
