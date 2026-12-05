@@ -1514,23 +1514,40 @@ private:
         state->liveAsking_ = true;
         state->liveAskedAt_ = chars;
         state->liveAskedFor_ = hiragana;
-        json req = {{"input", hiragana}};
+        json req = {{"input", hiragana}, {"n", 1}};
         std::string context = textBeforeCursor(ic, state);
         if (!context.empty()) {
             req["context"] = context;
         }
+        // the last bunsetsu stays kana, unless the reading ends with a punctuation mark (liveConversionOf)
+        const bool keepLast = !endsWithPunctuation(hiragana);
         auto ref = ic->watch();
-        runInBackground([this, ref, hiragana, req]() {
-            std::string text;
+        runInBackground([this, ref, hiragana, req, keepLast]() {
+            LiveConversion live;
             try {
-                json resp = conversion_.post("/api/convert", req);
-                if (resp.contains("output") && resp["output"].is_string()) {
-                    text = resp["output"].get<std::string>();
+                json resp = conversion_.post("/api/segment-convert", req);
+                std::vector<LiveBunsetsu> answer;
+                std::string joined;
+                if (resp.contains("segments") && resp["segments"].is_array()) {
+                    for (auto &segJson : resp["segments"]) {
+                        std::string reading = segJson.value("reading", "");
+                        std::string text = reading;
+                        if (segJson.contains("candidates") && segJson["candidates"].is_array() &&
+                            !segJson["candidates"].empty() && segJson["candidates"][0].is_string()) {
+                            text = segJson["candidates"][0].get<std::string>();
+                        }
+                        joined += reading;
+                        answer.push_back({std::move(reading), std::move(text)});
+                    }
+                }
+                // used only if its bunsetsu are exactly the reading that was asked for
+                if (joined == hiragana) {
+                    live = liveConversionOf(answer, keepLast);
                 }
             } catch (const std::exception &) {
                 // nothing is shown when the server does not answer
             }
-            dispatcher_.schedule([this, ref, hiragana, text = std::move(text)]() {
+            dispatcher_.schedule([this, ref, hiragana, live = std::move(live)]() mutable {
                 auto *ic = ref.get();
                 if (ic == nullptr) {
                     return;
@@ -1543,8 +1560,7 @@ private:
                     return;
                 }
                 const std::string reading = romajiToHiragana(state->buffer_.userInput());
-                LiveConversion live{hiragana, text};
-                if (!text.empty() && text != hiragana && liveConversionApplies(reading, live)) {
+                if (live.text != live.reading && liveConversionApplies(reading, live)) {
                     state->live_ = std::move(live);
                     updatePreedit(ic, state);
                 }
