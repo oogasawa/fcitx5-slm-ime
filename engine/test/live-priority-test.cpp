@@ -142,6 +142,17 @@ static bool background(const FakeServer::Request &r, const std::string &kind) {
     return r.body.is_object() && r.body.contains("background") && r.body["background"] == kind;
 }
 
+// The requests to `path` marked `kind` in the background, or, `kind` being empty, not marked
+static std::vector<FakeServer::Request> marked(FakeServer &server, const std::string &path, const std::string &kind) {
+    std::vector<FakeServer::Request> found;
+    for (auto &r : server.requests(path)) {
+        if (kind.empty() ? !(r.body.is_object() && r.body.contains("background")) : background(r, kind)) {
+            found.push_back(r);
+        }
+    }
+    return found;
+}
+
 static std::string preeditOf(InputContext *ic) {
     return ic->inputPanel().clientPreedit().toString() + ic->inputPanel().preedit().toString();
 }
@@ -200,26 +211,27 @@ int main() {
         // twelve characters without a punctuation mark: no live conversion while typing (the pause is 1000 ms)
         type("aiueoaiueoai");
         after(300, [&]() {
-            expect(server.requests("/api/convert").empty(),
+            expect(server.requests("/api/segment-convert").empty(),
                    "no live conversion for 12 characters typed: " +
-                       std::to_string(server.requests("/api/convert").size()));
+                       std::to_string(server.requests("/api/segment-convert").size()));
             instance.toggle();  // commits the reading
             instance.toggle();
 
             // a punctuation mark: the live conversion, asked for in the background
             type("kyouha,");
             after(500, [&]() {
-                auto converts = server.requests("/api/convert");
+                auto converts = server.requests("/api/segment-convert");
                 expect(converts.size() == 1, "one live conversion at the comma: " + std::to_string(converts.size()));
                 expect(!converts.empty() && converts.back().body.value("input", "") == "きょうは、" &&
                            background(converts.back(), "live"),
                        "it is marked live: " + (converts.empty() ? std::string() : converts.back().body.dump()));
+                // the reading ends with a punctuation mark: its last bunsetsu is converted too
                 expect(preeditOf(ic).find("今日は、") != std::string::npos, "it is shown: " + preeditOf(ic));
 
                 // Space: the conversion the user asked for, not marked
                 frontend->call<ITestFrontend::keyEvent>(uuid, Key("space"), false);
                 after(500, [&]() {
-                    auto segments = server.requests("/api/segment-convert");
+                    auto segments = marked(server, "/api/segment-convert", "");
                     expect(segments.size() == 1 && segments[0].body.is_object() &&
                                !segments[0].body.contains("background"),
                            "Space's request is not marked: " +

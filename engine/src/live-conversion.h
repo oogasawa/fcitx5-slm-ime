@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 namespace llmime {
 
@@ -48,6 +49,30 @@ inline bool wantsPausedConversion(const std::string &reading, const std::string 
         return false;
     }
     return utf8CharCount(reading) >= 2;
+}
+
+// One bunsetsu of the answer of the server: its reading and the text the model gives for it.
+struct LiveBunsetsu {
+    std::string reading;
+    std::string text;
+};
+
+// The conversion to show for the bunsetsu of an answer. The last bunsetsu is left out, so that it stays kana: the next
+// key the user types can change where it ends and what it is, and a conversion that changes under the user's eyes at
+// each key is worse than the kana. `keepLast` is false when the reading ends with a punctuation mark: the user has
+// finished the phrase and the last bunsetsu is converted too. An answer of one bunsetsu, kept, has nothing to show:
+// the conversion is empty then, and liveConversionApplies() is false for it.
+inline LiveConversion liveConversionOf(const std::vector<LiveBunsetsu> &bunsetsu, bool keepLast) {
+    LiveConversion live;
+    size_t count = bunsetsu.size();
+    if (keepLast && count > 0) {
+        count--;
+    }
+    for (size_t i = 0; i < count; i++) {
+        live.reading += bunsetsu[i].reading;
+        live.text += bunsetsu[i].text;
+    }
+    return live;
 }
 
 // Whether the conversion is still one of the start of `reading`: the user may have erased into it since.
