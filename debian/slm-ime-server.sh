@@ -25,8 +25,11 @@ java=/usr/lib/slm-ime-server/runtime/bin/java
 if [ "$(uname -m)" = aarch64 ]; then
     export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 fi
+# The hint dictionary (slm-ime-hints-jmed) is used only when its package put the file there.
+hints_opt=""
+[ -r /usr/share/slm-ime/hints/hard_words.tsv ] && hints_opt="-Dhints.dict=/usr/share/slm-ime/hints/hard_words.tsv"
 # shellcheck disable=SC2086
 exec "$java" -XX:+IgnoreUnrecognizedVMOptions -XX:-UseJVMCICompiler --enable-native-access=ALL-UNNAMED -Xmx2g \
     -Dmodel.context=true -Dmodel.contextChars="${context_chars:-48}" -Dmodel.dir="$model" -Dtokenizer="$model/tokenizer.json" \
-    -Dhistory.file="$data/user_history.tsv" -Dtoken.file="$data/server-token" ${SLM_IME_JAVA_OPTS} \
+    -Dhistory.file="$data/user_history.tsv" -Dtoken.file="$data/server-token" ${hints_opt} ${SLM_IME_JAVA_OPTS} \
     -jar /usr/share/java/slm-ime-server.jar --server 8190
