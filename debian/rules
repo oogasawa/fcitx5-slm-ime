@@ -19,6 +19,7 @@ override_dh_auto_install:
 	test -n "$(JAR)" && test "$(words $(JAR))" = 1
 	install -D -m 644 $(JAR) debian/slm-ime-server/usr/share/java/slm-ime-server.jar
 	install -D -m 755 debian/slm-ime-server.sh debian/slm-ime-server/usr/bin/slm-ime-server
+	install -D -m 755 debian/slm-ime-server.user-units debian/slm-ime-server/usr/lib/slm-ime-server/user-units
 	mkdir -p debian/slm-ime-server/usr/lib/slm-ime-server/djl-cache
 	cp -a $(DJL_CACHE)/pytorch debian/slm-ime-server/usr/lib/slm-ime-server/djl-cache/
 	# The server has its own Java runtime, so that the java command of the system is not touched.
