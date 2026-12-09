@@ -287,6 +287,11 @@ public:
                 event.filterAndAccept();
                 return;
             }
+            if ((key.check(Key(FcitxKey_Return)) || key.check(Key(FcitxKey_KP_Enter))) && !state->converting_ &&
+                state->buffer_.size() == 0 && continuationCandidates_.empty()) {
+                // Enter goes to the application (it sends the message): what was committed is forgotten
+                state->committed_ = committedAfterBareEnter(state->committed_);
+            }
             if (!key.isModifier()) {
                 state->lastCommit_.valid = false;
                 if (key.check(Key(FcitxKey_BackSpace)) && state->pendingRecord_.valid && !state->converting_ &&
@@ -1995,6 +2000,8 @@ private:
         eventHandlers_.push_back(instance->watchEvent(
             EventType::InputContextFocusOut, EventWatcherPhase::Default, [this](Event &event) {
                 auto *ic = static_cast<InputContextEvent &>(event).inputContext();
+                // The text committed here is no longer what is before the cursor of the next field
+                ic->propertyFor(&factory_)->committed_ = committedAfterFocusOut(ic->propertyFor(&factory_)->committed_);
                 ic->propertyFor(&factory_)->lastCommit_.valid = false;
                 sendRecord(ic, ic->propertyFor(&factory_));
             }));
