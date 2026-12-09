@@ -1,3 +1,18 @@
+fcitx5-slm-ime (3.0.0~SNAPSHOT-1) unstable; urgency=medium
+
+  * The text committed in an input field no longer makes the model answer in
+    kana. In an application that does not tell the text around the cursor (a
+    browser), the engine used the last 100 committed characters as the text
+    before the cursor and never dropped them, so kana that was committed
+    without conversion taught the model to answer kana from then on.
+  * A reading committed as it is (nothing converted) is not kept as the text
+    before the cursor. A reading shown with a live conversion is kept.
+  * The committed text is forgotten when the input context loses the focus,
+    and when Enter is pressed with no reading and no conversion (Enter goes to
+    the application, which sends the message).
+
+ -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Wed, 09 Dec 2026 20:30:00 +0900
+
 fcitx5-slm-ime (1.3.0) unstable; urgency=medium
 
   * The candidate list opens once the model's candidates are in it, and its
