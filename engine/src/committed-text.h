@@ -33,4 +33,13 @@ inline std::string appendCommitted(const std::string &committed, const std::stri
     return lastChars(committed + text, chars);
 }
 
+// The committed text after the reading was committed as it is shown. When nothing was converted (what is shown is the
+// reading itself), the text is not kept: kana that the user did not convert would teach the model to answer kana
+// (the text before the cursor decides what it answers). When the shown text has a live conversion in it, it is the
+// model's answer and is kept like any converted commit.
+inline std::string committedAfterReading(const std::string &committed, const std::string &shown,
+                                         const std::string &reading, size_t chars) {
+    return shown == reading ? committed : appendCommitted(committed, shown, chars);
+}
+
 } // namespace llmime
