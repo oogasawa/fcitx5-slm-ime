@@ -42,4 +42,17 @@ inline std::string committedAfterReading(const std::string &committed, const std
     return shown == reading ? committed : appendCommitted(committed, shown, chars);
 }
 
+// The committed text after the input context lost the focus: nothing. An application that does not tell the text
+// around the cursor (a browser) gives the engine no other sign that the field was left or that its text was sent;
+// the focus moves out and in when the page redraws the field and when the user goes to another field.
+inline std::string committedAfterFocusOut(const std::string & /*committed*/) {
+    return "";
+}
+
+// The committed text after Enter was pressed with no reading and no conversion: nothing. Enter then goes to the
+// application, which sends the message or starts a new line, and what was committed is not what is before the cursor.
+inline std::string committedAfterBareEnter(const std::string & /*committed*/) {
+    return "";
+}
+
 } // namespace llmime

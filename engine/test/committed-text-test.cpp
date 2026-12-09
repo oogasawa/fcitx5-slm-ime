@@ -56,6 +56,20 @@ int main() {
         check("converted texts stay", c, "今日は天気です。明日は雨です。");
     }
 
+    // the focus leaves the field: the committed text is forgotten
+    check("focus out", committedAfterFocusOut("今日は天気です。"), "");
+    // Enter with no reading: the committed text is forgotten
+    check("bare enter", committedAfterBareEnter("今日は天気です。"), "");
+    // texts converted one after another in the same field stay until one of these signs comes
+    {
+        std::string c = appendCommitted("", "今日は天気です。", 100);
+        c = appendCommitted(c, "明日は雨です。", 100);
+        check("same field stays", c, "今日は天気です。明日は雨です。");
+        c = committedAfterBareEnter(c);
+        c = appendCommitted(c, "次の文です。", 100);
+        check("after the message was sent", c, "次の文です。");
+    }
+
     if (failures == 0) {
         std::printf("committed-text-test: all passed\n");
     }
