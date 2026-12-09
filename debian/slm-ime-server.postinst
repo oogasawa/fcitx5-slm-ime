@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+#DEBHELPER#
+case "$1" in
+    configure) /usr/lib/slm-ime-server/user-units reload; /usr/lib/slm-ime-server/user-units restart ;;
+    triggered) /usr/lib/slm-ime-server/user-units restart ;;
+esac
+exit 0

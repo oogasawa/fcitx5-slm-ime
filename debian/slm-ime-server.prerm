@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Stop the running server (of this version or of the version that is being replaced) before its files go.
+case "$1" in
+    remove|upgrade|deconfigure) /usr/lib/slm-ime-server/user-units stop ;;
+esac
+#DEBHELPER#
+exit 0
