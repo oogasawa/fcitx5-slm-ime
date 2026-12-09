@@ -42,6 +42,20 @@ int main() {
     check("without", withoutEnd("今日はいい天気", "いい天気"), "今日は");
     check("without other", withoutEnd("今日はいい天気", "猫"), "今日はいい天気");
 
+    // a reading committed as it is (kana, nothing converted) is not kept as the text before the cursor
+    check("reading as it is", committedAfterReading("今日は", "へんかんされてない", "へんかんされてない", 100), "今日は");
+    check("reading as it is, empty", committedAfterReading("", "ひらがなだけ", "ひらがなだけ", 100), "");
+    // a reading shown with a live conversion is the model's answer: kept
+    check("live conversion kept", committedAfterReading("今日は", "変換されてない", "へんかんされてない", 100),
+          "今日は変換されてない");
+    // texts converted in the same field one after another stay, and a reading committed between them leaves no trace
+    {
+        std::string c = appendCommitted("", "今日は天気です。", 100);
+        c = committedAfterReading(c, "ひらがな", "ひらがな", 100);
+        c = appendCommitted(c, "明日は雨です。", 100);
+        check("converted texts stay", c, "今日は天気です。明日は雨です。");
+    }
+
     if (failures == 0) {
         std::printf("committed-text-test: all passed\n");
     }

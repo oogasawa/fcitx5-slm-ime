@@ -1134,7 +1134,6 @@ private:
         } catch (const std::exception &e) {
             // On error, just commit the hiragana
             ic->commitString(hiragana);
-            rememberCommitted(ic, state, hiragana);
             resetState(ic, state);
         }
     }
@@ -1208,9 +1207,13 @@ private:
 
     // Commits the reading as it is shown (with its live conversion, if any)
     void commitReading(InputContext *ic, LlmImeState *state) {
-        std::string hiragana = shownReading(state);
-        ic->commitString(hiragana);
-        rememberCommitted(ic, state, hiragana);
+        std::string shown = shownReading(state);
+        ic->commitString(shown);
+        // The reading committed as it is (no conversion) is not kept as the text before the cursor
+        if (!isPrivate(ic)) {
+            state->committed_ = committedAfterReading(state->committed_, shown,
+                                                      romajiToHiragana(state->buffer_.userInput()), kCommittedChars);
+        }
         resetState(ic, state);
     }
 
