@@ -2,6 +2,8 @@
 Description=fcitx5-slm-ime conversion server (kana to kanji on a CPU)
 
 [Service]
+# Not for system users (uid below 1000, such as the login screen): the port 8190 is for the user's own server.
+ExecCondition=/bin/sh -c '[ "$(id -u)" -ge 1000 ]'
 ExecStart=/usr/bin/slm-ime-server
 Restart=on-failure
 RestartSec=10
