@@ -1,11 +1,12 @@
 #!/bin/sh
 # Runs "systemctl --user" for slm-ime-server.service of every user that is logged in, from the maintainer scripts
 # of the package (which run as root). Usage: user-units stop | restart | reload.
+# Users with a uid below 1000 (system users such as the one of the login screen) are skipped: the unit does not run for them.
 # It never fails, so that a user manager that does not answer does not stop apt.
 action="$1"
 [ -d /run/systemd/system ] || exit 0
 command -v loginctl >/dev/null 2>&1 || exit 0
-for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
+for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $1}'); do
     case "$action" in
         stop|restart) systemctl --user --machine="${uid}@.host" "$action" slm-ime-server.service || true ;;
         reload) systemctl --user --machine="${uid}@.host" daemon-reload || true ;;
