@@ -13,6 +13,8 @@ chmod 700 "$data"
 cd "$data"
 # The PyTorch native libraries are in the package; DJL does not download them.
 export DJL_CACHE_DIR=/usr/lib/slm-ime-server/djl-cache
+# The package has only the CPU libraries of PyTorch; without this DJL picks the CUDA ones on a host with a GPU and tries to download them.
+export PYTORCH_FLAVOR=cpu
 model=/usr/share/slm-ime/model
 # How many characters before the cursor the model was trained to read (export_torchscript.py writes it; a model
 # without the file was trained with 48).
