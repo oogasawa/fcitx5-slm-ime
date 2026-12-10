@@ -2,6 +2,13 @@
 set -e
 #DEBHELPER#
 case "$1" in
-    remove) /usr/lib/slm-ime-server/user-units reload ;;
+    remove)
+        # The files of this package are already gone here, so user-units cannot be called: reload the user managers inline.
+        if [ -d /run/systemd/system ] && command -v loginctl >/dev/null 2>&1; then
+            for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $1}'); do
+                systemctl --user --machine="${uid}@.host" daemon-reload || true
+            done
+        fi
+        ;;
 esac
 exit 0
