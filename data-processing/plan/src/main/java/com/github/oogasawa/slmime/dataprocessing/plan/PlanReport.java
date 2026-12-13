@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** Prints the run of the plan on synthetic chunk ids. */
 public final class PlanReport {

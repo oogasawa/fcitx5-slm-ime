@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 import java.util.List;
 import java.util.Set;

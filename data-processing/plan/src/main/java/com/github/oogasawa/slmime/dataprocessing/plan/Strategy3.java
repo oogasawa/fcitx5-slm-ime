@@ -1,7 +1,7 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
-import static com.github.oogasawa.slmime.plan.EngineVersion.V1;
-import static com.github.oogasawa.slmime.plan.EngineVersion.V2;
+import static com.github.oogasawa.slmime.dataprocessing.plan.EngineVersion.V1;
+import static com.github.oogasawa.slmime.dataprocessing.plan.EngineVersion.V2;
 
 import java.util.List;
 import java.util.Set;

@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** A number of chunks: recorded in the document, or not known until the step is run. */
 public sealed interface Count permits Count.Known, Count.Unknown {

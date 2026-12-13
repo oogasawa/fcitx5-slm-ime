@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** Runs the whole workflow document: strategies 1 to 3 and the comparison table. */
 public final class Plan {

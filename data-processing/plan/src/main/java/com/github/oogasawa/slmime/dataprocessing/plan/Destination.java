@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** Hugging Face repositories named in the workflow document. */
 public enum Destination {

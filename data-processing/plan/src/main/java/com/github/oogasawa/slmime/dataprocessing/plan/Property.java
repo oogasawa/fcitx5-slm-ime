@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** A property a step guarantees for its output and a later step may require. */
 public record Property(String text) {

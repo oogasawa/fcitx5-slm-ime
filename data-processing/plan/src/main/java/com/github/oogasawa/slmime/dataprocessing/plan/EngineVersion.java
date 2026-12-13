@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** Version of the SLM-IME engine a model is made for. */
 public enum EngineVersion {

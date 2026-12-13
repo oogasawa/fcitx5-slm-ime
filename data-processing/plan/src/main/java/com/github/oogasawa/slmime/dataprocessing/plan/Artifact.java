@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** Anything a step makes: a set, a model, a table or a publication. */
 public interface Artifact {

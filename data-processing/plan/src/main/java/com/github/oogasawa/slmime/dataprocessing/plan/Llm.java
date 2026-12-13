@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** The LLM that writes readings and bunsetsu boundaries. */
 public enum Llm {

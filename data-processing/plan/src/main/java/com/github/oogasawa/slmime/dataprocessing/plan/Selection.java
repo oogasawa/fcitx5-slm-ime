@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** Which part of a set was selected (the "1/5", "remaining 4/5" and units of the document). */
 public record Selection(String label) {

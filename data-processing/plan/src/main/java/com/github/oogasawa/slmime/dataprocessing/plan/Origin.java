@@ -1,4 +1,4 @@
-package com.github.oogasawa.slmime.plan;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 /** Axis "origin" of the workflow document, section "data set overview". */
 public enum Origin {
