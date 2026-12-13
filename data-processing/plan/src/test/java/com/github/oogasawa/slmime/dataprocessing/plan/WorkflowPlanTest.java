@@ -54,7 +54,7 @@ class WorkflowPlanTest {
 
     @Test
     void crossStrategyDependenciesMatchTheParallelSection() {
-        // Lines 253-255 of the document.
+        // Lines 250-252 of the document.
         Map<String, Set<String>> expected = new TreeMap<>(Map.of(
                 "S2.2", Set.of("S1.2"),
                 "S3.1", Set.of("S1.2"),
@@ -78,7 +78,7 @@ class WorkflowPlanTest {
 
     @Test
     void comparisonTableHasSixColumns() {
-        // Line 240: strategy 1, strategy 2 (two models), strategy 3, Mozc, Anthy.
+        // Line 237: strategy 1, strategy 2 (two models), strategy 3, Mozc, Anthy.
         assertEquals(List.of("strategy1 (no hints)", "strategy2 (no hints)", "strategy2 (hints)",
                 "strategy3 (no hints)", "Mozc", "Anthy"), plan.comparison().columns());
     }
