@@ -1,0 +1,4 @@
+Samples:     7
+CER:         69.05%
+Exact Match: 14.29%
+Per-pair results saved: eval-anthy.expected.tsv

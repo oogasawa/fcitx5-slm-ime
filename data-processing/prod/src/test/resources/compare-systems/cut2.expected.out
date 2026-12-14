@@ -1,0 +1,9 @@
+3 rows compared; 4 rows left out because a model gave no output (its input was longer than the length the model was trained for)
+raw text
+  C      all: n=3 CER 7.14% exact 66.7% | kana only: n=2 CER 16.67% exact 50.0% | with other chars: n=1 CER 0.00% exact 100.0%
+  Mozc   all: n=3 CER 42.86% exact 33.3% | kana only: n=2 CER 16.67% exact 50.0% | with other chars: n=1 CER 62.50% exact 0.0%
+  Anthy  all: n=3 CER 57.14% exact 0.0% | kana only: n=2 CER 50.00% exact 0.0% | with other chars: n=1 CER 62.50% exact 0.0%
+symbols folded
+  C      all: n=3 CER 7.14% exact 66.7% | kana only: n=2 CER 16.67% exact 50.0% | with other chars: n=1 CER 0.00% exact 100.0%
+  Mozc   all: n=3 CER 42.86% exact 33.3% | kana only: n=2 CER 16.67% exact 50.0% | with other chars: n=1 CER 62.50% exact 0.0%
+  Anthy  all: n=3 CER 57.14% exact 0.0% | kana only: n=2 CER 50.00% exact 0.0% | with other chars: n=1 CER 62.50% exact 0.0%

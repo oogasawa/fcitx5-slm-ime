@@ -1,0 +1,8 @@
+raw text
+  model  all: n=10 CER 51.92% exact 20.0% | kana only: n=7 CER 28.57% exact 28.6% | with other chars: n=3 CER 100.00% exact 0.0%
+  Mozc   all: n=10 CER 73.08% exact 20.0% | kana only: n=7 CER 80.00% exact 14.3% | with other chars: n=3 CER 58.82% exact 33.3%
+  Anthy  all: n=10 CER 76.92% exact 10.0% | kana only: n=7 CER 85.71% exact 0.0% | with other chars: n=3 CER 58.82% exact 33.3%
+symbols folded
+  model  all: n=10 CER 46.15% exact 30.0% | kana only: n=7 CER 20.00% exact 42.9% | with other chars: n=3 CER 100.00% exact 0.0%
+  Mozc   all: n=10 CER 61.54% exact 20.0% | kana only: n=7 CER 71.43% exact 14.3% | with other chars: n=3 CER 41.18% exact 33.3%
+  Anthy  all: n=10 CER 65.38% exact 10.0% | kana only: n=7 CER 77.14% exact 0.0% | with other chars: n=3 CER 41.18% exact 33.3%
