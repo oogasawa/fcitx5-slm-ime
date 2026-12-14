@@ -1,0 +1,8 @@
+train: 53 chunks, 498 rows
+valid: 4 chunks, 28 rows
+test: 3 chunks, 15 rows
+rows marked skip (text before the cursor only): 49
+rows with a non-empty text before the cursor: 235 of 541
+rows that start inside the sentence: 164 of 541
+rows that stop inside the kana tail of the last bunsetsu: 80
+rows that start inside the kana tail of the bunsetsu before: 63
