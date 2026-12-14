@@ -1,8 +1,176 @@
 package com.github.oogasawa.slmime.dataprocessing.prod;
 
-/** TODO: not written yet. */
+import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.Checker;
+import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.Segmenter;
+import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.SudachiSegmenter;
+import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.ReadingCleaner;
+import java.io.BufferedWriter;
+import java.io.OutputStreamWriter;
+import java.io.PrintStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+/**
+ * Java version of {@code prep/clean_readings.py}. Arguments as in Python:
+ * {@code PAIRS_DIR OUT_DIR --kanjidic F --jmdict F [--checker DIR] [--workers 8] [--limit 0]}, plus
+ * {@code --sudachi-dict system.dic} (the Python takes the dictionary of the sudachidict_full package).
+ * {@code --checker} is accepted and ignored (the checker is {@code cleanreadings.Checker}).
+ * Differences by design: {@code changes.tsv} is always in the order of the sorted chunk names (the order the Python
+ * program gives with {@code --workers 1}); with more workers the Python order is not defined.
+ */
 public final class CleanReadingsOp implements Operation {
-    @Override public String name() { return "clean-readings"; }
-    @Override public String usage() { return "not written yet"; }
-    @Override public int run(String[] args) { throw new UnsupportedOperationException("clean-readings"); }
+
+    @Override
+    public String name() {
+        return "clean-readings";
+    }
+
+    @Override
+    public String usage() {
+        return "PAIRS_DIR OUT_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv --sudachi-dict system.dic"
+                + " [--checker DIR] [--workers 8] [--limit 0]";
+    }
+
+    @Override
+    public int run(String[] args) throws Exception {
+        List<String> positional = new ArrayList<>();
+        Map<String, String> options = new LinkedHashMap<>();
+        for (int i = 0; i < args.length; i++) {
+            String a = args[i];
+            if (a.startsWith("--")) {
+                String key = a;
+                String value;
+                int eq = a.indexOf('=');
+                if (eq > 0) {
+                    key = a.substring(0, eq);
+                    value = a.substring(eq + 1);
+                } else if (i + 1 < args.length) {
+                    value = args[++i];
+                } else {
+                    return usageError("expected one argument: " + a);
+                }
+                if (!List.of("--kanjidic", "--jmdict", "--checker", "--workers", "--limit", "--sudachi-dict")
+                        .contains(key)) {
+                    return usageError("unrecognized arguments: " + a);
+                }
+                options.put(key, value);
+            } else {
+                positional.add(a);
+            }
+        }
+        if (positional.size() != 2) {
+            return usageError("expected PAIRS_DIR OUT_DIR");
+        }
+        for (String required : List.of("--kanjidic", "--jmdict", "--sudachi-dict")) {
+            if (!options.containsKey(required)) {
+                return usageError("the following arguments are required: " + required);
+            }
+        }
+        int workers = Integer.parseInt(options.getOrDefault("--workers", "8"));
+        int limit = Integer.parseInt(options.getOrDefault("--limit", "0"));
+        Path pairsDir = Path.of(positional.get(0));
+        Path outDir = Path.of(positional.get(1));
+
+        PrintStream stdout = new PrintStream(System.out, false, StandardCharsets.UTF_8);
+        try (SudachiSegmenter.Loaded dictionary = new SudachiSegmenter.Loaded(Path.of(options.get("--sudachi-dict")))) {
+            execute(pairsDir, outDir, Path.of(options.get("--kanjidic")), Path.of(options.get("--jmdict")), workers,
+                    limit, dictionary::newSegmenter, stdout);
+        }
+        return 0;
+    }
+
+    /** The body of clean_readings.main; the segmenter supplier is called once per worker thread. */
+    public static void execute(Path pairsDir, Path outDir, Path kanjidic, Path jmdict, int workers, int limit,
+            Supplier<Segmenter> segmenters, PrintStream stdout) throws Exception {
+        Files.createDirectories(outDir);
+        List<String> names;
+        try (Stream<Path> listing = Files.list(pairsDir)) {
+            names = new ArrayList<>(listing.map(p -> p.getFileName().toString())
+                    .filter(n -> n.endsWith("_pairs.tsv")).toList());
+        }
+        names.sort((a, b) -> compareCodePoints(a, b));
+        if (limit != 0) {
+            names = names.subList(0, Math.min(limit, names.size()));
+        }
+
+        Map<Integer, Set<Checker.Reading>> readings = Checker.loadReadings(kanjidic);
+        Map<String, Set<String>> words = Checker.loadWords(jmdict);
+
+        Map<String, Long> total = new LinkedHashMap<>();
+        try (BufferedWriter log = new BufferedWriter(new OutputStreamWriter(
+                Files.newOutputStream(outDir.resolve("changes.tsv")), StandardCharsets.UTF_8))) {
+            ThreadLocal<ReadingCleaner> cleaners = ThreadLocal
+                    .withInitial(() -> new ReadingCleaner(readings, words, segmenters.get()));
+            ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, workers));
+            try {
+                List<Future<ReadingCleaner.Result>> futures = new ArrayList<>();
+                for (String n : names) {
+                    Path in = pairsDir.resolve(n);
+                    Path out = outDir.resolve(n);
+                    futures.add(pool.submit(() -> cleaners.get().cleanFile(in, out, n)));
+                }
+                int done = 0;
+                for (Future<ReadingCleaner.Result> f : futures) {
+                    ReadingCleaner.Result result = f.get();
+                    done++;
+                    for (Map.Entry<String, Long> e : result.counts().entrySet()) {
+                        total.merge(e.getKey(), e.getValue(), Long::sum);
+                    }
+                    for (ReadingCleaner.Change c : result.changes()) {
+                        log.write(c.line());
+                    }
+                    if (done % 200 == 0) {
+                        stdout.print(done + " of " + futures.size() + " chunks\n");
+                        stdout.flush();
+                    }
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+        List<String> pairs = new ArrayList<>();
+        for (Map.Entry<String, Long> e : total.entrySet()) {
+            pairs.add(e.getKey() + "=" + e.getValue());
+        }
+        stdout.print(String.join(" ", pairs) + "\n");
+        if (total.getOrDefault("bunsetsu", 0L) != 0) {
+            long bunsetsu = total.get("bunsetsu");
+            long ng = total.get("ng");
+            stdout.print("ng " + fixed((double) (100 * ng) / bunsetsu, 2) + " % of the bunsetsu; fixed "
+                    + fixed((double) (100 * total.get("fixed")) / Math.max(1, ng), 1) + " % of them; rows skipped "
+                    + fixed((double) (100 * total.get("rows_skipped")) / total.get("rows"), 2) + " %\n");
+        }
+        stdout.flush();
+    }
+
+    /** Python format(x, ".Nf"): round half even on the exact binary value. */
+    private static String fixed(double value, int digits) {
+        return new BigDecimal(value).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
+    }
+
+    /** Python sorts str by code point. */
+    private static int compareCodePoints(String a, String b) {
+        int[] x = a.codePoints().toArray();
+        int[] y = b.codePoints().toArray();
+        return java.util.Arrays.compare(x, y);
+    }
+
+    private static int usageError(String message) {
+        System.err.println("usage: clean-readings " + new CleanReadingsOp().usage());
+        System.err.println("clean-readings: error: " + message);
+        return 2;
+    }
 }
