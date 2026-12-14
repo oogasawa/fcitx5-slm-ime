@@ -1,0 +1,407 @@
+package com.github.oogasawa.slmime.dataprocessing.prod.buildcontextdata;
+
+import com.github.oogasawa.slmime.dataprocessing.prod.PyRandom;
+
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.PrintStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.CRC32;
+
+/** Java version of {@code prep/build_dataset_g.py} (with the {@code SEP_CHAR} of {@code model/tokenizer.py}). */
+public final class ContextDataBuilder {
+
+    /** The character the tokenizer reads as the [SEP] token. */
+    public static final String SEP_CHAR = "\u001f";
+
+    /** The options of the Python program, with the same defaults. */
+    public static final class Options {
+        public int validPercent = 1;
+        public int testPercent = 1;
+        public int contextChars = 0;
+        public int emptyPercent = 20;
+        public int partialEndPercent = 0;
+        public int partialStartPercent = 0;
+        public List<String> pageIsDocument = new ArrayList<>(List.of("fw_"));
+        public boolean hiraganaSource = false;
+    }
+
+    /** One row of a pairs file. */
+    public record Row(String reading, String kanji, String page, boolean skip) { }
+
+    private ContextDataBuilder() { }
+
+    public static long crc32(String s) {
+        CRC32 c = new CRC32();
+        c.update(s.getBytes(StandardCharsets.UTF_8));
+        return c.getValue();
+    }
+
+    public static String splitOf(String chunkName, int validPercent, int testPercent) {
+        long bucket = crc32(chunkName) % 100;
+        if (bucket < validPercent) {
+            return "valid";
+        }
+        if (bucket < (long) validPercent + testPercent) {
+            return "test";
+        }
+        return "train";
+    }
+
+    /** Katakana written in hiragana. */
+    public static String toHiragana(String text) {
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            sb.append(c >= 'ァ' && c <= 'ヶ' ? (char) (c - 0x60) : c);
+        }
+        return sb.toString();
+    }
+
+    /** Python's {@code str.isspace()} for one char (all of them are in the BMP). */
+    static boolean isPySpace(char c) {
+        return (c >= 0x09 && c <= 0x0d) || (c >= 0x1c && c <= 0x20) || c == 0x85 || c == 0xa0 || c == 0x1680
+                || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f
+                || c == 0x3000;
+    }
+
+    /** Python's {@code str.strip()}. */
+    static String pyStrip(String s) {
+        int a = 0;
+        int b = s.length();
+        while (a < b && isPySpace(s.charAt(a))) {
+            a++;
+        }
+        while (b > a && isPySpace(s.charAt(b - 1))) {
+            b--;
+        }
+        return s.substring(a, b);
+    }
+
+    /** {@code str.split(sep)} for a non-empty literal separator. */
+    static List<String> pySplit(String s, char sep) {
+        List<String> out = new ArrayList<>();
+        int from = 0;
+        while (true) {
+            int i = s.indexOf(sep, from);
+            if (i < 0) {
+                out.add(s.substring(from));
+                return out;
+            }
+            out.add(s.substring(from, i));
+            from = i + 1;
+        }
+    }
+
+    /** Reads a file as Python's text mode does: strict UTF-8, and \r\n and \r become \n. */
+    static List<String> readLines(Path path) throws IOException {
+        byte[] bytes = Files.readAllBytes(path);
+        String text;
+        try {
+            text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException e) {
+            throw new IOException("not valid UTF-8: " + path, e);
+        }
+        List<String> lines = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean pending = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\r') {
+                if (i + 1 < text.length() && text.charAt(i + 1) == '\n') {
+                    i++;
+                }
+                lines.add(cur.toString());
+                cur.setLength(0);
+                pending = false;
+            } else if (c == '\n') {
+                lines.add(cur.toString());
+                cur.setLength(0);
+                pending = false;
+            } else {
+                cur.append(c);
+                pending = true;
+            }
+        }
+        if (pending) {
+            lines.add(cur.toString());
+        }
+        return lines;
+    }
+
+    /** {@code rows_of}: (reading with '|', kanji with '|', page, skip) in the order of the file. */
+    public static List<Row> rowsOf(Path path) throws IOException {
+        List<Row> rows = new ArrayList<>();
+        for (String line : readLines(path)) {
+            List<String> columns = pySplit(line, '\t');
+            if (columns.size() < 2 || columns.get(0).equals("hiragana")) {
+                continue;
+            }
+            String reading = pyStrip(columns.get(0));
+            String kanji = pyStrip(columns.get(1));
+            if (reading.isEmpty() || kanji.isEmpty()) {
+                continue;
+            }
+            rows.add(new Row(reading, kanji, columns.size() > 2 ? columns.get(2) : "",
+                    columns.size() > 4 && columns.get(4).equals("skip")));
+        }
+        return rows;
+    }
+
+    static boolean keepsContextEmpty(String chunkName, int index, int emptyPercent) {
+        return crc32(chunkName + ":" + index) % 100 < emptyPercent;
+    }
+
+    /** {@code cut_of}: the bunsetsu [start, end) to convert. */
+    static int[] cutOf(String chunkName, int index, int readings, int kanjis) {
+        if (readings != kanjis) {
+            return new int[] {0, kanjis};
+        }
+        PyRandom rng = new PyRandom(crc32("cut:" + chunkName + ":" + index));
+        int start = (int) rng.randrange(kanjis);
+        int end = (int) rng.randint(start + 1, kanjis);
+        return new int[] {start, end};
+    }
+
+    static boolean isHiragana(int[] text, int from, int to) {
+        if (from >= to) {
+            return false;
+        }
+        for (int i = from; i < to; i++) {
+            int c = text[i];
+            if (!((c >= 0x3041 && c <= 0x3096) || c == 0x30fc)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The number of kana tail code points shared by the reading and the kanji text (see partial_end_of). */
+    private static int kanaTail(int[] reading, int[] kanji) {
+        int common = 0;
+        int limit = Math.min(reading.length, kanji.length);
+        while (common < limit && reading[reading.length - 1 - common] == kanji[kanji.length - 1 - common]) {
+            common++;
+        }
+        int from = reading.length - common;
+        while (from < reading.length && !isHiragana(reading, from, reading.length)) {
+            from++;
+        }
+        return reading.length - from;
+    }
+
+    private static String str(int[] cps, int from, int to) {
+        return new String(cps, from, to - from);
+    }
+
+    /** {@code partial_end_of}: (reading, kanji) cut inside the kana tail, or null. */
+    static String[] partialEndOf(String reading, String kanji, String chunkName, int index) {
+        int[] r = reading.codePoints().toArray();
+        int[] k = kanji.codePoints().toArray();
+        int longest = Math.min(kanaTail(r, k), Math.min(r.length - 1, k.length - 1));
+        if (longest < 1) {
+            return null;
+        }
+        PyRandom rng = new PyRandom(crc32("partial:" + chunkName + ":" + index));
+        int c = (int) rng.randint(1, longest);
+        return new String[] {str(r, 0, r.length - c), str(k, 0, k.length - c)};
+    }
+
+    /** {@code partial_start_of}: (reading before, kanji before, the tail now to convert), or null. */
+    static String[] partialStartOf(String reading, String kanji, String chunkName, int index) {
+        int[] r = reading.codePoints().toArray();
+        int[] k = kanji.codePoints().toArray();
+        int longest = Math.min(kanaTail(r, k), Math.min(r.length - 1, k.length - 1));
+        if (longest < 1) {
+            return null;
+        }
+        PyRandom rng = new PyRandom(crc32("partialstart:" + chunkName + ":" + index));
+        int c = (int) rng.randint(1, longest);
+        return new String[] {str(r, 0, r.length - c), str(k, 0, k.length - c), str(r, r.length - c, r.length)};
+    }
+
+    /** {@code s[-n:]} for n &gt; 0, counted in code points. */
+    static String lastCodePoints(String s, long n) {
+        int count = s.codePointCount(0, s.length());
+        if (n >= count) {
+            return s;
+        }
+        return s.substring(s.offsetByCodePoints(0, count - (int) n));
+    }
+
+    private static String join(List<String> parts, int from, int to) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < to; i++) {
+            sb.append(parts.get(i));
+        }
+        return sb.toString();
+    }
+
+    private static String joinBar(List<String> parts, int from, int to) {
+        return String.join("|", parts.subList(from, to));
+    }
+
+    /** Compares by code point, as Python compares str. */
+    static int compareCodePoints(String a, String b) {
+        int i = 0;
+        int j = 0;
+        while (i < a.length() && j < b.length()) {
+            int x = a.codePointAt(i);
+            int y = b.codePointAt(j);
+            if (x != y) {
+                return Integer.compare(x, y);
+            }
+            i += Character.charCount(x);
+            j += Character.charCount(y);
+        }
+        return Integer.compare(a.length() - i, b.length() - j);
+    }
+
+    /** The {@code main()} of the Python program, without the argument parsing. */
+    public static void build(Path pairsDir, Path outDir, Options o, PrintStream stdout) throws IOException {
+        Files.createDirectories(outDir);
+        String[] splits = {"train", "valid", "test"};
+        int[] chunks = new int[3];
+        long[] rows = new long[3];
+        long withContext = 0;
+        long cutInSentence = 0;
+        long partialRows = 0;
+        long partialStartRows = 0;
+        long skippedRows = 0;
+        BufferedWriter[] outputs = new BufferedWriter[3];
+        try {
+            for (int i = 0; i < 3; i++) {
+                outputs[i] = new BufferedWriter(new OutputStreamWriter(
+                        Files.newOutputStream(outDir.resolve(splits[i] + ".tsv")), StandardCharsets.UTF_8), 1 << 16);
+            }
+            List<String> names = new ArrayList<>();
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(pairsDir)) {
+                for (Path p : ds) {
+                    names.add(p.getFileName().toString());
+                }
+            }
+            names.sort(ContextDataBuilder::compareCodePoints);
+            long cc = o.contextChars;
+            for (String name : names) {
+                if (!name.endsWith("_pairs.tsv")) {
+                    continue;
+                }
+                String split = splitOf(name, o.validPercent, o.testPercent);
+                int si = split.equals("train") ? 0 : split.equals("valid") ? 1 : 2;
+                BufferedWriter out = outputs[si];
+                chunks[si]++;
+                String before = "";
+                String pageBefore = null;
+                boolean pageIsDocument = o.pageIsDocument.stream().anyMatch(name::startsWith);
+                int index = -1;
+                for (Row row : rowsOf(pairsDir.resolve(name))) {
+                    index++;
+                    String reading = row.reading();
+                    String kanji = row.kanji();
+                    String page = row.page();
+                    if (o.hiraganaSource) {
+                        reading = toHiragana(reading);
+                    }
+                    if (row.skip()) {
+                        skippedRows++;
+                        if (cc > 0) {
+                            if (!page.equals(pageBefore) && pageIsDocument) {
+                                before = "";
+                            }
+                            pageBefore = page;
+                            before = lastCodePoints(before + kanji.replace("|", ""), 4 * cc);
+                        }
+                        continue;
+                    }
+                    if (cc <= 0) {
+                        out.write(reading.replace("|", "") + "\t" + kanji + "\n");
+                        rows[si]++;
+                        continue;
+                    }
+                    if (!page.equals(pageBefore) && pageIsDocument) {
+                        before = "";
+                    }
+                    pageBefore = page;
+                    List<String> readings = pySplit(reading, '|');
+                    List<String> kanjis = pySplit(kanji, '|');
+                    int[] cut = cutOf(name, index, readings.size(), kanjis.size());
+                    int start = cut[0];
+                    int end = cut[1];
+                    boolean sameCount = readings.size() == kanjis.size();
+                    String context = keepsContextEmpty(name, index, o.emptyPercent) ? ""
+                            : lastCodePoints(before + join(kanjis, 0, start), cc);
+                    String source = sameCount
+                            ? context + SEP_CHAR + join(readings, start, end)
+                            : context + SEP_CHAR + reading.replace("|", "");
+                    String target = joinBar(kanjis, start, end);
+                    withContext += context.isEmpty() ? 0 : 1;
+                    cutInSentence += start > 0 ? 1 : 0;
+                    String[] startTwin = null;
+                    if (si == 0 && o.partialStartPercent > 0 && sameCount && start > 0
+                            && crc32("twinstart:" + name + ":" + index) % 100 < o.partialStartPercent) {
+                        String[] c = partialStartOf(readings.get(start - 1), kanjis.get(start - 1), name, index);
+                        if (c != null) {
+                            String twinContext = keepsContextEmpty(name, index, o.emptyPercent) ? ""
+                                    : lastCodePoints(before + join(kanjis, 0, start - 1) + c[1], cc);
+                            List<String> ans = new ArrayList<>();
+                            ans.add(c[2]);
+                            ans.addAll(kanjis.subList(start, end));
+                            startTwin = new String[] {
+                                twinContext + SEP_CHAR + c[2] + join(readings, start, end),
+                                String.join("|", ans)};
+                        }
+                    }
+                    before = lastCodePoints(before + kanji.replace("|", ""), 4 * cc);
+                    out.write(source + "\t" + target + "\n");
+                    rows[si]++;
+                    if (startTwin != null) {
+                        out.write(startTwin[0] + "\t" + startTwin[1] + "\n");
+                        rows[si]++;
+                        partialStartRows++;
+                    }
+                    if (si == 0 && o.partialEndPercent > 0 && sameCount
+                            && crc32("twin:" + name + ":" + index) % 100 < o.partialEndPercent) {
+                        String[] partial = partialEndOf(readings.get(end - 1), kanjis.get(end - 1), name, index);
+                        if (partial != null) {
+                            String readingText = join(readings, start, end - 1) + partial[0];
+                            List<String> ans = new ArrayList<>(kanjis.subList(start, end - 1));
+                            ans.add(partial[1]);
+                            out.write(context + SEP_CHAR + readingText + "\t" + String.join("|", ans) + "\n");
+                            rows[si]++;
+                            partialRows++;
+                        }
+                    }
+                }
+            }
+        } finally {
+            for (BufferedWriter w : outputs) {
+                if (w != null) {
+                    w.close();
+                }
+            }
+        }
+
+        long total = rows[0] + rows[1] + rows[2];
+        for (int i = 0; i < 3; i++) {
+            stdout.print(splits[i] + ": " + chunks[i] + " chunks, " + rows[i] + " rows\n");
+        }
+        stdout.print("rows marked skip (text before the cursor only): " + skippedRows + "\n");
+        if (o.contextChars > 0) {
+            stdout.print("rows with a non-empty text before the cursor: " + withContext + " of " + total + "\n");
+            stdout.print("rows that start inside the sentence: " + cutInSentence + " of " + total + "\n");
+            stdout.print("rows that stop inside the kana tail of the last bunsetsu: " + partialRows + "\n");
+            stdout.print("rows that start inside the kana tail of the bunsetsu before: " + partialStartRows + "\n");
+        }
+        stdout.flush();
+    }
+}

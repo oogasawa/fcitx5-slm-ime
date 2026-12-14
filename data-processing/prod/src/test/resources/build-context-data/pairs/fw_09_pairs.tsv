@@ -1,0 +1,6 @@
+hiragana	kanji	page	source
+かな|かな|かな	仮名|仮名	3	fw_09_pairs.tsv	skip
+せいどが|よい|モデル	精度が|良い|モデル	3
+かな|かな|かな	仮名|仮名	2	fw_09_pairs.tsv	ok
+きょうは|いい|てんき|です|ね	今日は|良い|天気|です|ね	1
+あい|うえ	𠮷野|家	1	fw_09_pairs.tsv	ok
