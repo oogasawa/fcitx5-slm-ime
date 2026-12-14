@@ -1,0 +1,4 @@
+Samples:     7
+CER:         57.14%
+Exact Match: 57.14%
+Per-pair results saved: eval-mozc.expected.tsv
