@@ -16,5 +16,6 @@
         <module>plan</module>
         <module>pairs</module>
         <module>corpus</module>
+        <module>prod</module>
     </modules>
 </project>
