@@ -39,6 +39,13 @@ ANTHY_DICTS_COMMIT=082d7b53eb3a341675f9e55609c680aafd9c4d1c
 
 # The tools built by stage_tools, the version of the modules being in the file name
 corpus_jar() { ls "$ROOT"/data-processing/corpus/target/corpus-*-shaded.jar; }
+prod_jar() { ls "$ROOT"/data-processing/prod/target/prod-*-shaded.jar; }
+prod() { java --enable-native-access=ALL-UNNAMED -jar "$(prod_jar)" "$@"; }
+# The Sudachi full dictionary (system.dic of the sudachidict_full package, or any build of it)
+sudachi_dict() {
+    if [ -n "${SUDACHI_DICT:-}" ]; then echo "$SUDACHI_DICT"; return; fi
+    python3 -c 'import os, sudachidict_full; print(os.path.join(os.path.dirname(sudachidict_full.__file__), "resources", "system.dic"))'
+}
 pairs_jar() { (cd "$ROOT/data-processing/pairs" && realpath target/pairs-*-shaded.jar); }
 
 stage_tools() {
@@ -88,11 +95,11 @@ stage_chunks() {
         log "chunks: two samples of FineWeb-2 (Japanese)"
         rm -rf "$K/fineweb" "$K/fineweb2"
         if [ "$SMOKE" = 1 ]; then
-            python3 "$ROOT/fineweb/make_chunks.py" "$K/fineweb" --max-files 1 --target-sentences 900
+            prod select-pages chunks "$K/fineweb" --max-files 1 --target-sentences 900
         else
-            python3 "$ROOT/fineweb/make_chunks.py" "$K/fineweb"
+            prod select-pages chunks "$K/fineweb"
             # The second sample of the releases: other sentences, numbered from 10000. Its seed was not recorded.
-            python3 "$ROOT/fineweb/make_chunks.py" "$K/fineweb2" --first-chunk 10000 --exclude "$K/fineweb" --seed 2
+            prod select-pages chunks "$K/fineweb2" --first-chunk 10000 --exclude "$K/fineweb" --seed 2
         fi
         touch "$K/fineweb.done"
     fi
@@ -136,15 +143,15 @@ stage_clean() {
     [ -e "$WORK/clean/done" ] && return
     log "clean: the readings checked against the dictionaries and Sudachi"
     rm -rf "$WORK/clean"
-    python3 "$ROOT/prep/clean_readings.py" "$WORK/pairs/pairs" "$WORK/clean" --kanjidic "$D/kanjidic2.xml.gz" \
-        --jmdict "$D/jmdict_pairs.tsv" --checker "$T/Anthy-dicts/tools" --workers "$(nproc)"
+    prod clean-readings "$WORK/pairs/pairs" "$WORK/clean" --kanjidic "$D/kanjidic2.xml.gz" \
+        --jmdict "$D/jmdict_pairs.tsv" --sudachi-dict "$(sudachi_dict)" --workers "$(nproc)"
     touch "$WORK/clean/done"
 }
 
 stage_dataset() {
     [ -e "$WORK/data/train.tsv" ] && return
     log "dataset: the training rows"
-    python3 "$ROOT/prep/build_dataset_g.py" "$WORK/clean" "$WORK/data" --context-chars 100 --partial-end-percent 20 \
+    prod build-context-data "$WORK/clean" "$WORK/data" --context-chars 100 --partial-end-percent 20 \
         --hiragana-source
 }
 

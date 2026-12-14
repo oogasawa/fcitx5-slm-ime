@@ -4,7 +4,7 @@ Write the weights of a checkpoint in the form that the C++ engine reads (engine/
 
 Usage: export_weights.py <checkpoint .pt> <output .bin> <context chars>
 
-<context chars> is the --context-chars of build_dataset_g.py the model was trained with (48 for ctx6, 100 for
+<context chars> is the --context-chars of the operation build-context-data the model was trained with (48 for ctx6, 100 for
 ctx6b): how many characters before the cursor the engine gives the model.
 
 The file is:

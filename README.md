@@ -233,7 +233,7 @@ java -cp $CORPUS_JAR -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntity
 java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks jawiki_text.tsv CHUNK_DIR 0 200
 #    the same kind of chunks fw_<n>.tsv from FineWeb-2 (Japanese), read from Hugging Face; the releases used two
 #    samples, the second with --first-chunk 10000 --exclude FIRST_DIR
-python3 fineweb/make_chunks.py FINEWEB_DIR
+java --enable-native-access=ALL-UNNAMED -jar PROD_JAR select-pages chunks FINEWEB_DIR
 # 3. the language model writes the pairs of the chunks in a list (ORDER_FILE has one chunk path per line),
 #    WORKERS chunks at a time, and leaves CHUNK_pairs.tsv in PAIRS_DIR
 (cd data-processing/pairs && java -jar target/pairs-*-shaded.jar LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_DIR)   # absolute paths
@@ -253,8 +253,8 @@ units that differ; it changes nothing.
 ```bash
 curl -O http://www.edrdg.org/kanjidic/kanjidic2.xml.gz
 python3 prep/download_jmdict.py --out jmdict_pairs.tsv
-python3 prep/clean_readings.py PAIRS_DIR CLEAN_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv \
-        --checker ANTHY_DICTS/tools --workers 12
+java --enable-native-access=ALL-UNNAMED -jar PROD_JAR clean-readings PAIRS_DIR CLEAN_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv \
+        --sudachi-dict SUDACHI_SYSTEM_DIC --workers 12
 ```
 
 The language model gets some readings wrong (相互作用 read そうごさくよう, 来日 read らいにゅう). The script checks
@@ -269,7 +269,7 @@ failed, 94 % of them were replaced, and 2.9 % and 1.4 % of the sentences were ma
 ### Make the training files
 
 ```bash
-python3 prep/build_dataset_g.py CLEAN_DIR DATA_DIR --context-chars 100 --partial-end-percent 20 --hiragana-source
+java --enable-native-access=ALL-UNNAMED -jar PROD_JAR build-context-data CLEAN_DIR DATA_DIR --context-chars 100 --partial-end-percent 20 --hiragana-source
 ```
 
 `CLEAN_DIR` holds the `*_pairs.tsv` files of both sources. `--hiragana-source` writes the katakana of the readings in hiragana, as the
@@ -319,7 +319,7 @@ python3 eval/greedy_check.py checkpoints/NAME DATA_DIR
 
 The script converts the sentences of `test.tsv` with the checkpoint, in the same way as the engine (greedy
 decoding), and prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and
-a few examples. `eval/compare_cut.py` compares models, Mozc and Anthy on the same rows.
+a few examples. the operation `compare-systems cut` of `data-processing/prod` compares models, Mozc and Anthy on the same rows.
 
 ## Version 1 and version 2
 
