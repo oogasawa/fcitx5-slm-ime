@@ -1,6 +1,6 @@
 package com.github.oogasawa.slmime.dataprocessing.plan;
 
-/** Runs the whole workflow document: strategies 1 to 3 and the comparison table. */
+/** Runs the whole plan: strategies 1 to 3 and the comparison table. */
 public final class Plan {
 
     public record Result(Strategy1.Result s1, Strategy2.Result s2, Strategy3.Result s3, Table comparison) {

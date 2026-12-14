@@ -1,6 +1,6 @@
 package com.github.oogasawa.slmime.dataprocessing.plan;
 
-/** Hugging Face repositories named in the workflow document. */
+/** Hugging Face repositories the plan publishes to. */
 public enum Destination {
     HF_DATASET_TRAINING_DATA("oogasawa/fcitx5-slm-ime-training-data"),
     HF_MODEL("oogasawa/fcitx5-slm-ime"),

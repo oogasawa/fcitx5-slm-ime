@@ -23,7 +23,7 @@ public sealed interface ChunkedData extends Dataset
     /** The chunks the rows came from; used only to compute unions, differences and overlaps. */
     SortedSet<Chunk> chunks();
 
-    /** The number of chunks, as recorded in the document. */
+    /** The number of chunks, as recorded in the plan. */
     Count chunkCount();
 
     Set<Property> properties();

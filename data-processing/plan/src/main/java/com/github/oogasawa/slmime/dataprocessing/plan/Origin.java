@@ -1,6 +1,6 @@
 package com.github.oogasawa.slmime.dataprocessing.plan;
 
-/** Axis "origin" of the workflow document, section "data set overview". */
+/** Axis "origin" of the data sets. */
 public enum Origin {
     WIKIPEDIA("Wikipedia"),
     FINEWEB2("FineWeb-2");
