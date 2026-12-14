@@ -1,0 +1,3 @@
+pages 78 dropped for text in u1/u2: 9
+chosen pages 22 sentences 106
+expected rows per band [12, 11, 4, 3, 20]

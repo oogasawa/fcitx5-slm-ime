@@ -1,0 +1,8 @@
+dataset HuggingFaceFW/fineweb-2, revision main, commit abcdef0123
+excluded: 87 documents, 447 sentences of py1/out
+file 1/3 000_00000.parquet: sentences=380 runs=100 chunks=24 elapsed=0s
+file 2/3 000_00001.parquet: sentences=498 runs=131 chunks=32 elapsed=0s
+file 3/3 000_00002.parquet: sentences=664 runs=175 chunks=42 elapsed=0s
+documents seen=280, runs taken=175, runs dropped as repeats=18
+sentences=664 chunks=42
+sentences dropped, by reason: {'no-ending': 180, 'length': 121, 'few-hiragana': 72, 'not-japanese': 60, 'separator': 59, 'url': 59, 'repeat': 37, 'blocked': 30, 'outside-bmp': 25}

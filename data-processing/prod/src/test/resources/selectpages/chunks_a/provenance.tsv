@@ -1,0 +1,88 @@
+chunk	page	document_id	url	dump
+fw_0000000	1	<urn:uuid:00000003-3>	http://example.jp/0/3	CC-MAIN-2020-00
+fw_0000000	2	<urn:uuid:00000002-2>	http://example.jp/0/2	CC-MAIN-2020-02
+fw_0000000	3	<urn:uuid:00000016-16>	http://example.jp/0/16	CC-MAIN-2020-01
+fw_0000000	4	<urn:uuid:00000019-19>	http://example.jp/0/19	CC-MAIN-2020-01
+fw_0000001	1	<urn:uuid:00000009-9>	http://example.jp/0/9	CC-MAIN-2020-00
+fw_0000001	2	<urn:uuid:00000005-5>	http://example.jp/0/5	CC-MAIN-2020-02
+fw_0000001	3	<urn:uuid:00000013-13>	http://example.jp/0/13	CC-MAIN-2020-01
+fw_0000001	4	<urn:uuid:00000007-7>	http://example.jp/0/7 x	CC-MAIN-2020-01
+fw_0000002	1	<urn:uuid:00000012-12>	http://example.jp/0/12	CC-MAIN-2020-00
+fw_0000002	2	<urn:uuid:00000017-17>	http://example.jp/0/17	CC-MAIN-2020-02
+fw_0000002	3	<urn:uuid:00000008-8>	http://example.jp/0/8	CC-MAIN-2020-02
+fw_0000002	4	<urn:uuid:00000000-0>	http://example.jp/0/0 x	CC-MAIN-2020-00
+fw_0000002	5	<urn:uuid:00000001-1>	http://example.jp/0/1	CC-MAIN-2020-01
+fw_0000003	1	<urn:uuid:00000015-15>	http://example.jp/0/15	CC-MAIN-2020-00
+fw_0000003	2	<urn:uuid:00000014-14>	http://example.jp/0/14 x	CC-MAIN-2020-02
+fw_0000003	3	<urn:uuid:00000018-18>	http://example.jp/0/18	CC-MAIN-2020-00
+fw_0000003	4	<urn:uuid:00000004-4>	http://example.jp/0/4	CC-MAIN-2020-01
+fw_0000003	5	<urn:uuid:00000188-188>	http://example.jp/0/188	CC-MAIN-2020-02
+fw_0000004	1	<urn:uuid:00000190-190>	http://example.jp/0/190	CC-MAIN-2020-01
+fw_0000004	2	<urn:uuid:00000187-187>	http://example.jp/0/187	CC-MAIN-2020-01
+fw_0000004	3	<urn:uuid:00000180-180>	http://example.jp/0/180	CC-MAIN-2020-00
+fw_0000005	1	<urn:uuid:00000185-185>	http://example.jp/0/185	CC-MAIN-2020-02
+fw_0000005	2	<urn:uuid:00000193-193>	http://example.jp/0/193	CC-MAIN-2020-01
+fw_0000005	3	<urn:uuid:00000196-196>	http://example.jp/0/196 x	CC-MAIN-2020-01
+fw_0000005	4	<urn:uuid:00000198-198>	http://example.jp/0/198	CC-MAIN-2020-00
+fw_0000006	1	<urn:uuid:00000182-182>	http://example.jp/0/182 x	CC-MAIN-2020-02
+fw_0000006	2	<urn:uuid:00000195-195>	http://example.jp/0/195	CC-MAIN-2020-00
+fw_0000006	3	<urn:uuid:00000184-184>	http://example.jp/0/184	CC-MAIN-2020-01
+fw_0000006	4	<urn:uuid:00000186-186>	http://example.jp/0/186	CC-MAIN-2020-00
+fw_0000006	5	<urn:uuid:00000197-197>	http://example.jp/0/197	CC-MAIN-2020-02
+fw_0000007	1	<urn:uuid:00000191-191>	http://example.jp/0/191	CC-MAIN-2020-02
+fw_0000007	2	<urn:uuid:00000181-181>	http://example.jp/0/181	CC-MAIN-2020-01
+fw_0000007	3	<urn:uuid:00000183-183>	http://example.jp/0/183	CC-MAIN-2020-00
+fw_0000007	4	<urn:uuid:00000189-189>	http://example.jp/0/189 x	CC-MAIN-2020-00
+fw_0000007	5	<urn:uuid:00000141-141>	http://example.jp/0/141	CC-MAIN-2020-00
+fw_0000008	1	<urn:uuid:00000144-144>	http://example.jp/0/144	CC-MAIN-2020-00
+fw_0000008	2	<urn:uuid:00000151-151>	http://example.jp/0/151	CC-MAIN-2020-01
+fw_0000008	3	<urn:uuid:00000158-158>	http://example.jp/0/158	CC-MAIN-2020-02
+fw_0000008	4	<urn:uuid:00000157-157>	http://example.jp/0/157	CC-MAIN-2020-01
+fw_0000009	1	<urn:uuid:00000143-143>	http://example.jp/0/143	CC-MAIN-2020-02
+fw_0000009	2	<urn:uuid:00000156-156>	http://example.jp/0/156	CC-MAIN-2020-00
+fw_0000009	3	<urn:uuid:00000148-148>	http://example.jp/0/148	CC-MAIN-2020-01
+fw_0000010	1	<urn:uuid:00000150-150>	http://example.jp/0/150	CC-MAIN-2020-00
+fw_0000010	2	<urn:uuid:00000153-153>	http://example.jp/0/153	CC-MAIN-2020-00
+fw_0000010	3	<urn:uuid:00000159-159>	http://example.jp/0/159	CC-MAIN-2020-00
+fw_0000010	4	<urn:uuid:00000142-142>	http://example.jp/0/142	CC-MAIN-2020-01
+fw_0000011	1	<urn:uuid:00000147-147>	http://example.jp/0/147 x	CC-MAIN-2020-00
+fw_0000011	2	<urn:uuid:00000152-152>	http://example.jp/0/152	CC-MAIN-2020-02
+fw_0000011	3	<urn:uuid:00000149-149>	http://example.jp/0/149	CC-MAIN-2020-02
+fw_0000011	4	<urn:uuid:00000155-155>	http://example.jp/0/155	CC-MAIN-2020-02
+fw_0000012	1	<urn:uuid:00100080-80>	http://example.jp/1/80	CC-MAIN-2020-02
+fw_0000012	2	<urn:uuid:00100081-81>	http://example.jp/1/81	CC-MAIN-2020-00
+fw_0000012	3	<urn:uuid:00100084-84>	http://example.jp/1/84 x	CC-MAIN-2020-00
+fw_0000012	4	<urn:uuid:00100082-82>	http://example.jp/1/82	CC-MAIN-2020-01
+fw_0000012	5	<urn:uuid:00100083-83>	http://example.jp/1/83	CC-MAIN-2020-02
+fw_0000012	6	<urn:uuid:00100119-119>	http://example.jp/1/119 x	CC-MAIN-2020-02
+fw_0000013	1	<urn:uuid:00100115-115>	http://example.jp/1/115	CC-MAIN-2020-01
+fw_0000013	2	<urn:uuid:00100116-116>	http://example.jp/1/116	CC-MAIN-2020-02
+fw_0000013	3	<urn:uuid:00100117-117>	http://example.jp/1/117	CC-MAIN-2020-00
+fw_0000013	4	<urn:uuid:00100118-118>	http://example.jp/1/118	CC-MAIN-2020-01
+fw_0000013	5	<urn:uuid:00100064-64>	http://example.jp/1/64	CC-MAIN-2020-01
+fw_0000014	1	<urn:uuid:00100062-62>	http://example.jp/1/62	CC-MAIN-2020-02
+fw_0000014	2	<urn:uuid:00100060-60>	http://example.jp/1/60	CC-MAIN-2020-00
+fw_0000014	3	<urn:uuid:00100063-63>	http://example.jp/1/63 x	CC-MAIN-2020-00
+fw_0000014	4	<urn:uuid:00200086-86>	http://example.jp/2/86	CC-MAIN-2020-02
+fw_0000014	5	<urn:uuid:00200082-82>	http://example.jp/2/82	CC-MAIN-2020-01
+fw_0000015	1	<urn:uuid:00200083-83>	http://example.jp/2/83	CC-MAIN-2020-02
+fw_0000015	2	<urn:uuid:00200085-85>	http://example.jp/2/85	CC-MAIN-2020-01
+fw_0000015	3	<urn:uuid:00200084-84>	http://example.jp/2/84 x	CC-MAIN-2020-00
+fw_0000015	4	<urn:uuid:00200080-80>	http://example.jp/2/80	CC-MAIN-2020-02
+fw_0000016	1	<urn:uuid:00200081-81>	http://example.jp/2/81	CC-MAIN-2020-00
+fw_0000016	2	<urn:uuid:00200003-3>	http://example.jp/2/3	CC-MAIN-2020-00
+fw_0000016	3	<urn:uuid:00200005-5>	http://example.jp/2/5	CC-MAIN-2020-02
+fw_0000016	4	<urn:uuid:00200006-6>	http://example.jp/2/6	CC-MAIN-2020-00
+fw_0000017	1	<urn:uuid:00200002-2>	http://example.jp/2/2	CC-MAIN-2020-02
+fw_0000017	2	<urn:uuid:00200000-0>	http://example.jp/2/0 x	CC-MAIN-2020-00
+fw_0000017	3	<urn:uuid:00200004-4>	http://example.jp/2/4	CC-MAIN-2020-01
+fw_0000017	4	<urn:uuid:00200007-7>	http://example.jp/2/7 x	CC-MAIN-2020-01
+fw_0000018	1	<urn:uuid:00200034-34>	http://example.jp/2/34	CC-MAIN-2020-01
+fw_0000018	2	<urn:uuid:00200031-31>	http://example.jp/2/31	CC-MAIN-2020-01
+fw_0000018	3	<urn:uuid:00200037-37>	http://example.jp/2/37	CC-MAIN-2020-01
+fw_0000018	4	<urn:uuid:00200039-39>	http://example.jp/2/39	CC-MAIN-2020-00
+fw_0000018	5	<urn:uuid:00200035-35>	http://example.jp/2/35 x	CC-MAIN-2020-02
+fw_0000018	6	<urn:uuid:00200033-33>	http://example.jp/2/33	CC-MAIN-2020-00
+fw_0000019	1	<urn:uuid:00200036-36>	http://example.jp/2/36	CC-MAIN-2020-00
+fw_0000019	2	<urn:uuid:00200032-32>	http://example.jp/2/32	CC-MAIN-2020-02
+fw_0000019	3	<urn:uuid:00200030-30>	http://example.jp/2/30	CC-MAIN-2020-00

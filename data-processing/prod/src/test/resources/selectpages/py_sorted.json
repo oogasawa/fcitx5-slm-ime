@@ -1,0 +1,1 @@
+{"input": ["a", "b", "\uff5e", "\ud7ff", "\ue000", "\uffff", "\ud800\udc00", "\ud83d\ude00", "\ud842\udfb7", "ab", "\uff5ea", "\ud800\udc00a", "", "\u3042", "\u3042\u3044"], "sorted": ["", "a", "ab", "b", "\u3042", "\u3042\u3044", "\ud7ff", "\ue000", "\uff5e", "\uff5ea", "\uffff", "\ud800\udc00", "\ud800\udc00a", "\ud83d\ude00", "\ud842\udfb7"]}
