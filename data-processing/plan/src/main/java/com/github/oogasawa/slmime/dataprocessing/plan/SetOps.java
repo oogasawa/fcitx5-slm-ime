@@ -91,135 +91,154 @@ public final class SetOps implements Ops {
         return a;
     }
 
-    @Override
-    public ChunkSet extract(Origin origin) {
-        int n = origin == Origin.WIKIPEDIA ? wikipediaChunks : finewebChunks;
-        String prefix = origin == Origin.WIKIPEDIA ? "wiki_" : "fw_";
-        SortedSet<String> ids = new TreeSet<>();
-        for (int i = 0; i < n; i++) {
-            ids.add(String.format("%s%07d", prefix, i));
-        }
-        Set<Property> props = origin == Origin.FINEWEB2 ? Set.of(Property.PAGE_IDS_KEPT) : Set.of();
-        return out(new ChunkSet(EnumSet.of(origin), EnumSet.allOf(Purpose.class), Form.PAIR_INTERMEDIATE,
-                Selection.ALL, null, null, ids, Count.unknown("not recorded in the document"), props,
-                current.id()));
+    private Derivation madeFrom(List<? extends Dataset> from, Correspondence files, Correspondence rows) {
+        return new Derivation(current.id(), new ArrayList<>(from), files, rows);
     }
 
     @Override
-    public Split split(ChunkSet all) {
+    public RawData download(Origin origin) {
+        return out(new RawData(origin, madeFrom(List.of(), Correspondence.ONE_TO_ONE, Correspondence.ONE_TO_ONE)));
+    }
+
+    @Override
+    public PairIntermediateData extract(RawData raw) {
+        use(raw);
+        Origin origin = raw.origin();
+        int n = origin == Origin.WIKIPEDIA ? wikipediaChunks : finewebChunks;
+        String prefix = origin == Origin.WIKIPEDIA ? "wiki_" : "fw_";
+        SortedSet<Chunk> chunks = new TreeSet<>();
+        for (int i = 0; i < n; i++) {
+            chunks.add(new Chunk(origin, String.format("%s%07d", prefix, i)));
+        }
+        // Wikipedia: one dump becomes many chunks of 200 paragraphs, and a paragraph becomes sentences.
+        // FineWeb-2: a chunk is built from runs of good sentences of several documents; other sentences drop.
+        Derivation d = origin == Origin.WIKIPEDIA
+                ? madeFrom(List.of(raw), Correspondence.ONE_TO_MANY, Correspondence.ONE_TO_MANY)
+                : madeFrom(List.of(raw), Correspondence.NOT_ONE_TO_ONE, Correspondence.SOME_DROPPED);
+        Set<Property> props = origin == Origin.FINEWEB2 ? Set.of(Property.PAGE_IDS_KEPT) : Set.of();
+        return out(new PairIntermediateData(EnumSet.of(origin), EnumSet.allOf(Purpose.class), Selection.ALL,
+                chunks, Count.unknown("not recorded in the document"), props, d));
+    }
+
+    @Override
+    public Split split(PairIntermediateData all) {
         use(all);
-        require(all.form() == Form.PAIR_INTERMEDIATE, "split needs pair-intermediate data, got " + all.name());
-        SortedSet<String> eval = new TreeSet<>();
-        SortedSet<String> rest = new TreeSet<>();
+        SortedSet<Chunk> eval = new TreeSet<>();
+        SortedSet<Chunk> rest = new TreeSet<>();
         int i = 0;
-        for (String c : all.chunks()) {
+        for (Chunk c : all.chunks()) {
             (i++ % 20 == 0 ? eval : rest).add(c);
         }
         Count unknown = Count.unknown("not recorded in the document");
-        ChunkSet e = new ChunkSet(all.origins(), EnumSet.of(Purpose.EVAL), all.form(), all.selection(),
-                all.llm(), null, eval, unknown, all.properties(), current.id());
-        ChunkSet t = new ChunkSet(all.origins(), EnumSet.of(Purpose.TRAIN, Purpose.VALID), all.form(),
-                all.selection(), all.llm(), null, rest, unknown, all.properties(), current.id());
+        Derivation d = madeFrom(List.of(all), Correspondence.SOME_DROPPED, Correspondence.ONE_TO_ONE);
+        PairIntermediateData e = new PairIntermediateData(all.origins(), EnumSet.of(Purpose.EVAL),
+                all.selection(), eval, unknown, all.properties(), d);
+        PairIntermediateData t = new PairIntermediateData(all.origins(), EnumSet.of(Purpose.TRAIN, Purpose.VALID),
+                all.selection(), rest, unknown, all.properties(), d);
         out(e);
         out(t);
         return new Split(e, t);
     }
 
     @Override
-    public ChunkSet fraction(ChunkSet trainValid, Count recordedChunks) {
+    public PairIntermediateData fraction(PairIntermediateData trainValid, Count recordedChunks) {
         use(trainValid);
-        SortedSet<String> picked = new TreeSet<>();
+        SortedSet<Chunk> picked = new TreeSet<>();
         int i = 0;
-        for (String c : trainValid.chunks()) {
+        for (Chunk c : trainValid.chunks()) {
             if (i++ % 5 == 0) {
                 picked.add(c);
             }
         }
-        return out(trainValid.with(trainValid.form(), trainValid.llm(), Selection.FIFTH, picked,
-                recordedChunks, trainValid.properties(), current.id()));
+        return out(trainValid.with(trainValid.origins(), Selection.FIFTH, picked, recordedChunks,
+                trainValid.properties(),
+                madeFrom(List.of(trainValid), Correspondence.SOME_DROPPED, Correspondence.ONE_TO_ONE)));
     }
 
     @Override
-    public ChunkSet rest(ChunkSet trainValid, ChunkSet fifth) {
+    public PairIntermediateData rest(PairIntermediateData trainValid, PairIntermediateData fifth) {
         use(trainValid, fifth);
         require(trainValid.chunks().containsAll(fifth.chunks()),
                 "[" + fifth.name() + "] is not a part of [" + trainValid.name() + "]");
-        SortedSet<String> r = new TreeSet<>(trainValid.chunks());
+        SortedSet<Chunk> r = new TreeSet<>(trainValid.chunks());
         r.removeAll(fifth.chunks());
-        return out(trainValid.with(trainValid.form(), trainValid.llm(), Selection.REST_FOUR_FIFTHS, r,
-                Count.unknown("not recorded in the document"), trainValid.properties(), current.id()));
+        return out(trainValid.with(trainValid.origins(), Selection.REST_FOUR_FIFTHS, r,
+                Count.unknown("not recorded in the document"), trainValid.properties(),
+                madeFrom(List.of(trainValid, fifth), Correspondence.SOME_DROPPED, Correspondence.ONE_TO_ONE)));
     }
 
     @Override
-    public ChunkSet dropSameText(ChunkSet train, List<ChunkSet> evals) {
+    public PairIntermediateData dropSameText(PairIntermediateData train, List<PairIntermediateData> evals) {
         use(train);
         evals.forEach(this::use);
         Set<Property> props = new HashSet<>(train.properties());
-        for (ChunkSet e : evals) {
+        for (PairIntermediateData e : evals) {
             require(e.purposes().equals(Set.of(Purpose.EVAL)), "[" + e.name() + "] is not an eval set");
-            require(e.form() == Form.PAIR_INTERMEDIATE,
-                    "rows are compared with [" + e.name() + "], which is not pair-intermediate data");
             props.add(Property.noSameTextAs(e));
         }
-        return out(train.with(train.form(), train.llm(), train.selection(), train.chunks(),
-                Count.unknown("rows are removed; a chunk whose rows are all removed disappears"),
-                props, current.id()));
+        List<Dataset> from = new ArrayList<>(List.of(train));
+        from.addAll(evals);
+        return out(train.with(train.origins(), train.selection(), train.chunks(),
+                Count.unknown("rows are removed; the document does not say whether a chunk whose rows are"
+                        + " all removed is kept"),
+                props, madeFrom(from, Correspondence.ONE_TO_ONE, Correspondence.SOME_DROPPED)));
     }
 
     @Override
-    public List<ChunkSet> units(ChunkSet set, int n) {
+    public List<PairIntermediateData> units(PairIntermediateData set, int n) {
         use(set);
-        List<String> all = new ArrayList<>(set.chunks());
-        List<ChunkSet> result = new ArrayList<>();
+        List<Chunk> all = new ArrayList<>(set.chunks());
+        List<PairIntermediateData> result = new ArrayList<>();
         for (int k = 0; k < n; k++) {
-            SortedSet<String> part = new TreeSet<>(all.subList(all.size() * k / n, all.size() * (k + 1) / n));
-            result.add(out(set.with(set.form(), set.llm(), Selection.unit(k + 1, n), part,
-                    Count.unknown("not recorded in the document"), set.properties(), current.id())));
+            SortedSet<Chunk> part = new TreeSet<>(all.subList(all.size() * k / n, all.size() * (k + 1) / n));
+            result.add(out(set.with(set.origins(), Selection.unit(k + 1, n), part,
+                    Count.unknown("not recorded in the document"), set.properties(),
+                    madeFrom(List.of(set), Correspondence.SOME_DROPPED, Correspondence.ONE_TO_ONE))));
         }
         return result;
     }
 
     @Override
-    public ChunkSet bunsetsu(ChunkSet pairs, Llm llm) {
+    public BunsetsuData bunsetsu(PairIntermediateData pairs, Llm llm) {
         use(pairs);
-        require(pairs.form() == Form.PAIR_INTERMEDIATE,
-                "bunsetsu needs pair-intermediate data, got " + pairs.name());
-        return out(pairs.with(Form.BUNSETSU, llm, pairs.selection(), pairs.chunks(), pairs.chunkCount(),
-                pairs.properties(), current.id()));
+        // The LLM joins and splits sentences, and writes nothing for a page it fails on.
+        return out(new BunsetsuData(pairs.origins(), pairs.purposes(), pairs.selection(), llm, pairs.chunks(),
+                pairs.chunkCount(), pairs.properties(),
+                madeFrom(List.of(pairs), Correspondence.ONE_TO_ONE, Correspondence.NOT_ONE_TO_ONE)));
     }
 
     @Override
-    public ChunkSet dictfix(ChunkSet bunsetsu) {
+    public DictFixedBunsetsuData dictfix(BunsetsuData bunsetsu) {
         use(bunsetsu);
-        require(bunsetsu.form() == Form.BUNSETSU, "dictfix needs bunsetsu data, got " + bunsetsu.name());
-        return out(bunsetsu.with(Form.BUNSETSU_DICTFIX, bunsetsu.llm(), bunsetsu.selection(),
-                bunsetsu.chunks(), bunsetsu.chunkCount(), bunsetsu.properties(), current.id()));
+        // A row that cannot be fixed is kept and marked "skip".
+        return out(new DictFixedBunsetsuData(bunsetsu.origins(), bunsetsu.purposes(), bunsetsu.selection(),
+                bunsetsu.llm(), bunsetsu.chunks(), bunsetsu.chunkCount(), bunsetsu.properties(),
+                madeFrom(List.of(bunsetsu), Correspondence.ONE_TO_ONE, Correspondence.ONE_TO_ONE)));
     }
 
     @Override
-    public ChunkSet union(List<ChunkSet> parts, Selection selection) {
+    @SuppressWarnings("unchecked")
+    public <T extends ChunkedData> T union(List<T> parts, Selection selection) {
         parts.forEach(this::use);
-        ChunkSet first = parts.get(0);
-        SortedSet<String> chunks = new TreeSet<>();
+        T first = parts.get(0);
+        SortedSet<Chunk> chunks = new TreeSet<>();
         Set<Origin> origins = EnumSet.noneOf(Origin.class);
         Set<Property> props = new HashSet<>(first.properties());
-        Llm llm = first.llm();
         long total = 0;
         boolean allKnown = true;
-        for (ChunkSet p : parts) {
-            require(p.form() == first.form(),
+        for (T p : parts) {
+            require(p.getClass() == first.getClass(),
                     "joins sets of different forms: [" + first.name() + "] and [" + p.name() + "]");
             require(p.purposes().equals(first.purposes()),
                     "joins sets of different purposes: [" + first.name() + "] and [" + p.name() + "]");
-            Set<String> overlap = new TreeSet<>(chunks);
+            require(p.llm() == first.llm(),
+                    "joins sets written by different LLMs: [" + first.name() + "] and [" + p.name() + "]");
+            Set<Chunk> overlap = new TreeSet<>(chunks);
             overlap.retainAll(p.chunks());
             require(overlap.isEmpty(), "[" + p.name() + "] shares " + overlap.size() + " chunks with the others");
             chunks.addAll(p.chunks());
             origins.addAll(p.origins());
             props.retainAll(p.properties());
-            if (p.llm() != llm) {
-                llm = null;
-            }
             if (p.chunkCount() instanceof Count.Known k) {
                 total += k.n();
             } else {
@@ -227,56 +246,65 @@ public final class SetOps implements Ops {
             }
         }
         Count count = allKnown ? Count.known(total) : Count.unknown("a part is not recorded in the document");
-        return out(new ChunkSet(origins, first.purposes(), first.form(), selection, llm, null, chunks, count,
-                props, current.id()));
+        return out((T) first.with(origins, selection, chunks, count, props,
+                madeFrom(parts, Correspondence.ONE_TO_ONE, Correspondence.ONE_TO_ONE)));
     }
 
     @Override
-    public ChunkSet context(ChunkSet fixed) {
+    public ContextData context(DictFixedBunsetsuData fixed) {
         use(fixed);
-        require(fixed.form() == Form.BUNSETSU_DICTFIX,
-                "context needs dictionary-fixed bunsetsu data, got " + fixed.name());
-        return out(fixed.with(Form.CONTEXT, fixed.llm(), fixed.selection(), fixed.chunks(),
-                fixed.chunkCount(), fixed.properties(), current.id()));
+        // The chunk name decides train, valid or test; "skip" rows drop and twin rows may be added.
+        return out(new ContextData(fixed.origins(), fixed.purposes(), fixed.selection(), fixed.llm(),
+                fixed.chunks(), fixed.chunkCount(), fixed.properties(),
+                madeFrom(List.of(fixed), Correspondence.MANY_TO_ONE, Correspondence.NOT_ONE_TO_ONE)));
     }
 
     @Override
-    public ChunkSet hint(ChunkSet context, String dictionary) {
+    public HintData hint(ContextData context, String dictionary) {
         use(context);
-        require(context.form() == Form.CONTEXT, "hint needs context data, got " + context.name());
         if (dictionary == null) {
             undetermined("the dictionary whose words become hints is not named");
         }
-        return out(context.with(Form.HINT, context.llm(), context.selection(), context.chunks(),
-                context.chunkCount(), context.properties(), current.id()));
+        return out(new HintData(context.origins(), context.purposes(), context.selection(), context.llm(),
+                context.chunks(), context.chunkCount(), context.properties(),
+                madeFrom(List.of(context), Correspondence.ONE_TO_ONE, Correspondence.ONE_TO_ONE)));
     }
 
     @Override
-    public Model train(String name, ChunkSet data, Set<EngineVersion> versions) {
+    public Model train(String name, ContextData data, Set<EngineVersion> versions) {
+        return trainOn(name, data, versions);
+    }
+
+    @Override
+    public Model train(String name, HintData data, Set<EngineVersion> versions) {
+        return trainOn(name, data, versions);
+    }
+
+    private Model trainOn(String name, ChunkedData data, Set<EngineVersion> versions) {
         use(data);
-        require(data.form() == Form.CONTEXT || data.form() == Form.HINT,
-                "training needs context or hint data, got " + data.name());
         require(!data.purposes().contains(Purpose.EVAL), "training data includes eval: " + data.name());
-        return out(new Model(name, versions, data.form(), data.name(), data.properties(), current.id()));
+        return out(new Model(name, versions, data, current.id()));
     }
 
     @Override
-    public Table evaluate(String name, List<Model> models, List<ChunkSet> evals, List<String> baselines) {
+    public Table evaluate(String name, List<Model> models, List<ContextData> evals, List<String> baselines) {
         models.forEach(this::use);
         evals.forEach(this::use);
-        for (ChunkSet e : evals) {
+        for (ContextData e : evals) {
             require(e.purposes().equals(Set.of(Purpose.EVAL)), "[" + e.name() + "] is not an eval set");
             for (Model m : models) {
-                require(m.trainedOn() == e.form(), "model [" + m.name() + "] learned from " + m.trainedOn().label
-                        + " data, but is measured on [" + e.name() + "], which is " + e.form().label + " data");
-                require(m.properties().contains(Property.noSameTextAs(e)), "model [" + m.name()
-                        + "] may have learned sentences of [" + e.pairsName() + "]");
+                // Not a type: a model trained on hint data must still be listed when measured on context data.
+                require(m.trainSet().getClass() == e.getClass(), "model [" + m.name() + "] learned from "
+                        + m.trainSet().form() + " data, but is measured on [" + e.name() + "], which is "
+                        + e.form() + " data");
+                require(m.properties().contains(Property.noSameTextAs(e.pairs())), "model [" + m.name()
+                        + "] may have learned sentences of [" + e.pairs().name() + "]");
             }
         }
         List<String> columns = new ArrayList<>();
         models.forEach(m -> columns.add(m.name()));
         columns.addAll(baselines);
-        return out(new Table(name, columns, evals.stream().map(ChunkSet::name).toList(), current.id()));
+        return out(new Table(name, columns, evals.stream().map(ContextData::name).toList(), current.id()));
     }
 
     @Override
@@ -286,7 +314,7 @@ public final class SetOps implements Ops {
     }
 
     @Override
-    public void checkSameChunkCount(ChunkSet made, ChunkSet reference) {
+    public void checkSameChunkCount(ChunkedData made, ChunkedData reference) {
         use(made, reference);
         boolean a = made.chunkCount() instanceof Count.Known;
         boolean b = reference.chunkCount() instanceof Count.Known;

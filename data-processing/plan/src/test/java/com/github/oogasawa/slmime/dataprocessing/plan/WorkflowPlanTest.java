@@ -30,11 +30,11 @@ class WorkflowPlanTest {
         plan = Plan.run(ops);
     }
 
-    private static void assertPartition(ChunkSet whole, List<ChunkSet> parts) {
-        SortedSet<String> union = new TreeSet<>();
+    private static void assertPartition(ChunkedData whole, List<? extends ChunkedData> parts) {
+        SortedSet<Chunk> union = new TreeSet<>();
         for (int i = 0; i < parts.size(); i++) {
             for (int j = i + 1; j < parts.size(); j++) {
-                Set<String> overlap = new TreeSet<>(parts.get(i).chunks());
+                Set<Chunk> overlap = new TreeSet<>(parts.get(i).chunks());
                 overlap.retainAll(parts.get(j).chunks());
                 assertTrue(overlap.isEmpty(), "[" + parts.get(i).name() + "] and [" + parts.get(j).name()
                         + "] share chunks " + overlap);

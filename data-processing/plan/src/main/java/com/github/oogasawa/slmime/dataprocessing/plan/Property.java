@@ -4,8 +4,8 @@ package com.github.oogasawa.slmime.dataprocessing.plan;
 public record Property(String text) {
 
     /** No row has the same sentence as a row of the given eval set. */
-    public static Property noSameTextAs(ChunkSet eval) {
-        return new Property("no same text as [" + eval.pairsName() + "]");
+    public static Property noSameTextAs(PairIntermediateData eval) {
+        return new Property("no same text as [" + eval.name() + "]");
     }
 
     /** Each sentence keeps the id of the web page it came from. */

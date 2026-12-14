@@ -12,8 +12,9 @@ import java.util.Set;
  */
 public final class Strategy1 {
 
-    public record Result(ChunkSet wikipedia, Split split, ChunkSet fifth, ChunkSet fixed, Model model,
-                         ChunkSet wikipediaEvalContext, Table table, List<Publication> published) {
+    public record Result(PairIntermediateData wikipedia, Split split, PairIntermediateData fifth,
+                         DictFixedBunsetsuData fixed, Model model, ContextData wikipediaEvalContext,
+                         Table table, List<Publication> published) {
     }
 
     public static final List<String> BASELINES = List.of("Mozc", "Anthy");
@@ -23,28 +24,28 @@ public final class Strategy1 {
 
     public static Result run(Ops ops) {
         ops.step("S1.1", 61, "make Wikipedia pair-intermediate data from the dump");
-        ChunkSet wikipedia = ops.extract(Origin.WIKIPEDIA);
+        PairIntermediateData wikipedia = ops.extract(ops.download(Origin.WIKIPEDIA));
 
         ops.step("S1.2", 78, "divide into eval and train/valid; select 1/5 of train/valid");
         Split split = ops.split(wikipedia);
-        ChunkSet fifth = ops.fraction(split.trainValid(), Count.known(10_035));
+        PairIntermediateData fifth = ops.fraction(split.trainValid(), Count.known(10_035));
         ops.undetermined("step 1 reads \"the latest dump\" (line 63), but the 10,035 chunks"
                 + " that line 81 expects are for the 2026-07-01 dump");
 
         ops.step("S1.3", 82, "remove rows with the same sentence as the eval set");
-        ChunkSet noEval = ops.dropSameText(fifth, List.of(split.eval()));
+        PairIntermediateData noEval = ops.dropSameText(fifth, List.of(split.eval()));
 
         ops.step("S1.4", 87, "Gemma-4 writes bunsetsu data; fix it with the dictionary");
-        ChunkSet fixed = ops.dictfix(ops.bunsetsu(noEval, Llm.GEMMA4));
+        DictFixedBunsetsuData fixed = ops.dictfix(ops.bunsetsu(noEval, Llm.GEMMA4));
         // Line 99 compares with "the 1/5 of step 2", not with the output of step 3.
         ops.checkSameChunkCount(fixed, fifth);
 
         ops.step("S1.5", 100, "make context data and train");
-        ChunkSet context = ops.context(fixed);
+        ContextData context = ops.context(fixed);
         Model model = ops.train("strategy1 (no hints)", context, Set.of(V1, V2));
 
         ops.step("S1.6", 113, "make eval context data; compare with Mozc and Anthy");
-        ChunkSet evalContext = ops.context(ops.dictfix(ops.bunsetsu(split.eval(), Llm.GEMMA4)));
+        ContextData evalContext = ops.context(ops.dictfix(ops.bunsetsu(split.eval(), Llm.GEMMA4)));
         Table table = ops.evaluate("strategy1 table", List.of(model), List.of(evalContext), BASELINES);
 
         ops.step("S1.7", 126, "publish");

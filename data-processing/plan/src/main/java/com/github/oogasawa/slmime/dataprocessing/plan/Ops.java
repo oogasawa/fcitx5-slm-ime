@@ -5,6 +5,7 @@ import java.util.Set;
 
 /**
  * The operations that appear in the steps of the workflow document.
+ * Each operation reads datasets of one form and writes a dataset of one form; the types say which.
  * Each operation checks what it requires of its inputs and adds properties to its output.
  */
 public interface Ops {
@@ -15,45 +16,50 @@ public interface Ops {
     /** Records a decision the document does not make. */
     void undetermined(String what);
 
-    /** Splits the raw data into sentences, one row each. */
-    ChunkSet extract(Origin origin);
+    /** Downloads the Wikipedia dump or the FineWeb-2 parquet files. */
+    RawData download(Origin origin);
 
-    /** Divides a set by chunk into an eval set and a train/valid set. */
-    Split split(ChunkSet all);
+    /** Splits the raw data into sentences and writes them into chunk files. */
+    PairIntermediateData extract(RawData raw);
+
+    /** Divides the chunks into an eval set and a train/valid set. */
+    Split split(PairIntermediateData all);
 
     /** Selects 1/5 of the chunks evenly from the beginning to the end. */
-    ChunkSet fraction(ChunkSet trainValid, Count recordedChunks);
+    PairIntermediateData fraction(PairIntermediateData trainValid, Count recordedChunks);
 
     /** The chunks of trainValid that are not in fifth. */
-    ChunkSet rest(ChunkSet trainValid, ChunkSet fifth);
+    PairIntermediateData rest(PairIntermediateData trainValid, PairIntermediateData fifth);
 
     /** Removes the rows whose sentence is also in one of the eval sets. */
-    ChunkSet dropSameText(ChunkSet train, List<ChunkSet> evals);
+    PairIntermediateData dropSameText(PairIntermediateData train, List<PairIntermediateData> evals);
 
-    /** Cuts a set into n units, in chunk order. */
-    List<ChunkSet> units(ChunkSet set, int n);
+    /** Cuts the chunks into n units, in chunk order. */
+    List<PairIntermediateData> units(PairIntermediateData set, int n);
 
-    /** Has the LLM write readings and bunsetsu boundaries. */
-    ChunkSet bunsetsu(ChunkSet pairs, Llm llm);
+    /** Has the LLM write readings and bunsetsu boundaries, one file per chunk. */
+    BunsetsuData bunsetsu(PairIntermediateData pairs, Llm llm);
 
     /** Fixes obvious reading errors with the dictionary. */
-    ChunkSet dictfix(ChunkSet bunsetsu);
+    DictFixedBunsetsuData dictfix(BunsetsuData bunsetsu);
 
-    /** Joins sets of the same form whose chunks do not overlap. */
-    ChunkSet union(List<ChunkSet> parts, Selection selection);
+    /** Joins datasets of the same form whose chunks do not overlap. */
+    <T extends ChunkedData> T union(List<T> parts, Selection selection);
 
-    /** Adds up to 100 characters of preceding text to each example. */
-    ChunkSet context(ChunkSet fixed);
+    /** Adds up to 100 characters of preceding text to each example and divides the examples by purpose. */
+    ContextData context(DictFixedBunsetsuData fixed);
 
     /** Puts dictionary words matching the typed hiragana in front of each example. */
-    ChunkSet hint(ChunkSet context, String dictionary);
+    HintData hint(ContextData context, String dictionary);
 
-    Model train(String name, ChunkSet data, Set<EngineVersion> versions);
+    Model train(String name, ContextData data, Set<EngineVersion> versions);
 
-    Table evaluate(String name, List<Model> models, List<ChunkSet> evals, List<String> baselines);
+    Model train(String name, HintData data, Set<EngineVersion> versions);
+
+    Table evaluate(String name, List<Model> models, List<ContextData> evals, List<String> baselines);
 
     Publication publish(Destination destination, List<Artifact> items);
 
     /** The check "the number of chunks is the same as that of the reference set". */
-    void checkSameChunkCount(ChunkSet made, ChunkSet reference);
+    void checkSameChunkCount(ChunkedData made, ChunkedData reference);
 }

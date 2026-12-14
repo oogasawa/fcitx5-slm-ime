@@ -12,7 +12,8 @@ import java.util.Set;
  */
 public final class Strategy3 {
 
-    public record Result(ChunkSet rest, ChunkSet fixed, ChunkSet whole, Model model, Table table,
+    public record Result(PairIntermediateData rest, DictFixedBunsetsuData fixed, DictFixedBunsetsuData whole,
+                         Model model, Table table,
                          List<Publication> published) {
     }
 
@@ -21,15 +22,15 @@ public final class Strategy3 {
 
     public static Result run(Ops ops, Strategy1.Result s1) {
         ops.step("S3.1", 203, "remove rows with the same sentence as the eval set from the remaining 4/5");
-        ChunkSet rest = ops.rest(s1.split().trainValid(), s1.fifth());
-        ChunkSet noEval = ops.dropSameText(rest, List.of(s1.split().eval()));
+        PairIntermediateData rest = ops.rest(s1.split().trainValid(), s1.fifth());
+        PairIntermediateData noEval = ops.dropSameText(rest, List.of(s1.split().eval()));
 
         ops.step("S3.2", 208, "Gemma-4 writes bunsetsu data; fix it with the dictionary");
-        ChunkSet fixed = ops.dictfix(ops.bunsetsu(noEval, Llm.GEMMA4));
+        DictFixedBunsetsuData fixed = ops.dictfix(ops.bunsetsu(noEval, Llm.GEMMA4));
         ops.checkSameChunkCount(fixed, noEval);
 
         ops.step("S3.3", 221, "train on the 1/5 of strategy 1 and the remaining 4/5 together");
-        ChunkSet whole = ops.union(List.of(s1.fixed(), fixed), new Selection("1/5 + remaining 4/5"));
+        DictFixedBunsetsuData whole = ops.union(List.of(s1.fixed(), fixed), new Selection("1/5 + remaining 4/5"));
         Model model = ops.train("strategy3 (no hints)", ops.context(whole), Set.of(V1, V2));
 
         ops.step("S3.4", 224, "compare with Mozc and Anthy");
