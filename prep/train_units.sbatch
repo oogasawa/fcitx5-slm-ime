@@ -8,7 +8,7 @@
 #SBATCH --time=36:00:00
 #SBATCH --output=%x-%j.log
 # One training cycle entirely on the B200 node, nothing leaves NIG:
-#   1. the readings of the chunks not cleaned yet are cleaned (clean_readings.py; the cleaned chunks are kept in
+#   1. the readings of the chunks not cleaned yet are cleaned (the clean-readings operation of data-processing/prod; the cleaned chunks are kept in
 #      ~/slm-ime-prep/clean and used again by the next cycle),
 #   2. the rows are cut and given hints with the arguments of the units 1 to 2 (--partial-start-percent 20 too),
 #   3. the model is trained with the arguments of the big model (8 epochs, batch 1024, d512, 6+6 layers).
@@ -28,6 +28,11 @@ set -euo pipefail
 P=$HOME/slm-ime-prep
 W=$HOME/kkime-b200/wiki
 PY=$P/venv/bin/python
+# The data-processing operations (data-processing/prod, a shaded jar built from the same commit as this script) need
+# Java 25; the home directory is shared with the login node, so the SDKMAN JDK is there on the B200 node too.
+JAVA=${JAVA:-$HOME/.sdkman/candidates/java/25.0.2-graalce/bin/java}
+PROD_JAR=${PROD_JAR:-$P/prod/prod-shaded.jar}
+SUDACHI_DICT=${SUDACHI_DICT:-$("$PY" -c 'import os, sudachidict_full; print(os.path.join(os.path.dirname(sudachidict_full.__file__), "resources", "system.dic"))')}
 log() { echo "$(date '+%F %T') $*"; }
 cd "$P"
 OUT=$P/runs/$RUN
@@ -47,8 +52,8 @@ if [ ! -e "$OUT/data_hints/done" ]; then
 
   if [ "$new" -gt 0 ]; then
     log "cleaning the readings of $new chunks"
-    nice -n 5 "$PY" code/tools/clean_readings.py "$OUT/todo" "$OUT/clean_new" --kanjidic dict/kanjidic2.xml.gz \
-        --jmdict dict/jmdict_pairs.tsv --checker code/tools --workers 32 | tail -n 3
+    nice -n 5 "$JAVA" --enable-native-access=ALL-UNNAMED -jar "$PROD_JAR" clean-readings "$OUT/todo" "$OUT/clean_new" \
+        --kanjidic dict/kanjidic2.xml.gz --jmdict dict/jmdict_pairs.tsv --sudachi-dict "$SUDACHI_DICT" --workers 32 | tail -n 3
     find "$OUT/clean_new" -name '*_pairs.tsv' -print0 | xargs -0 mv -t "$P/clean/"   # not a glob: 40000 names are too long for one command
     mv "$OUT/clean_new/changes.tsv" "$P/clean/changes-$RUN.tsv" 2>/dev/null || true
   fi
@@ -58,7 +63,7 @@ if [ ! -e "$OUT/data_hints/done" ]; then
     ln -s "$P/clean/${b}_pairs.tsv" "$OUT/pairs/${b}_pairs.tsv"
   done < <(head -n "$N" "$W/order_pod.txt")
   log "building the rows from $(ls "$OUT/pairs" | wc -l) chunks"
-  nice -n 5 "$PY" code/prep/build_dataset_g.py "$OUT/pairs" "$OUT/data" --context-chars 100 --empty-percent 20 \
+  nice -n 5 "$JAVA" --enable-native-access=ALL-UNNAMED -jar "$PROD_JAR" build-context-data "$OUT/pairs" "$OUT/data" --context-chars 100 --empty-percent 20 \
       --partial-end-percent 20 --partial-start-percent 20 --hiragana-source
   cp dict/stand-in-tokenizer.json "$OUT/data/tokenizer.json"   # add_hints.py copies the tokenizer of its input; train.py builds a new one
   log "hints"
