@@ -36,20 +36,18 @@ log() { echo "[$(date '+%F %T')] $*"; }
 # The checker of the readings, at the commit that checked the pairs of the releases
 ANTHY_DICTS_REPO=${ANTHY_DICTS_REPO:-https://github.com/oogasawa/Anthy-dicts}
 ANTHY_DICTS_COMMIT=082d7b53eb3a341675f9e55609c680aafd9c4d1c
-COMMONS_COMPRESS=1.27.1
-COMMONS_IO=2.18.0
+
+# The tools built by stage_tools, the version of the modules being in the file name
+corpus_jar() { ls "$ROOT"/data-processing/corpus/target/corpus-*-shaded.jar; }
+pairs_jar() { (cd "$ROOT/data-processing/pairs" && realpath target/pairs-*-shaded.jar); }
 
 stage_tools() {
     local T="$WORK/tools"
     [ -e "$T/done" ] && return
     mkdir -p "$T"
-    log "tools: the jars of the Wikipedia extractor"
-    curl -fsSL -o "$T/commons-compress.jar" \
-        "https://repo1.maven.org/maven2/org/apache/commons/commons-compress/$COMMONS_COMPRESS/commons-compress-$COMMONS_COMPRESS.jar"
-    curl -fsSL -o "$T/commons-io.jar" \
-        "https://repo1.maven.org/maven2/commons-io/commons-io/$COMMONS_IO/commons-io-$COMMONS_IO.jar"
-    log "tools: the program that has the language model write the pairs (pairs/, on POJO-actor)"
-    (cd "$ROOT/pairs" && mvn -B -q -Dmaven.repo.local="$M2" package)
+    log "tools: the Wikipedia extractor (data-processing/corpus) and the program that has the language model write the pairs (data-processing/pairs, on POJO-actor)"
+    rm -rf "$ROOT"/target "$ROOT"/*/target "$ROOT"/*/*/target
+    (cd "$ROOT" && mvn -B -q -Dmaven.repo.local="$M2" install)
     log "tools: Anthy-dicts (the checker of the readings)"
     rm -rf "$T/Anthy-dicts"
     git clone -q "$ANTHY_DICTS_REPO" "$T/Anthy-dicts"
@@ -79,11 +77,11 @@ stage_chunks() {
         log "chunks: the paragraphs of the Wikipedia articles"
         local most=""
         [ "$SMOKE" = 1 ] && most=3000
-        java -cp "$T/commons-compress.jar:$T/commons-io.jar" -Djdk.xml.maxGeneralEntitySizeLimit=0 \
-            -Djdk.xml.totalEntitySizeLimit=0 "$ROOT/wikipedia/WikiTextExtractor.java" \
+        java -cp "$(corpus_jar)" -Djdk.xml.maxGeneralEntitySizeLimit=0 \
+            -Djdk.xml.totalEntitySizeLimit=0 com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor \
             "$C/jawiki-pages-articles.xml.bz2" $most > "$K/jawiki_text.tsv"
         # 200 paragraphs (pages) to a chunk, as for the releases
-        rm -rf "$K/wiki" && java "$ROOT/wikipedia/WikiToChunks.java" "$K/jawiki_text.tsv" "$K/wiki" 0 200
+        rm -rf "$K/wiki" && java -cp "$(corpus_jar)" com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks "$K/jawiki_text.tsv" "$K/wiki" 0 200
         touch "$K/wiki.done"
     fi
     if [ ! -e "$K/fineweb.done" ]; then
@@ -115,7 +113,7 @@ stage_pairs() {
     log "pairs: $WORKERS chunks at a time against $LLM_URL ($LLM_MODEL)"
     local background=()
     [ "${LLM_BACKGROUND:-0}" = 1 ] && background=(-Dpairs.background=true)
-    java "${background[@]}" -jar "$ROOT/pairs/target/slm-ime-pairs.jar" "$LLM_URL" "$LLM_MODEL" "$WORKERS" "$WORK/chunks/order.txt" \
+    java "${background[@]}" -jar "$(pairs_jar)" "$LLM_URL" "$LLM_MODEL" "$WORKERS" "$WORK/chunks/order.txt" \
         "$P/pairs" > "$P/make_pairs.log" 2>&1
     log "pairs: $(ls "$P"/pairs/*_pairs.tsv | wc -l) of $(wc -l < "$WORK/chunks/order.txt") chunks made"
 }

@@ -225,26 +225,27 @@ n-th unit of the reading answers the n-th unit of the kanji-kana text.
 
 ```bash
 # 1. the prose paragraphs of the articles of the dump: one line "title TAB paragraph"
-java -cp commons-compress.jar:commons-io.jar -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0 \
-     wikipedia/WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
+mvn install     # builds data-processing/corpus (the tools of steps 1-2) and data-processing/pairs (step 3)
+CORPUS_JAR=$(ls data-processing/corpus/target/corpus-*-shaded.jar)
+java -cp $CORPUS_JAR -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0 \
+     com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
 # 2. chunk files wiki_<n>.tsv of 200 paragraphs each, the unit of the work in step 3
-java wikipedia/WikiToChunks.java jawiki_text.tsv CHUNK_DIR 0 200
+java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks jawiki_text.tsv CHUNK_DIR 0 200
 #    the same kind of chunks fw_<n>.tsv from FineWeb-2 (Japanese), read from Hugging Face; the releases used two
 #    samples, the second with --first-chunk 10000 --exclude FIRST_DIR
 python3 fineweb/make_chunks.py FINEWEB_DIR
 # 3. the language model writes the pairs of the chunks in a list (ORDER_FILE has one chunk path per line),
 #    WORKERS chunks at a time, and leaves CHUNK_pairs.tsv in PAIRS_DIR
-(cd pairs && mvn package)
-java -jar pairs/target/slm-ime-pairs.jar LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_DIR
+(cd data-processing/pairs && java -jar target/pairs-*-shaded.jar LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_DIR)   # absolute paths
 ```
 
 Step 1 skips redirects and pages that are not articles, and removes the wiki markup with simple rules, which is
 good enough for training text. The releases used the Wikipedia chunks whose number ends in 0 or 5 and every FineWeb-2
 chunk. Step 3 needs an OpenAI-compatible LLM server; `LLM_URL` is its chat completions URL. For every page of a chunk, the
 model first cuts the sentences into phrasal units (bunsetsu), then writes the reading of every unit. The program
-(`pairs/`, on POJO-actor) holds the classes and the prompts of plugin-kana-kanji of Turing-workflow-plugins at the
+(`data-processing/pairs/`, on POJO-actor) holds the classes and the prompts of plugin-kana-kanji of Turing-workflow-plugins at the
 commit that made the pairs of the releases; the releases ran the same steps as the Turing workflow
-`wikipedia/image/kana-kanji-pairs.yaml` in the image of `wikipedia/image/`. `wikipedia/ReadingCheck.java` compares the readings of the pairs with two dictionaries and lists the
+`wikipedia/image/kana-kanji-pairs.yaml` in the image of `wikipedia/image/`. `ReadingCheck` of `data-processing/corpus` compares the readings of the pairs with two dictionaries and lists the
 units that differ; it changes nothing.
 
 ### Clean the readings
