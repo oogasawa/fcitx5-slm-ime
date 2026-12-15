@@ -28,9 +28,6 @@ public:
     // Waits until the model is read. Throws std::runtime_error when it could not be read.
     nlohmann::json post(const std::string &path, const nlohmann::json &body);
 
-    // /api/predict: no predictions.
-    nlohmann::json get(const std::string &pathWithQuery);
-
     // Whether the choices of the user are used and added to (Converter::setHistoryUsed). May be called at any time,
     // also before the model is read; it takes effect with the next post().
     void setHistoryUsed(bool used) { historyUsed_ = used; }

@@ -354,10 +354,7 @@ nlohmann::json Converter::post(const std::string &path, const nlohmann::json &re
         }
         return nlohmann::json::object();
     }
-    if (path == "/api/continue") {
-        return {{"candidates", nlohmann::json::array()}};
-    }
-    return nlohmann::json::array();  // /api/predict: no predictions
+    return nlohmann::json::array();
 }
 
 } // namespace llmime::conversion
