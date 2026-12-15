@@ -82,6 +82,4 @@ nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::js
     return converter->post(path, body);
 }
 
-nlohmann::json LocalConversion::get(const std::string & /*pathWithQuery*/) { return nlohmann::json::array(); }
-
 } // namespace llm_ime

@@ -60,7 +60,7 @@ public:
     bool historyUsed() const { return historyUsed_; }
 
     // The requests of the engine as the conversion server of version 1 took them: /api/segment-convert,
-    // /api/segment-candidates, /api/convert, /api/record, /api/continue, /api/predict.
+    // /api/segment-candidates, /api/convert, /api/record.
     nlohmann::json post(const std::string &path, const nlohmann::json &request);
 
     // The model's conversion, with '|' between the bunsetsu.
