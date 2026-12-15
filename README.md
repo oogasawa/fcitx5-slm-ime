@@ -268,6 +268,7 @@ units that differ; it changes nothing.
 
 The Python programs are in `data-processing/src/main/python` (the packages they need are listed in its
 `requirements.txt`). The commands of this part and of the parts after it are run in the top directory of the repository.
+The programs that use `data/` or `checkpoints/` there take other directories with `--data-dir` and `--checkpoint-dir`.
 
 ```bash
 python3 data-processing/src/main/python/prep/build_dataset_g.py PAIRS_DIR DATA_DIR --context-chars 100 --partial-end-percent 20
