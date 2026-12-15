@@ -286,11 +286,10 @@ come from neighbouring articles and rows of one chunk in different files would l
 ### Train the model
 
 The Python programs of training, export and evaluation are in `data-processing/src/main/python`; the commands of
-this section and of the next two are run in that directory, where the checkpoints are saved too.
+this section and of the next two are run in the top directory of the repository, where the checkpoints are saved too.
 
 ```bash
-cd data-processing/src/main/python
-python3 -u train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
+python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
         --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --max-len 192
 ```
 
@@ -304,7 +303,7 @@ runs in bfloat16 by default (`--amp bf16`). On an RTX 4080, one epoch of 5.4 mil
 ### Export the model
 
 ```bash
-python3 export_weights.py checkpoints/NAME/epoch_08.pt MODEL_DIR/slm-ime-weights.bin 100
+python3 data-processing/src/main/python/export_weights.py checkpoints/NAME/epoch_08.pt MODEL_DIR/slm-ime-weights.bin 100
 cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 
@@ -318,7 +317,7 @@ source".
 ### Evaluate
 
 ```bash
-python3 eval/greedy_check.py checkpoints/NAME DATA_DIR
+python3 data-processing/src/main/python/eval/greedy_check.py checkpoints/NAME DATA_DIR
 ```
 
 The script converts the sentences of `test.tsv` with the checkpoint, in the same way as the engine (greedy

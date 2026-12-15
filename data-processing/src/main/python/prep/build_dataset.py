@@ -17,7 +17,8 @@ Split: 98% train / 1% valid / 1% test (shuffle with fixed seed)
 import os
 import random
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+# Relative to the working directory: run from the repository root.
+DATA_DIR = "data"
 SEED = 42
 VALID_RATIO = 0.01
 TEST_RATIO = 0.01

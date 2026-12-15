@@ -20,8 +20,9 @@ import os
 import re
 import unicodedata
 
-RAW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "aozora_raw")
-OUTPUT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "aozora_pairs.tsv")
+# Relative to the working directory: run from the repository root.
+RAW_DIR = os.path.join("data", "aozora_raw")
+OUTPUT_PATH = os.path.join("data", "aozora_pairs.tsv")
 
 # Ruby pattern: optional scope marker ｜, then kanji span, then 《reading》
 RUBY_RE = re.compile(r"[｜]?([^\s《》｜]{1,20})《([^》]+)》")

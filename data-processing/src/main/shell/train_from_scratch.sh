@@ -163,14 +163,14 @@ stage_train() {
     [ "$SMOKE" = 1 ] && size=(--epochs 1 --batch-size 16 --d-model 64 --nhead 4 --enc-layers 1 --dec-layers 1 --d-ff 128
         --max-len 192 --amp none)
     log "train: ${size[*]}"
-    (cd "$PY_SRC" && python3 -u train.py --data-dir "$WORK/data" --run-name from-scratch "${size[@]}")
+    (cd "$ROOT" && python3 -u "$PY_SRC/train.py" --data-dir "$WORK/data" --run-name from-scratch "${size[@]}")
 }
 
 stage_export() {
     local M="$WORK/model" last
     mkdir -p "$M"
     # The releases are the weights after the last epoch (epoch 8), not those of the lowest validation loss
-    last=$(ls "$PY_SRC"/checkpoints/from-scratch/epoch_*.pt | sort | tail -1)
+    last=$(ls "$ROOT"/checkpoints/from-scratch/epoch_*.pt | sort | tail -1)
     log "export: $last"
     python3 "$PY_SRC/export_weights.py" "$last" "$M/slm-ime-weights.bin" 100
     cp "$WORK/data/tokenizer.json" "$M/tokenizer.json"

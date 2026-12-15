@@ -21,7 +21,8 @@ import urllib.request
 import zipfile
 
 CATALOG_URL = "https://www.aozora.gr.jp/index_pages/list_person_all_extended_utf8.zip"
-OUTPUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "aozora_raw")
+# Relative to the working directory: run from the repository root.
+OUTPUT_DIR = os.path.join("data", "aozora_raw")
 MAX_WORKS = 5000  # Limit for initial download; None = all (~17,000 works)
 SLEEP_SEC = 0.5   # Be polite to the server
 
