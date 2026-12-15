@@ -1,4 +1,4 @@
-// Tests of the cursor of the reading (src/romaji.h). No fcitx5 is needed.
+// Tests of the cursor of the reading (src/main/cpp/romaji.h). No fcitx5 is needed.
 #include "romaji.h"
 
 #include <cstdio>

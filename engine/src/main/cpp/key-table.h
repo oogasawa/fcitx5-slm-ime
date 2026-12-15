@@ -1,7 +1,7 @@
 #pragma once
 // The table of the key bindings that slm-ime-keys shows in a browser: every operation with the keys in effect and the
 // keys of the Default, MS-IME and ATOK profiles. Kept apart from fcitx5 so that it can be tested
-// (test/key-table-test.cpp); the caller gives the translated texts and the names of the keys.
+// (src/test/cpp/key-table-test.cpp); the caller gives the translated texts and the names of the keys.
 #include "key-actions.h"
 
 #include <functional>

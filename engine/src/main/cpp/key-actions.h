@@ -1,6 +1,6 @@
 #pragma once
 // The operations of the engine that keys are bound to, and the keys of each key binding profile. Kept apart from the
-// engine so that the profiles can be tested without fcitx5 (test/key-actions-test.cpp).
+// engine so that the profiles can be tested without fcitx5 (src/test/cpp/key-actions-test.cpp).
 //
 // The keys are written as fcitx5 writes them in its configuration (Key::toString), for example "Control+Return".
 // The MS-IME and ATOK profiles follow the key binding styles of those input methods as the style files of

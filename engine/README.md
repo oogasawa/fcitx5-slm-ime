@@ -4,7 +4,7 @@ An input method engine (a fcitx5 addon, C++) for Japanese. It is the engine of t
 the reading and the text before the cursor to a conversion server over HTTP, and shows the answer
 one phrasal unit (bunsetsu) at a time, with candidates to choose from. The conversion itself is done by the server.
 
-It is developed against the inference server in `../djl` (a small neural model on a CPU), and it
+It is developed against the inference server in `src/main/java` (a small neural model on a CPU), and it
 also speaks to the older backend `quarkus-llm-ime` (Mozc and vLLM; see `docs/legacy-backend-setup.ja.md`,
 in Japanese).
 
@@ -29,7 +29,7 @@ conversion server (http://localhost:8190)
   taken as it is. The engine remembers what the server offered at the start of the conversion and compares the
   committed text with it.
 
-Server address: `http://localhost:8190` (set in `src/llm-ime-engine.cpp`).
+Server address: `http://localhost:8190` (set in `src/main/cpp/llm-ime-engine.cpp`).
 
 | Request | Use |
 |---|---|

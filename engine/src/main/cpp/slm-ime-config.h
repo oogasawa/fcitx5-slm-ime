@@ -1,7 +1,7 @@
 #pragma once
 // The configuration of the engine, shown by fcitx5-configtool and kept in conf/llm-ime.conf: the key binding
 // profile and the keys of every operation, in three groups. The keys shown are always the keys in effect: choosing a
-// profile puts its keys (src/key-actions.h) into the lists, and changing a key in a list makes the profile Custom (the engine does
+// profile puts its keys (src/main/cpp/key-actions.h) into the lists, and changing a key in a list makes the profile Custom (the engine does
 // both when the configuration is saved). The labels are English; po/ has their translations. SLM_IME_KEYS_PATH is the
 // installed slm-ime-keys, which shows the keys of every profile.
 #include "key-actions.h"

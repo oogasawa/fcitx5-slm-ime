@@ -8,8 +8,8 @@ text before the cursor, and it runs on a CPU.
 
 | File | Content |
 |---|---|
-| `fcitx5-slm-ime-model-torchscript-epoch8.zip` | The files the inference server in `djl/` loads: `encoder_m512-12.pt`, `decoder_m512-12.pt`, `crosskv_m512-12.pt`, `step_m512-12.pt` and `tokenizer.json`, in a directory `model/`. Unzip it in the directory from which the server is started. The Debian package `slm-ime-model` holds the same files. |
-| `fcitx5-slm-ime-weights-epoch8.pt` | The weights, the model settings and the vocabulary size as a PyTorch checkpoint (`model_state`, `args`, `vocab_size`, `epoch`, `val_loss`), for training further or for exporting again with `export_torchscript.py`. The state of the optimizer is not included. |
+| `fcitx5-slm-ime-model-torchscript-epoch8.zip` | The files the inference server in `engine/src/main/java` loads: `encoder_m512-12.pt`, `decoder_m512-12.pt`, `crosskv_m512-12.pt`, `step_m512-12.pt` and `tokenizer.json`, in a directory `model/`. Unzip it in the directory from which the server is started. The Debian package `slm-ime-model` holds the same files. |
+| `fcitx5-slm-ime-weights-epoch8.pt` | The weights, the model settings and the vocabulary size as a PyTorch checkpoint (`model_state`, `args`, `vocab_size`, `epoch`, `val_loss`), for training further or for exporting again with `data-processing/src/main/python/export_torchscript.py`. The state of the optimizer is not included. |
 | `tokenizer.json` | The character vocabulary (10,204 entries). The checkpoint needs it. |
 | `SHA256SUMS` | Checksums of the files above. |
 

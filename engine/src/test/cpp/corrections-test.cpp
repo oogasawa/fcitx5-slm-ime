@@ -1,4 +1,4 @@
-// Tests of the bunsetsu that are learned (src/corrections.h). No fcitx5 is needed.
+// Tests of the bunsetsu that are learned (src/main/cpp/corrections.h). No fcitx5 is needed.
 #include "corrections.h"
 
 #include <cstdio>

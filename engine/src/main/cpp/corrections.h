@@ -1,6 +1,6 @@
 #pragma once
 // Which bunsetsu of a commit the conversion server should learn from. Kept apart from the engine so that it can
-// be tested without fcitx5 (test/corrections-test.cpp).
+// be tested without fcitx5 (src/test/cpp/corrections-test.cpp).
 #include "romaji.h"
 
 #include <string>

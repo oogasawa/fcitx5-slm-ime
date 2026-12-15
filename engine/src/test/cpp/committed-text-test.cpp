@@ -1,4 +1,4 @@
-// Tests of the committed text the engine keeps (src/committed-text.h). No fcitx5 is needed.
+// Tests of the committed text the engine keeps (src/main/cpp/committed-text.h). No fcitx5 is needed.
 #include "committed-text.h"
 
 #include <cstdio>

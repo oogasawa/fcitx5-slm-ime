@@ -1,7 +1,7 @@
 #pragma once
 // Live conversion: once the reading grows long, the engine has it converted on another thread and shows the
 // conversion in place of the reading, so that a long sentence is not a long run of kana until the user presses the
-// convert key. Kept apart from the engine so that it can be tested without fcitx5 (test/live-conversion-test.cpp).
+// convert key. Kept apart from the engine so that it can be tested without fcitx5 (src/test/cpp/live-conversion-test.cpp).
 #include "romaji.h"
 
 #include <cstddef>

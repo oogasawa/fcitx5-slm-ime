@@ -1,6 +1,6 @@
 #pragma once
 // Romaji to hiragana conversion, UTF-8 helpers, and the cursor of the reading while the user is still typing.
-// Kept apart from the engine so that they can be tested without fcitx5 (test/romaji-test.cpp).
+// Kept apart from the engine so that they can be tested without fcitx5 (src/test/cpp/romaji-test.cpp).
 #include <cstddef>
 #include <string>
 #include <utility>

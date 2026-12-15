@@ -1,7 +1,7 @@
 #pragma once
 // The text the user committed in one input context, kept by the engine. It stands for the text before the cursor
 // when the application does not tell it, and it tells whether the last commit can be taken back. Kept apart from the
-// engine so that it can be tested without fcitx5 (test/committed-text-test.cpp).
+// engine so that it can be tested without fcitx5 (src/test/cpp/committed-text-test.cpp).
 #include "romaji.h"
 
 #include <string>

@@ -158,7 +158,8 @@ add `SLM IME` to the input methods with `fcitx5-configtool`.
 ## Install from source
 
 A Debian package contains the result of a build. This route does the work of the packages by hand: it builds the
-conversion server from `djl/`, gets the model, builds the engine from `engine/`, and starts the server.
+conversion server (`engine/src/main/java`, with Maven), gets the model, builds the engine (`engine/src/main/cpp`, with
+CMake), and starts the server.
 
 Requirements: a JDK 25 and Maven (to build the server); CMake 3.16 or later, a C++17 compiler, `libcurl`,
 `nlohmann-json` 3.2 or later and the development files of fcitx5 (to build the engine); `libanthy.so.1` for the
@@ -168,15 +169,16 @@ extra candidates (optional). The commands for Ubuntu are in `engine/README.md`.
 
 ```bash
 mkdir -p ~/slm-ime
-cd djl
-rm -rf target && mvn install            # builds target/slm-ime-server-1.4.0-SNAPSHOT-shaded.jar and runs the tests
-cp target/slm-ime-server-1.4.0-SNAPSHOT-shaded.jar ~/slm-ime/
+# in the top directory of the repository
+rm -rf engine/target data-processing/corpus/target
+mvn install         # builds engine/target/slm-ime-server-1.4.0-SNAPSHOT-shaded.jar and runs the tests
+cp engine/target/slm-ime-server-1.4.0-SNAPSHOT-shaded.jar ~/slm-ime/
 ```
 
 ### Get the model
 
-The server reads a model directory, so the model is placed in `~/slm-ime/model` (not in the `model/` of this
-repository, which is the source of the Transformer). The release `v1.2.0` has the trained model; to make the model
+The server reads a model directory, so the model is placed in `~/slm-ime/model` (not in
+`data-processing/src/main/python/model/` of this repository, which is the source of the Transformer). The release `v1.2.0` has the trained model; to make the model
 yourself, see "Train".
 
 ```bash
@@ -248,23 +250,27 @@ n-th unit of the reading answers the n-th unit of the kanji-kana text.
 ```bash
 # 1. the prose paragraphs of the articles of the dump: one line "title TAB paragraph"
 java -cp commons-compress.jar:commons-io.jar -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0 \
-     wikipedia/WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
+     data-processing/corpus/src/main/java/WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
 # 2. chunk files wiki_<n>.tsv of 30 paragraphs each, the unit of the work in step 3
-java wikipedia/WikiToChunks.java jawiki_text.tsv CHUNK_DIR
+java data-processing/corpus/src/main/java/WikiToChunks.java jawiki_text.tsv CHUNK_DIR
 # 3. one worker takes chunks from a list (ORDER_FILE has one chunk path per line), has the language model write
-#    the pairs, and leaves CHUNK_pairs.tsv; many workers can share one list (wikipedia/image/ is their image)
-wikipedia/image/worker.sh BROKER_CHAT_URL TAG MODEL ORDER_FILE
+#    the pairs, and leaves CHUNK_pairs.tsv; many workers can share one list (data-processing/image/ is their image)
+data-processing/image/worker.sh BROKER_CHAT_URL TAG MODEL ORDER_FILE
 ```
 
 Step 1 skips redirects and pages that are not articles, and removes the wiki markup with simple rules, which is
-good enough for training text. In step 3 the workers run the workflow `wikipedia/image/kana-kanji-pairs.yaml` of
+good enough for training text. In step 3 the workers run the workflow `data-processing/image/kana-kanji-pairs.yaml` of
 Turing workflow against an LLM server that is reached through the GPU broker of this project, so this step needs
-such a server. `wikipedia/ReadingCheck.java` compares the readings of the pairs with two dictionaries and lists the
+such a server. `data-processing/corpus/src/main/java/ReadingCheck.java` compares the readings of the pairs with two dictionaries and lists the
 units that differ; it changes nothing.
 
 ### Make the training files
 
+The Python programs are in `data-processing/src/main/python` (the packages they need are listed in its
+`requirements.txt`). The commands of this part and of the parts after it are run in that directory.
+
 ```bash
+cd data-processing/src/main/python
 python3 prep/build_dataset_g.py PAIRS_DIR DATA_DIR --context-chars 100 --partial-end-percent 20
 ```
 
@@ -299,7 +305,7 @@ python3 export_torchscript.py checkpoints/NAME/best.pt MODEL_DIR 100
 cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 
-The inference server in `djl/` is written in Java and cannot read a PyTorch checkpoint, so the script converts the
+The inference server in `engine/src/main/java` is written in Java and cannot read a PyTorch checkpoint, so the script converts the
 trained model to TorchScript and writes four files in `MODEL_DIR`: the encoder, the decoder, and the two parts of the
 decoder with a key-value cache. It checks, for inputs of several lengths, that the converted files give the same
 output as the original model. The server also needs the tokenizer, which is copied by the second command. `MODEL_DIR`

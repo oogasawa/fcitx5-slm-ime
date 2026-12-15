@@ -1,7 +1,7 @@
 #pragma once
 // The reading of a bunsetsu written in another kind of characters (F6 to F10): hiragana, katakana, half-width
 // katakana, and the typed letters, full-width or not. Kept apart from the engine so that it can be tested without
-// fcitx5 (test/char-kinds-test.cpp).
+// fcitx5 (src/test/cpp/char-kinds-test.cpp).
 #include "conversion/text.h"
 #include "romaji.h"
 

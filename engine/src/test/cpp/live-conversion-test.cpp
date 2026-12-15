@@ -1,4 +1,4 @@
-// Tests of live conversion (src/live-conversion.h). No fcitx5 is needed.
+// Tests of live conversion (src/main/cpp/live-conversion.h). No fcitx5 is needed.
 #include "live-conversion.h"
 
 #include <cstdio>

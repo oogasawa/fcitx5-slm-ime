@@ -1,4 +1,4 @@
-// Tests of the key binding profiles (src/key-actions.h): in each mode one key starts at most one operation, and
+// Tests of the key binding profiles (src/main/cpp/key-actions.h): in each mode one key starts at most one operation, and
 // every key is one that fcitx5 can read. Needs the fcitx5 utilities library only.
 #include "key-actions.h"
 

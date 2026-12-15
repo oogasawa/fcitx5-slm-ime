@@ -1,4 +1,4 @@
-// Tests of the readings written in other kinds of characters (src/char-kinds.h). No fcitx5 is needed.
+// Tests of the readings written in other kinds of characters (src/main/cpp/char-kinds.h). No fcitx5 is needed.
 #include "char-kinds.h"
 
 #include <cstdio>
