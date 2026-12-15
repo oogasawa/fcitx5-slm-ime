@@ -12,17 +12,16 @@ Algorithm:
   3. Build hiragana version by substituting kanji spans with their readings
   4. Pair: (hiragana_sentence, original_sentence_cleaned)
 
-Input:  data/aozora_raw/*.txt   (downloaded by download_aozora.py)
-Output: data/aozora_pairs.tsv   hiragana TAB kanji
+Input:  DATA_DIR/aozora_raw/*.txt   (downloaded by download_aozora.py)
+Output: DATA_DIR/aozora_pairs.tsv   hiragana TAB kanji
+
+DATA_DIR is given with --data-dir (default: data, relative to the working directory).
 """
 
+import argparse
 import os
 import re
 import unicodedata
-
-# Relative to the working directory: run from the repository root.
-RAW_DIR = os.path.join("data", "aozora_raw")
-OUTPUT_PATH = os.path.join("data", "aozora_pairs.tsv")
 
 # Ruby pattern: optional scope marker ｜, then kanji span, then 《reading》
 RUBY_RE = re.compile(r"[｜]?([^\s《》｜]{1,20})《([^》]+)》")
@@ -145,22 +144,29 @@ def extract_pairs_from_text(text: str) -> list[tuple[str, str]]:
 
 
 def main():
-    if not os.path.isdir(RAW_DIR):
-        print(f"Directory not found: {RAW_DIR}")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", default="data",
+                        help="Directory of the input and output files, relative to the working directory unless absolute (default: %(default)s)")
+    data_dir = parser.parse_args().data_dir
+    raw_dir = os.path.join(data_dir, "aozora_raw")
+    output_path = os.path.join(data_dir, "aozora_pairs.tsv")
+
+    if not os.path.isdir(raw_dir):
+        print(f"Directory not found: {raw_dir}")
         print("Run download_aozora.py first.")
         return
 
-    txt_files = [f for f in os.listdir(RAW_DIR) if f.endswith(".txt")]
+    txt_files = [f for f in os.listdir(raw_dir) if f.endswith(".txt")]
     if not txt_files:
-        print(f"No .txt files found in {RAW_DIR}")
+        print(f"No .txt files found in {raw_dir}")
         return
 
     print(f"Processing {len(txt_files)} Aozora Bunko files...")
 
     total_pairs = 0
-    with open(OUTPUT_PATH, "w", encoding="utf-8") as out:
+    with open(output_path, "w", encoding="utf-8") as out:
         for i, fname in enumerate(sorted(txt_files)):
-            path = os.path.join(RAW_DIR, fname)
+            path = os.path.join(raw_dir, fname)
             try:
                 with open(path, encoding="utf-8") as f:
                     text = f.read()
@@ -176,7 +182,7 @@ def main():
                 print(f"  {i+1}/{len(txt_files)} files, {total_pairs} pairs so far")
 
     print(f"\nDone. Total pairs: {total_pairs}")
-    print(f"Saved to {OUTPUT_PATH}")
+    print(f"Saved to {output_path}")
 
 
 if __name__ == "__main__":

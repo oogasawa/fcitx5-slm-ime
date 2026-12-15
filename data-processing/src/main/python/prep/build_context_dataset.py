@@ -10,24 +10,21 @@ samples of the form:
 where left_context and right_context are the surrounding kanji text,
 and kana_span is the hiragana reading of the kanji_span.
 
-Input:  data/aozora_pairs.tsv  (hiragana TAB kanji, sentence-level)
-Output: data/context_pairs.tsv (input TAB target)
+Input:  DATA_DIR/aozora_pairs.tsv  (hiragana TAB kanji, sentence-level)
+Output: DATA_DIR/context_pairs.tsv (input TAB target)
         input  = left_ctx \t kana_span \t right_ctx
         target = kanji_span
 
 We also keep the original word-level pairs from jmdict_pairs.tsv
 (with empty context) to preserve single-word conversion accuracy.
+
+DATA_DIR is given with --data-dir (default: data, relative to the working directory).
 """
 
+import argparse
 import os
 import re
 import random
-
-# Relative to the working directory: run from the repository root.
-DATA_DIR = "data"
-AOZORA_PATH = os.path.join(DATA_DIR, "aozora_pairs.tsv")
-JMDICT_PATH = os.path.join(DATA_DIR, "jmdict_pairs.tsv")
-OUTPUT_PATH = os.path.join(DATA_DIR, "context_pairs.tsv")
 
 SEP = "\t"  # use tab as SEP between fields within input
 
@@ -95,13 +92,20 @@ def sliding_window_samples(
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", default="data",
+                        help="Directory of the input and output files, relative to the working directory unless absolute (default: %(default)s)")
+    data_dir = parser.parse_args().data_dir
+    aozora_path = os.path.join(data_dir, "aozora_pairs.tsv")
+    jmdict_path = os.path.join(data_dir, "jmdict_pairs.tsv")
+
     all_samples: list[tuple[str, str, str, str]] = []
 
     # 1. Aozora sentence-level pairs → context samples
     print("Processing Aozora pairs...")
     aozora_count = 0
-    if os.path.exists(AOZORA_PATH):
-        with open(AOZORA_PATH, encoding="utf-8") as f:
+    if os.path.exists(aozora_path):
+        with open(aozora_path, encoding="utf-8") as f:
             for line in f:
                 parts = line.rstrip("\n").split("\t", 1)
                 if len(parts) != 2:
@@ -118,8 +122,8 @@ def main():
     # 2. JMdict word-level pairs → no-context samples (empty left/right)
     print("Processing JMdict pairs...")
     jmdict_count = 0
-    if os.path.exists(JMDICT_PATH):
-        with open(JMDICT_PATH, encoding="utf-8") as f:
+    if os.path.exists(jmdict_path):
+        with open(jmdict_path, encoding="utf-8") as f:
             for line in f:
                 parts = line.rstrip("\n").split("\t", 1)
                 if len(parts) != 2:
@@ -159,7 +163,7 @@ def main():
     }
 
     for fname, data in splits.items():
-        path = os.path.join(DATA_DIR, fname)
+        path = os.path.join(data_dir, fname)
         with open(path, "w", encoding="utf-8") as f:
             for left, kana, right, kanji in data:
                 # Format: left_ctx \t kana_span \t right_ctx \t kanji_span

@@ -9,9 +9,12 @@ Aozora Bunko uses the format:
 This script:
 1. Downloads the catalog CSV from aozora.gr.jp
 2. Downloads text files (which contain ruby annotations)
-3. Saves raw .txt files for later ruby extraction
+3. Saves raw .txt files for later ruby extraction in DATA_DIR/aozora_raw
+
+DATA_DIR is given with --data-dir (default: data, relative to the working directory).
 """
 
+import argparse
 import csv
 import io
 import os
@@ -21,8 +24,6 @@ import urllib.request
 import zipfile
 
 CATALOG_URL = "https://www.aozora.gr.jp/index_pages/list_person_all_extended_utf8.zip"
-# Relative to the working directory: run from the repository root.
-OUTPUT_DIR = os.path.join("data", "aozora_raw")
 MAX_WORKS = 5000  # Limit for initial download; None = all (~17,000 works)
 SLEEP_SEC = 0.5   # Be polite to the server
 
@@ -80,7 +81,12 @@ def download_text(url: str) -> str | None:
 
 
 def main():
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", default="data",
+                        help="Directory under which aozora_raw/ is written, relative to the working directory unless absolute (default: %(default)s)")
+    output_dir = os.path.join(parser.parse_args().data_dir, "aozora_raw")
+
+    os.makedirs(output_dir, exist_ok=True)
     rows = download_catalog()
 
     if MAX_WORKS:
@@ -90,7 +96,7 @@ def main():
     skipped = 0
     for i, row in enumerate(rows):
         work_id = row.get("作品ID", str(i))
-        out_path = os.path.join(OUTPUT_DIR, f"{work_id}.txt")
+        out_path = os.path.join(output_dir, f"{work_id}.txt")
         if os.path.exists(out_path):
             skipped += 1
             continue

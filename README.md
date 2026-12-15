@@ -287,6 +287,7 @@ come from neighbouring articles and rows of one chunk in different files would l
 
 The Python programs of training, export and evaluation are in `data-processing/src/main/python`; the commands of
 this section and of the next two are run in the top directory of the repository, where the checkpoints are saved too.
+The programs that use `data/` or `checkpoints/` there take other directories with `--data-dir` and `--checkpoint-dir`.
 
 ```bash
 python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \

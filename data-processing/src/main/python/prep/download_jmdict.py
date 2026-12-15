@@ -9,9 +9,11 @@ JMdict format (XML):
     ...
   </entry>
 
-Output: data/jmdict_pairs.tsv, or the file given with --out
+Output: DATA_DIR/jmdict_pairs.tsv, or the file given with --out
   Format: <hiragana>\t<kanji>
   Example: にほんご\t日本語
+
+DATA_DIR is given with --data-dir (default: data, relative to the working directory).
 """
 
 import argparse
@@ -22,8 +24,6 @@ import urllib.request
 
 JMDICT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz"
 JMNEDICT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMnedict.xml.gz"
-# Relative to the working directory: run from the repository root.
-OUTPUT_DIR = "data"
 
 
 def download_gz(url: str) -> bytes:
@@ -111,8 +111,11 @@ def extract_jmnedict_pairs(xml_bytes: bytes) -> list[tuple[str, str]]:
 
 def main():
     parser = argparse.ArgumentParser(description="Make reading TAB word pairs from JMdict and JMnedict")
-    parser.add_argument("--out", default=os.path.join(OUTPUT_DIR, "jmdict_pairs.tsv"), help="the file to write")
-    out_path = parser.parse_args().out
+    parser.add_argument("--data-dir", default="data",
+                        help="Directory of the output file, relative to the working directory unless absolute (default: %(default)s)")
+    parser.add_argument("--out", default=None, help="the file to write (default: DATA_DIR/jmdict_pairs.tsv)")
+    args = parser.parse_args()
+    out_path = args.out if args.out is not None else os.path.join(args.data_dir, "jmdict_pairs.tsv")
 
     if os.path.exists(out_path):
         print(f"{out_path} already exists, skipping download.")
