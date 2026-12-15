@@ -24,7 +24,8 @@ import json
 import random
 from collections import defaultdict
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+# Relative to the working directory: run from the repository root.
+DATA_DIR = "data"
 JMDICT_PATH = os.path.join(DATA_DIR, "jmdict_pairs.tsv")
 AOZORA_PATH = os.path.join(DATA_DIR, "aozora_pairs.tsv")
 OUTPUT_PATH = os.path.join(DATA_DIR, "correction_pairs.tsv")

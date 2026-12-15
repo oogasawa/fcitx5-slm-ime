@@ -21,7 +21,8 @@ import urllib.request
 
 JMDICT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz"
 JMNEDICT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMnedict.xml.gz"
-OUTPUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+# Relative to the working directory: run from the repository root.
+OUTPUT_DIR = "data"
 
 
 def download_gz(url: str) -> bytes:

@@ -267,11 +267,10 @@ units that differ; it changes nothing.
 ### Make the training files
 
 The Python programs are in `data-processing/src/main/python` (the packages they need are listed in its
-`requirements.txt`). The commands of this part and of the parts after it are run in that directory.
+`requirements.txt`). The commands of this part and of the parts after it are run in the top directory of the repository.
 
 ```bash
-cd data-processing/src/main/python
-python3 prep/build_dataset_g.py PAIRS_DIR DATA_DIR --context-chars 100 --partial-end-percent 20
+python3 data-processing/src/main/python/prep/build_dataset_g.py PAIRS_DIR DATA_DIR --context-chars 100 --partial-end-percent 20
 ```
 
 `PAIRS_DIR` holds the `*_pairs.tsv` files. The script cuts each sentence the way a user types it, from left to
@@ -287,7 +286,7 @@ come from neighbouring articles and rows of one chunk in different files would l
 ### Train the model
 
 ```bash
-python3 -u train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
+python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
         --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --max-len 192
 ```
 
@@ -301,7 +300,7 @@ runs in bfloat16 by default (`--amp bf16`). On an RTX 4080, one epoch of 5.4 mil
 ### Export the model for the server
 
 ```bash
-python3 export_torchscript.py checkpoints/NAME/best.pt MODEL_DIR 100
+python3 data-processing/src/main/python/export_torchscript.py checkpoints/NAME/best.pt MODEL_DIR 100
 cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 
@@ -314,12 +313,12 @@ is the model directory of "Start the server".
 ### Evaluate
 
 ```bash
-python3 eval/greedy_check.py checkpoints/NAME DATA_DIR
+python3 data-processing/src/main/python/eval/greedy_check.py checkpoints/NAME DATA_DIR
 ```
 
 The script converts the sentences of `test.tsv` with the checkpoint, in the same way as the Java server (greedy
 decoding), and prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and
-a few examples. `eval/compare_cut.py` compares models, Mozc and Anthy on the same rows.
+a few examples. `data-processing/src/main/python/eval/compare_cut.py` compares models, Mozc and Anthy on the same rows.
 
 ## Version 1 and version 2
 

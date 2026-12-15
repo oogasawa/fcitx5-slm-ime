@@ -4,8 +4,8 @@ Training script for kana-kanji Transformer.
 Usage: python3 train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
     --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --max-len 192
 
-Checkpoints are saved to checkpoints/<run-name>/: last.pt (to resume), best.pt (lowest validation loss) and
-epoch_NN.pt (the weights after every epoch).
+Checkpoints are saved to checkpoints/<run-name>/ under the working directory: last.pt (to resume), best.pt (lowest
+validation loss) and epoch_NN.pt (the weights after every epoch).
 """
 
 import os
@@ -23,8 +23,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 from model.tokenizer import CharTokenizer, BOS_ID, EOS_ID, PAD_ID
 from model.transformer import KanaKanjiTransformer
 
-DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
-_BASE_CKPT_DIR = os.path.join(os.path.dirname(__file__), "checkpoints")
+# Relative to the working directory: run from the repository root.
+DATA_DIR = "data"
+_BASE_CKPT_DIR = "checkpoints"
 
 
 # ---------------------------------------------------------------------------
@@ -255,7 +256,7 @@ def train(args: argparse.Namespace) -> None:
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
     p.add_argument("--data-dir", type=str, default=DATA_DIR,
-                   help="Directory holding train.tsv and valid.tsv (source TAB target), and tokenizer.json")
+                   help="Directory holding train.tsv and valid.tsv (source TAB target), and tokenizer.json (default: %(default)s)")
     p.add_argument("--run-name", type=str, default="m256",
                    help="Checkpoint subdirectory name (e.g. m256, m512, m768)")
     p.add_argument("--epochs", type=int, default=20)
