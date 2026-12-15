@@ -18,9 +18,7 @@ import java.util.Set;
  * <p>The engine asks for the conversion of a typed hiragana string in four ways. It asks for the typed text
  * cut into bunsetsu, each with its reading and its candidates ({@link #segmentConvert}); for the candidates of
  * one bunsetsu whose reading it knows ({@link #segmentCandidates}); and for one candidate for the whole text
- * ({@link #convert}). It also reports what the user chose ({@link #record}) and asks for predictions
- * ({@link #predict}, {@link #continuation}); the model has nothing to answer to those two, so they get empty
- * answers.</p>
+ * ({@link #convert}). It also reports what the user chose ({@link #record}).</p>
  *
  * <p>Every method takes the request body and returns the response body, both JSON text. The model is reached
  * through a {@link Converter}, so this class needs neither the model nor a server to be tested.</p>
@@ -200,18 +198,6 @@ public final class ImeApi {
             return HistorySubstitution.apply(input, segments, NO_HISTORY);
         }
         return Actors.ask(history, h -> HistorySubstitution.apply(input, segments, h));
-    }
-
-    /** Prefix predictions; none. */
-    public String predict() {
-        return "[]";
-    }
-
-    /** Continuations of the text before the cursor; none. */
-    public String continuation(String body) {
-        JsonObject response = new JsonObject();
-        response.add("candidates", new JsonArray());
-        return response.toString();
     }
 
     private String candidates(String body) throws Exception {

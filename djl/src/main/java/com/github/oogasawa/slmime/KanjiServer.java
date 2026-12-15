@@ -82,8 +82,6 @@ public class KanjiServer {
         server.createContext("/api/segment-candidates",
                 ex -> answer(ex, body -> turns.answer(body, ime::segmentCandidates))).getFilters().add(guard);
         server.createContext("/api/record", ex -> answer(ex, ime::record)).getFilters().add(guard);
-        server.createContext("/api/continue", ex -> answer(ex, ime::continuation)).getFilters().add(guard);
-        server.createContext("/api/predict", ex -> respond(ex, 200, ime.predict())).getFilters().add(guard);
         server.start();
         log.info("kana-kanji-server listening on :" + port);
         // block forever

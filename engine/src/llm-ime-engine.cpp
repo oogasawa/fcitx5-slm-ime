@@ -188,7 +188,6 @@ public:
     LlmImeEngine(Instance *instance)
         : instance_(instance),
           httpClient_(kDaemonUrl),
-          predictClient_(kDaemonUrl),
           factory_([this](InputContext &ic) {
               return new LlmImeState();
           }) {
@@ -261,7 +260,7 @@ public:
             auto key = event.key();
             if (is(key, Action::TakeBack)) {
                 if (state->lastCommit_.valid && !state->converting_ && state->buffer_.size() == 0 &&
-                    continuationCandidates_.empty() && takeBackLastCommit(ic, state)) {
+                    takeBackLastCommit(ic, state)) {
                     state->pendingRecord_.valid = false;
                 }
                 state->lastCommit_.valid = false;
@@ -269,57 +268,19 @@ public:
                 return;
             }
             if ((key.check(Key(FcitxKey_Return)) || key.check(Key(FcitxKey_KP_Enter))) && !state->converting_ &&
-                state->buffer_.size() == 0 && continuationCandidates_.empty()) {
+                state->buffer_.size() == 0) {
                 // Enter goes to the application (it sends the message): what was committed is forgotten
                 state->committed_ = committedAfterBareEnter(state->committed_);
             }
             if (!key.isModifier()) {
                 state->lastCommit_.valid = false;
                 if (key.check(Key(FcitxKey_BackSpace)) && state->pendingRecord_.valid && !state->converting_ &&
-                    state->buffer_.size() == 0 && continuationCandidates_.empty()) {
+                    state->buffer_.size() == 0) {
                     state->pendingRecord_.erased++;
                 } else {
                     sendRecord(ic, state);
                 }
             }
-        }
-
-        // Handle continuation candidates FIRST (before anything else)
-        if (!continuationCandidates_.empty() && !event.isRelease()) {
-            auto key = event.key();
-            if (key.check(Key(FcitxKey_Down))) {
-                continuationIndex_ = (continuationIndex_ + 1) % (int)continuationCandidates_.size();
-                showContinuationWithSelection(ic);
-                event.filterAndAccept();
-                return;
-            }
-            if (key.check(Key(FcitxKey_Up))) {
-                continuationIndex_ = (continuationIndex_ <= 0)
-                    ? (int)continuationCandidates_.size() - 1 : continuationIndex_ - 1;
-                showContinuationWithSelection(ic);
-                event.filterAndAccept();
-                return;
-            }
-            if (key.check(Key(FcitxKey_Return)) || key.check(Key(FcitxKey_Tab))) {
-                selectContinuation(ic, continuationIndex_);
-                event.filterAndAccept();
-                return;
-            }
-            if (key.check(Key(FcitxKey_Escape))) {
-                continuationCandidates_.clear();
-                continuationIndex_ = 0;
-                auto &panel = ic->inputPanel();
-                panel.reset();
-                ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-                event.filterAndAccept();
-                return;
-            }
-            // Any other key -> dismiss continuation and process normally
-            continuationCandidates_.clear();
-            continuationIndex_ = 0;
-            auto &panel = ic->inputPanel();
-            panel.reset();
-            ic->updateUserInterface(UserInterfaceComponent::InputPanel);
         }
 
         if (state->converting_) {
@@ -484,21 +445,6 @@ private:
         if (event.isRelease()) return;
         auto key = event.key();
 
-
-        // Ctrl+Tab with empty buffer -> request LLM continuation (async)
-        if (key.check(Key(FcitxKey_Tab, KeyState::Ctrl)) && state->buffer_.size() == 0) {
-            fetchContinuationAsync(ic);
-            event.filterAndAccept();
-            return;
-        }
-
-        // Tab with empty buffer -> accept first/current continuation candidate
-        if (key.check(Key(FcitxKey_Tab)) && state->buffer_.size() == 0) {
-            if (selectContinuation(ic, continuationIndex_)) {
-                event.filterAndAccept();
-                return;
-            }
-        }
 
         if (state->buffer_.size() == 0) {
             // Without a reading the operations below do nothing and their keys go to the application; a letter
@@ -1329,112 +1275,6 @@ private:
     }
 
 
-    // Select a continuation candidate and commit it
-    bool selectContinuation(InputContext *ic, int index) {
-        if (index < 0 || index >= (int)continuationCandidates_.size()) return false;
-
-        std::string text = continuationCandidates_[index];
-        ic->commitString(text);
-        rememberCommitted(ic, ic->propertyFor(&factory_), text);
-
-        // Clear continuation state
-        continuationCandidates_.clear();
-        continuationIndex_ = 0;
-
-        auto &panel = ic->inputPanel();
-        panel.reset();
-        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-        return true;
-    }
-
-    // Request LLM continuation asynchronously
-    void fetchContinuationAsync(InputContext *ic) {
-        std::string context = ic->propertyFor(&factory_)->committed_;
-        if (context.empty()) return;
-
-        // Show loading indicator
-        auto &panel = ic->inputPanel();
-        Text aux;
-        aux.append("[LLM thinking...]", TextFormatFlag::DontCommit);
-        panel.setAuxDown(aux);
-        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-
-        // Run in background thread; the input context may be gone when the answer comes
-        auto ref = ic->watch();
-        runInBackground([this, ref, context]() {
-            try {
-                json req = {{"context", context}, {"n", 5}};
-                json resp = predictClient_.post("/api/continue", req);
-
-                // Schedule UI update on main thread
-                dispatcher_.schedule([this, ref, resp = std::move(resp)]() {
-                    if (auto *ic = ref.get()) {
-                        showContinuationCandidates(ic, resp);
-                    }
-                });
-            } catch (const std::exception &) {
-                dispatcher_.schedule([ref]() {
-                    if (auto *ic = ref.get()) {
-                        ic->inputPanel().reset();
-                        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-                    }
-                });
-            }
-        });
-    }
-
-    // Store continuation candidates and show in UI (called on main thread)
-    void showContinuationCandidates(InputContext *ic, const json &resp) {
-        continuationCandidates_.clear();
-        continuationIndex_ = 0;
-
-        if (resp.is_array()) {
-            for (int i = 0; i < (int)resp.size(); i++) {
-                if (resp[i].contains("text")) {
-                    continuationCandidates_.push_back(
-                        resp[i]["text"].get<std::string>());
-                }
-            }
-        }
-
-        if (continuationCandidates_.empty()) {
-            auto &panel = ic->inputPanel();
-            panel.reset();
-            ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-            return;
-        }
-
-        showContinuationWithSelection(ic);
-    }
-
-    // Rebuild candidate list with current selection highlighted
-    void showContinuationWithSelection(InputContext *ic) {
-        auto &panel = ic->inputPanel();
-        panel.reset();
-
-        auto candidateList = std::make_unique<CommonCandidateList>();
-        candidateList->setPageSize(5);
-        candidateList->setLayoutHint(CandidateLayoutHint::Vertical);
-        for (int i = 0; i < (int)continuationCandidates_.size(); i++) {
-            std::string label = (i == continuationIndex_) ? "▶ " : "  ";
-            candidateList->append<LlmCandidate>(
-                Text(label + continuationCandidates_[i]), 0, i);
-        }
-        if (candidateList->totalSize() > 0) {
-            panel.setCandidateList(std::move(candidateList));
-        }
-
-        // Also show selected in preedit for clarity
-        Text preedit;
-        preedit.append(continuationCandidates_[continuationIndex_],
-                       TextFormatFlag::HighLight);
-        panel.setAuxDown(preedit);
-
-        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-    }
-
-    // (sync fetchContinuation removed — all continuation is now async via Ctrl+Tab)
-
     void updatePreedit(InputContext *ic, LlmImeState *state) {
         auto &panel = ic->inputPanel();
         panel.reset();
@@ -1463,11 +1303,6 @@ private:
             } else {
                 panel.setPreedit(preedit);
             }
-
-            // Fetch predictions from predict daemon (non-blocking best-effort)
-            if (utf8CharCount(hiragana) >= 5) {
-                fetchPredictions(ic, state, hiragana);
-            }
         }
         ic->updatePreedit();
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
@@ -1484,7 +1319,7 @@ private:
     }
 
     // Sets the timer of the pause after the last key for the reading `hiragana`, when it is not the one it is set for
-    // already (the preedit is also redrawn when no key was typed: a prediction or a conversion came). When it runs out
+    // already (the preedit is also redrawn when no key was typed: a conversion came). When it runs out
     // with the reading unchanged, the reading is converted (see wantsPausedConversion).
     void awaitPause(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
         const int ms = *config_.liveConversionPauseMs;
@@ -1584,50 +1419,6 @@ private:
                 }
             });
         });
-    }
-
-    // Percent-encode a UTF-8 string for use in URL query parameters
-    static std::string urlEncode(const std::string &s) {
-        std::string result;
-        for (unsigned char c : s) {
-            if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-                result += c;
-            } else {
-                char hex[4];
-                snprintf(hex, sizeof(hex), "%%%02X", c);
-                result += hex;
-            }
-        }
-        return result;
-    }
-
-    // Query predict daemon for prefix-matched candidates and show them
-    void fetchPredictions(InputContext *ic, LlmImeState * /*state*/,
-                          const std::string &hiragana) {
-        try {
-            std::string query = "/api/predict?prefix=" + urlEncode(hiragana) +
-                                "&limit=5";
-
-            json resp = predictClient_.get(query);
-            if (!resp.is_array() || resp.empty()) return;
-
-            auto &panel = ic->inputPanel();
-            auto candidateList = std::make_unique<CommonCandidateList>();
-            candidateList->setPageSize(5);
-            candidateList->setLayoutHint(CandidateLayoutHint::Vertical);
-            for (int i = 0; i < (int)resp.size(); i++) {
-                if (resp[i].contains("candidate")) {
-                    candidateList->append<LlmCandidate>(
-                        Text(resp[i]["candidate"].get<std::string>()),
-                        0, i);
-                }
-            }
-            if (candidateList->totalSize() > 0) {
-                panel.setCandidateList(std::move(candidateList));
-            }
-        } catch (const std::exception &) {
-            // Predict daemon unavailable — silently ignore
-        }
     }
 
     // Every candidate of the dictionary for the reading of a bunsetsu, not only the first ones the list shows: the
@@ -1891,7 +1682,6 @@ private:
     SlmImeConfig config_;
     std::vector<KeyList> keys_;
     llm_ime::HttpClient httpClient_;
-    llm_ime::HttpClient predictClient_;
     FactoryFor<LlmImeState> factory_;
     EventDispatcher dispatcher_;
     std::vector<std::unique_ptr<HandlerTableEntry<EventHandler>>> eventHandlers_;
@@ -1904,8 +1694,6 @@ private:
     std::mutex learnMutex_;
     std::deque<json> toLearn_;  // choices to be learned, in the order they were made
     bool learning_ = false;     // a thread takes them now
-    std::vector<std::string> continuationCandidates_;  // current continuation candidates
-    int continuationIndex_ = 0;    // currently highlighted continuation candidate
 };
 
 class LlmImeEngineFactory : public AddonFactory {

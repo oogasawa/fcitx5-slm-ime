@@ -229,8 +229,7 @@ The options are Java system properties (`-D…`). With the Debian packages, put 
 
 Every request but `GET /api/health` must carry the token in the header `X-SLM-IME-Token`.
 Requests answered (the ones the fcitx5 engine sends): `POST /api/segment-convert`,
-`POST /api/segment-candidates`, `POST /api/convert`, `POST /api/record`; `GET /api/predict` and
-`POST /api/continue` are answered with empty results.
+`POST /api/segment-candidates`, `POST /api/convert`, `POST /api/record`.
 
 ## Train
 
