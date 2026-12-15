@@ -22,8 +22,9 @@ import random
 import re
 import sys
 
-RAW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "aozora_raw")
-OUTPUT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "test_aozora.tsv")
+# Relative to the working directory: run from the repository root.
+RAW_DIR = os.path.join("data", "aozora_raw")
+OUTPUT_PATH = os.path.join("data", "test_aozora.tsv")
 
 N_PER_BUCKET = 500
 BUCKETS = {

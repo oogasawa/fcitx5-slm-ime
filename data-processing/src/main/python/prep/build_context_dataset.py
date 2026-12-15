@@ -23,7 +23,8 @@ import os
 import re
 import random
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+# Relative to the working directory: run from the repository root.
+DATA_DIR = "data"
 AOZORA_PATH = os.path.join(DATA_DIR, "aozora_pairs.tsv")
 JMDICT_PATH = os.path.join(DATA_DIR, "jmdict_pairs.tsv")
 OUTPUT_PATH = os.path.join(DATA_DIR, "context_pairs.tsv")

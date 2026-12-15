@@ -26,8 +26,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 from model.tokenizer import CharTokenizer, BOS_ID, EOS_ID, PAD_ID, SEP_ID
 from model.transformer import KanaKanjiTransformer
 
-DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
-CKPT_DIR = os.path.join(os.path.dirname(__file__), "checkpoints")
+# Relative to the working directory: run from the repository root.
+DATA_DIR = "data"
+CKPT_DIR = "checkpoints"
 
 
 class ContextDataset(Dataset):
