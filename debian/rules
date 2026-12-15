@@ -1,15 +1,16 @@
 #!/usr/bin/make -f
 # Inputs that are made before the package is built:
-#   djl/target/slm-ime-server-*-shaded.jar   cd djl && rm -rf target && mvn install
-#   MODEL_DIR                                 the TorchScript model directory (export_torchscript.py)
-#   DJL_CACHE                                 the PyTorch native libraries that DJL downloaded once (~/.djl.ai)
-#   JLINK_JDK                                 a JDK 25 that has jlink and jmods (default: JAVA_HOME)
+#   engine/target/slm-ime-server-*-shaded.jar   rm -rf engine/target && mvn install (at the top of the repository)
+#   MODEL_DIR                                   the TorchScript model directory
+#                                               (data-processing/src/main/python/export_torchscript.py)
+#   DJL_CACHE                                   the PyTorch native libraries that DJL downloaded once (~/.djl.ai)
+#   JLINK_JDK                                   a JDK 25 that has jlink and jmods (default: JAVA_HOME)
 MODEL_DIR ?= $(CURDIR)/run_ctx_e7/model
 DJL_CACHE ?= $(HOME)/.djl.ai
 JLINK_JDK ?= $(JAVA_HOME)
 # Modules that the server needs at run time (jdeps of the shaded jar, plus the ones that are loaded by name).
 JAVA_MODULES := java.base,java.compiler,java.desktop,java.management,java.sql,jdk.httpserver,java.logging,java.xml,java.naming,java.net.http,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,java.security.jgss
-JAR := $(wildcard $(CURDIR)/djl/target/slm-ime-server-*-shaded.jar)
+JAR := $(wildcard $(CURDIR)/engine/target/slm-ime-server-*-shaded.jar)
 
 %:
 	dh $@ --buildsystem=cmake --sourcedirectory=engine

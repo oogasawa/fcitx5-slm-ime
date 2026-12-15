@@ -123,7 +123,7 @@ public class KanjiModel {
     /** The table of words given to a model trained with hints ({@code -Dhints.dict=hard_words.tsv}, version 3), or
      *  null: no hints. Only for a model trained with the text before the cursor. */
     private static final String HINTS_DICT = System.getProperty("hints.dict");
-    /** The longest source the model was trained with, before EOS ({@code --max-len} of train.py). */
+    /** The longest source the model was trained with, before EOS ({@code --max-len} of data-processing/src/main/python/train.py). */
     private static final int MAX_LEN = Integer.getInteger("model.maxLen", 192);
 
     String translate(String input) throws Exception {

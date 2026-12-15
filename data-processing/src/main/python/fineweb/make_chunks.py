@@ -2,7 +2,7 @@
 """
 Take a sample of the Japanese part of FineWeb-2 and write it as chunk files for the kana-kanji pair workers.
 
-The chunk files have the form that wikipedia/WikiToChunks.java writes, so that the same workers can make the pairs:
+The chunk files have the form that data-processing/corpus/src/main/java/WikiToChunks.java writes, so that the same workers can make the pairs:
     hiragana <TAB> kanji <TAB> page          (hiragana is empty; the workers fill it)
 Every row is one sentence. The sentences of one run share a page number; a run is a stretch of neighbouring
 sentences of one document, so that the text before a sentence is really the text before it.

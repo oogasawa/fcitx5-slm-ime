@@ -4,7 +4,7 @@ Write the Japanese case reports (MedTxt-CR) and radiology reports (MedTxt-RR) of
 (NAIST Social Computing Lab, CC BY 4.0, https://sociocom.naist.jp/download/real-mednlp-test-collection/) as chunk
 files for the pair workers (pairs/), to test the conversion on medical text with a medical dictionary.
 
-The chunk files have the form of wikipedia/WikiToChunks.java: hiragana TAB text TAB page, the hiragana empty, one
+The chunk files have the form of data-processing/corpus/src/main/java/WikiToChunks.java: hiragana TAB text TAB page, the hiragana empty, one
 sentence a row, the sentences of one report sharing a page number. Where the corpus marks a word with the right
 form of an OCR error (correction="血痰" on 血疾), the right form is taken. Commas and periods are written 、 and 。, as
 an input method writes them, and the text is NFKC-normalized (full-width digits and letters to ASCII), as the test

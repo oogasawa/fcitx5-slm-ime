@@ -7,7 +7,7 @@ package com.github.oogasawa.slmime;
  *   <li>{@link #SUBSTITUTE}: put into the answer of the model wherever their reading is
  *       ({@link HistorySubstitution}); the default.</li>
  *   <li>{@link #HINTS}: given to the model as hints {@code reading~text}, for a model trained to judge them by the
- *       text around them (prep/add_hints.py --history-table).</li>
+ *       text around them (data-processing/src/main/python/prep/add_hints.py --history-table).</li>
  *   <li>{@link #BOTH}: both of the above.</li>
  *   <li>{@link #OFF}: the history is neither used nor added to. The choice the user made for a reading is not put
  *       first in its candidates, and what the engine reports with {@code /api/record} is not kept. Choices made

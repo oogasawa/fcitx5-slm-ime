@@ -93,7 +93,7 @@ converts 44 % without an error, Mozc 23 % and Anthy 4 %.
 
 We compared the conversion with Mozc and Anthy on sentences of the Japanese Wikipedia and of FineWeb-2 (text of web
 pages) that were not used for training and whose readings passed the check with KANJIDIC2, JMdict and Sudachi
-(`prep/clean_readings.py` of the main branch). Every example is a stretch of a sentence as a user types it: the
+(`data-processing/src/main/python/prep/clean_readings.py` of the main branch). Every example is a stretch of a sentence as a user types it: the
 reading of a few phrasal units (bunsetsu), with the text before the cursor. Mozc and Anthy are given the reading only;
 this program is also given the text before the cursor. Short readings are converted correctly by every system, so the
 chart shows the readings of 20 characters or more, by length.
@@ -183,7 +183,8 @@ add `SLM IME` to the input methods with `fcitx5-configtool`.
 ## Install from source
 
 A Debian package contains the result of a build. This route does the work of the packages by hand: it builds the
-conversion server from `djl/`, gets the model, builds the engine from `engine/`, and starts the server.
+conversion server (the Java part of `engine/`), gets the model, builds the engine (the C++ part of `engine/`), and
+starts the server.
 
 Requirements: a JDK 25 and Maven (to build the server); CMake 3.16 or later, a C++17 compiler, `libcurl`,
 `nlohmann-json` 3.2 or later and the development files of fcitx5 (to build the engine); `libanthy.so.1` for the
@@ -193,15 +194,16 @@ extra candidates (optional). The commands for Ubuntu are in `engine/README.md`.
 
 ```bash
 mkdir -p ~/slm-ime
-cd djl
-rm -rf target && mvn install            # builds target/slm-ime-server-3.0.0-SNAPSHOT-shaded.jar and runs the tests
-cp target/slm-ime-server-3.0.0-SNAPSHOT-shaded.jar ~/slm-ime/
+# at the top of the repository: builds every Java module and runs the tests;
+# the server is engine/target/slm-ime-server-3.0.0-SNAPSHOT-shaded.jar
+rm -rf engine/target data-processing/corpus/target && mvn install
+cp engine/target/slm-ime-server-3.0.0-SNAPSHOT-shaded.jar ~/slm-ime/
 ```
 
 ### Get the model
 
-The server reads a model directory, so the model is placed in `~/slm-ime/model` (not in the `model/` of this
-repository, which is the source of the Transformer). The release `v1.2.0` has the trained model; to make the model
+The server reads a model directory, so the model is placed in `~/slm-ime/model` (not in the
+`data-processing/src/main/python/model/` of this repository, which is the source of the Transformer). The release `v1.2.0` has the trained model; to make the model
 yourself, see "Train".
 
 ```bash
@@ -273,24 +275,24 @@ n-th unit of the reading answers the n-th unit of the kanji-kana text.
 ```bash
 # 1. the prose paragraphs of the articles of the dump: one line "title TAB paragraph"
 java -cp commons-compress.jar:commons-io.jar -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0 \
-     wikipedia/WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
+     data-processing/corpus/src/main/java/WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
 # 2. chunk files wiki_<n>.tsv of 30 paragraphs each, the unit of the work in step 3
-java wikipedia/WikiToChunks.java jawiki_text.tsv CHUNK_DIR
+java data-processing/corpus/src/main/java/WikiToChunks.java jawiki_text.tsv CHUNK_DIR
 # 3. one worker takes chunks from a list (ORDER_FILE has one chunk path per line), has the language model write
-#    the pairs, and leaves CHUNK_pairs.tsv; many workers can share one list (wikipedia/image/ is their image)
-wikipedia/image/worker.sh BROKER_CHAT_URL TAG MODEL ORDER_FILE
+#    the pairs, and leaves CHUNK_pairs.tsv; many workers can share one list (data-processing/image/ is their image)
+data-processing/image/worker.sh BROKER_CHAT_URL TAG MODEL ORDER_FILE
 ```
 
 Step 1 skips redirects and pages that are not articles, and removes the wiki markup with simple rules, which is
-good enough for training text. In step 3 the workers run the workflow `wikipedia/image/kana-kanji-pairs.yaml` of
+good enough for training text. In step 3 the workers run the workflow `data-processing/image/kana-kanji-pairs.yaml` of
 Turing workflow against an LLM server that is reached through the GPU broker of this project, so this step needs
-such a server. `wikipedia/ReadingCheck.java` compares the readings of the pairs with two dictionaries and lists the
+such a server. `data-processing/corpus/src/main/java/ReadingCheck.java` compares the readings of the pairs with two dictionaries and lists the
 units that differ; it changes nothing.
 
 ### Make the training files
 
 ```bash
-python3 prep/build_dataset_g.py PAIRS_DIR DATA_DIR --context-chars 100 --partial-end-percent 20
+python3 data-processing/src/main/python/prep/build_dataset_g.py PAIRS_DIR DATA_DIR --context-chars 100 --partial-end-percent 20
 ```
 
 `PAIRS_DIR` holds the `*_pairs.tsv` files. The script cuts each sentence the way a user types it, from left to
@@ -306,25 +308,25 @@ come from neighbouring articles and rows of one chunk in different files would l
 ### Train the model
 
 ```bash
-python3 -u train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
+python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
         --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --max-len 192
 ```
 
 The options give the size of the Transformer (512 dimensions, 8 heads, 6 encoder layers, 6 decoder layers; about 60
 million parameters) and the longest input in characters. If `DATA_DIR` has no `tokenizer.json`, the script builds the
 character vocabulary from `train.tsv` and saves it there. The optimizer is AdamW with a one-cycle schedule of the
-learning rate (`--lr`, 3e-4 by default). After every epoch the script saves `checkpoints/NAME/last.pt` and the weights of that
+learning rate (`--lr`, 3e-4 by default). After every epoch the script saves `data-processing/src/main/python/checkpoints/NAME/last.pt` and the weights of that
 epoch as `epoch_NN.pt`, and it saves `best.pt` when the loss on `valid.tsv` is the lowest so far. The forward pass
 runs in bfloat16 by default (`--amp bf16`). On an RTX 4080, one epoch of 5.4 million rows takes about 91 minutes.
 
 ### Export the model for the server
 
 ```bash
-python3 export_torchscript.py checkpoints/NAME/best.pt MODEL_DIR 100
+python3 data-processing/src/main/python/export_torchscript.py data-processing/src/main/python/checkpoints/NAME/best.pt MODEL_DIR 100
 cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 
-The inference server in `djl/` is written in Java and cannot read a PyTorch checkpoint, so the script converts the
+The inference server in `engine/src/main/java/` is written in Java and cannot read a PyTorch checkpoint, so the script converts the
 trained model to TorchScript and writes four files in `MODEL_DIR`: the encoder, the decoder, and the two parts of the
 decoder with a key-value cache. It checks, for inputs of several lengths, that the converted files give the same
 output as the original model. The server also needs the tokenizer, which is copied by the second command. `MODEL_DIR`
@@ -333,12 +335,12 @@ is the model directory of "Start the server".
 ### Evaluate
 
 ```bash
-python3 eval/greedy_check.py checkpoints/NAME DATA_DIR
+python3 data-processing/src/main/python/eval/greedy_check.py data-processing/src/main/python/checkpoints/NAME DATA_DIR
 ```
 
 The script converts the sentences of `test.tsv` with the checkpoint, in the same way as the Java server (greedy
 decoding), and prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and
-a few examples. `eval/compare_cut.py` compares models, Mozc and Anthy on the same rows.
+a few examples. `data-processing/src/main/python/eval/compare_cut.py` compares models, Mozc and Anthy on the same rows.
 
 ## Version 1 and version 2
 

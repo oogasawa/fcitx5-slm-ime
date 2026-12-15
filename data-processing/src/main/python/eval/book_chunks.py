@@ -4,7 +4,7 @@ Write the sentences of books in Markdown (OCR output, one file of a few pages ea
 for the pair workers (pairs/), to test the conversion on the text of a field: the text of the book, its readings
 written by the language model, and the words of a dictionary of that field as hints.
 
-The chunk files have the form of wikipedia/WikiToChunks.java: hiragana TAB text TAB page, the hiragana empty, one
+The chunk files have the form of data-processing/corpus/src/main/java/WikiToChunks.java: hiragana TAB text TAB page, the hiragana empty, one
 sentence a row. The page is the number of the file, so that the text before a sentence is the text of the same
 pages. Front matter, headings, tables, figure references and the lines of a table of contents (ending in a page
 number) are left out, and so are sentences of fewer than 10 characters. The text is NFKC-normalized, commas and

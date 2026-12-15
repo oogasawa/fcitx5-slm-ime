@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Export a trained KanaKanjiTransformer to TorchScript (encoder and decoder as two files), the format
-the DJL inference server (djl/KanjiServer) loads.
+the DJL inference server (engine/src/main/java, KanjiServer) loads.
 
 Usage: export_torchscript.py <checkpoint best.pt> <output-dir> <context chars> [model-name=m512-12]
 
@@ -14,7 +14,7 @@ key-value cache (model/cached_decoder.py): crosskv_<model-name>.pt and step_<mod
   decoder(tgt, memory, tgt_mask, tgt_pad, memory_pad)      -> logits
   crosskv(memory)                                          -> cross_k, cross_v
   step(token, position, self_k, self_v, cross_k, cross_v)  -> logits, self_k, self_v
-The decoder takes tgt_mask as a boolean matrix whose True entries hide the future, the form djl/KanjiServer
+The decoder takes tgt_mask as a boolean matrix whose True entries hide the future, the form KanjiServer (engine/src/main/java)
 builds. It is traced with that form because the trace records the conversion of the mask for its type;
 a trace made with a floating point mask gives wrong output when it is fed a boolean one.
 The export is checked: for sources of several lengths the traced modules must give the same logits as

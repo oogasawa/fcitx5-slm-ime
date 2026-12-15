@@ -11,11 +11,11 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * The words of a dictionary that a typed reading may hold, which a model trained with hints (prep/add_hints.py)
+ * The words of a dictionary that a typed reading may hold, which a model trained with hints (data-processing/src/main/python/prep/add_hints.py)
  * reads in front of its source as {@code reading=word reading=word ... SEP}, and copies where they fit. The words
  * are those whose reading is a stretch of the typed reading at least {@code shortest} kana long and that are at least
  * {@code fewestChars} characters long, the longest readings first, at most {@code most} of them: the same rules as
- * prep/add_hints.py, so that the model gets the form it was trained on.
+ * data-processing/src/main/python/prep/add_hints.py, so that the model gets the form it was trained on.
  *
  * <p>Loaded once and not changed after, so that any thread may read it.</p>
  */
@@ -24,7 +24,7 @@ public final class DictionaryHints {
     /** One word of the dictionary found in a reading. */
     /**
      * A hint: {@code mark} is = for a word of the dictionary, which the model copies, and ~ for a text the user chose
-     * before, which the model takes only where the text around it fits (prep/add_hints.py --history-table).
+     * before, which the model takes only where the text around it fits (data-processing/src/main/python/prep/add_hints.py --history-table).
      */
     public record Hint(String reading, String word, char mark) {
         public Hint(String reading, String word) {
@@ -56,7 +56,7 @@ public final class DictionaryHints {
     }
 
     /**
-     * Reads a table of reading TAB word [TAB kind] lines (prep/hard_words.py), keeping the words of at least
+     * Reads a table of reading TAB word [TAB kind] lines (data-processing/src/main/python/prep/hard_words.py), keeping the words of at least
      * {@code fewestChars} characters in the order of the file.
      */
     public static DictionaryHints load(Path table, int shortest, int fewestChars, int most) throws IOException {

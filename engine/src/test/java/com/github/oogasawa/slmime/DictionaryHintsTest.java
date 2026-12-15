@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The server must give the model the source it was trained on. cases.tsv holds sources that prep/add_hints.py made
+ * The server must give the model the source it was trained on. cases.tsv holds sources that data-processing/src/main/python/prep/add_hints.py made
  * (text before the cursor TAB reading TAB source) from test rows of the training data, with and without hints, and
  * a few made-up ones at the limits of the length (one with 200 characters before the cursor, which the server cuts
  * to 100 first, as the training rows were cut: its source was made by add_hints.py from the last 100). table.tsv
@@ -68,7 +68,7 @@ class DictionaryHintsTest {
     void aChoiceOfTheUserIsWrittenWithATilde() {
         List<DictionaryHints.Hint> given = List.of(new DictionaryHints.Hint("かんせいこんすい", "肝性昏睡"),
                 new DictionaryHints.Hint("かんじをかく", "感じを書く", '~'));
-        // as prep/add_hints.py writes the rows with --history-table
+        // as data-processing/src/main/python/prep/add_hints.py writes the rows with --history-table
         assertEquals("かんせいこんすい=肝性昏睡 かんじをかく~感じを書く\u001f\u001fかんじをかく",
                 SourceIds.text("", "かんじをかく", 100, given, 192));
     }

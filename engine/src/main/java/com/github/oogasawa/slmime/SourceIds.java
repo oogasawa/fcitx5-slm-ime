@@ -40,7 +40,7 @@ public final class SourceIds {
     }
 
     /**
-     * The source of a model trained with hints (prep/add_hints.py): {@code reading=word ... SEP <text before the
+     * The source of a model trained with hints (data-processing/src/main/python/prep/add_hints.py): {@code reading=word ... SEP <text before the
      * cursor> SEP <reading> EOS}, the text before the cursor cut from the left so that the source before EOS stays
      * within {@code maxLen} characters. Without hints, or when the hints and the reading alone are too long, the
      * source is the one of {@link #of(CharTokenizer, String, String, boolean, int)} with context.
