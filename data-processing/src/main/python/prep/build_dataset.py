@@ -3,22 +3,23 @@
 Build the final training/validation/test dataset from JMdict + Aozora pairs.
 
 Input:
-  data/jmdict_pairs.tsv   - word-level pairs from JMdict/JMnedict
-  data/aozora_pairs.tsv   - sentence-level pairs from Aozora Bunko ruby
+  DATA_DIR/jmdict_pairs.tsv   - word-level pairs from JMdict/JMnedict
+  DATA_DIR/aozora_pairs.tsv   - sentence-level pairs from Aozora Bunko ruby
 
 Output:
-  data/train.tsv
-  data/valid.tsv
-  data/test.tsv
+  DATA_DIR/train.tsv
+  DATA_DIR/valid.tsv
+  DATA_DIR/test.tsv
+
+DATA_DIR is given with --data-dir (default: data, relative to the working directory).
 
 Split: 98% train / 1% valid / 1% test (shuffle with fixed seed)
 """
 
+import argparse
 import os
 import random
 
-# Relative to the working directory: run from the repository root.
-DATA_DIR = "data"
 SEED = 42
 VALID_RATIO = 0.01
 TEST_RATIO = 0.01
@@ -53,12 +54,17 @@ def deduplicate(pairs: list[tuple[str, str]]) -> list[tuple[str, str]]:
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", default="data",
+                        help="Directory of the input and output files, relative to the working directory unless absolute (default: %(default)s)")
+    data_dir = parser.parse_args().data_dir
+
     print("Loading JMdict pairs...")
-    jmdict = load_tsv(os.path.join(DATA_DIR, "jmdict_pairs.tsv"))
+    jmdict = load_tsv(os.path.join(data_dir, "jmdict_pairs.tsv"))
     print(f"  JMdict: {len(jmdict)} pairs")
 
     print("Loading Aozora pairs...")
-    aozora = load_tsv(os.path.join(DATA_DIR, "aozora_pairs.tsv"))
+    aozora = load_tsv(os.path.join(data_dir, "aozora_pairs.tsv"))
     print(f"  Aozora: {len(aozora)} pairs")
 
     all_pairs = jmdict + aozora
@@ -82,7 +88,7 @@ def main():
     print(f"\nSplit: train={len(train)}, valid={len(valid)}, test={len(test)}")
 
     for split_name, split_data in [("train", train), ("valid", valid), ("test", test)]:
-        path = os.path.join(DATA_DIR, f"{split_name}.tsv")
+        path = os.path.join(data_dir, f"{split_name}.tsv")
         with open(path, "w", encoding="utf-8") as f:
             for src, tgt in split_data:
                 f.write(f"{src}\t{tgt}\n")

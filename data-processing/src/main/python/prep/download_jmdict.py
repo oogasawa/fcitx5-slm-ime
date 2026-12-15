@@ -9,11 +9,14 @@ JMdict format (XML):
     ...
   </entry>
 
-Output: data/jmdict_pairs.tsv
+Output: DATA_DIR/jmdict_pairs.tsv
   Format: <hiragana>\t<kanji>
   Example: にほんご\t日本語
+
+DATA_DIR is given with --data-dir (default: data, relative to the working directory).
 """
 
+import argparse
 import gzip
 import os
 import re
@@ -21,8 +24,6 @@ import urllib.request
 
 JMDICT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz"
 JMNEDICT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMnedict.xml.gz"
-# Relative to the working directory: run from the repository root.
-OUTPUT_DIR = "data"
 
 
 def download_gz(url: str) -> bytes:
@@ -109,7 +110,10 @@ def extract_jmnedict_pairs(xml_bytes: bytes) -> list[tuple[str, str]]:
 
 
 def main():
-    out_path = os.path.join(OUTPUT_DIR, "jmdict_pairs.tsv")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", default="data",
+                        help="Directory of the output file, relative to the working directory unless absolute (default: %(default)s)")
+    out_path = os.path.join(parser.parse_args().data_dir, "jmdict_pairs.tsv")
 
     if os.path.exists(out_path):
         print(f"{out_path} already exists, skipping download.")

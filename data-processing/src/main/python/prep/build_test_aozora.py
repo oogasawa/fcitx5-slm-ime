@@ -14,17 +14,17 @@ Target: N_PER_BUCKET pairs per length bucket (default 500).
 Aozora Bunko was NOT used in training, so all files in aozora_raw/
 are available as uncontaminated test data.
 
-Output: data/test_aozora.tsv  (hiragana TAB kanji)
+Input:  DATA_DIR/aozora_raw/*.txt
+Output: DATA_DIR/test_aozora.tsv  (hiragana TAB kanji)
+
+DATA_DIR is given with --data-dir (default: data, relative to the working directory).
 """
 
+import argparse
 import os
 import random
 import re
 import sys
-
-# Relative to the working directory: run from the repository root.
-RAW_DIR = os.path.join("data", "aozora_raw")
-OUTPUT_PATH = os.path.join("data", "test_aozora.tsv")
 
 N_PER_BUCKET = 500
 BUCKETS = {
@@ -123,11 +123,18 @@ def bucket_of(hiragana: str) -> str | None:
 
 
 def main() -> None:
-    if not os.path.isdir(RAW_DIR):
-        print(f"ERROR: {RAW_DIR} not found. Run download_aozora.py first.")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", default="data",
+                        help="Directory of the input and output files, relative to the working directory unless absolute (default: %(default)s)")
+    data_dir = parser.parse_args().data_dir
+    raw_dir = os.path.join(data_dir, "aozora_raw")
+    output_path = os.path.join(data_dir, "test_aozora.tsv")
+
+    if not os.path.isdir(raw_dir):
+        print(f"ERROR: {raw_dir} not found. Run download_aozora.py first.")
         sys.exit(1)
 
-    txt_files = sorted(f for f in os.listdir(RAW_DIR) if f.endswith(".txt"))
+    txt_files = sorted(f for f in os.listdir(raw_dir) if f.endswith(".txt"))
     print(f"Scanning {len(txt_files)} Aozora Bunko files...")
 
     # Collect all pairs, keyed by bucket
@@ -135,7 +142,7 @@ def main() -> None:
     total_seen = 0
 
     for i, fname in enumerate(txt_files):
-        path = os.path.join(RAW_DIR, fname)
+        path = os.path.join(raw_dir, fname)
         try:
             with open(path, encoding="utf-8") as f:
                 text = f.read()
@@ -170,11 +177,11 @@ def main() -> None:
     # Shuffle the final test set
     rng.shuffle(selected)
 
-    with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
+    with open(output_path, "w", encoding="utf-8") as f:
         for _bucket, hiragana, kanji in selected:
             f.write(f"{hiragana}\t{kanji}\n")
 
-    print(f"\nTest set saved: {OUTPUT_PATH}  ({len(selected)} pairs)")
+    print(f"\nTest set saved: {output_path}  ({len(selected)} pairs)")
     print(f"Bucket breakdown:")
     for name in BUCKETS:
         count = sum(1 for b, _, _ in selected if b == name)
