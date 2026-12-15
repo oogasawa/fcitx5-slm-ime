@@ -238,23 +238,24 @@ n-th unit of the reading answers the n-th unit of the kanji-kana text.
 ```bash
 # 1. the prose paragraphs of the articles of the dump: one line "title TAB paragraph"
 java -cp commons-compress.jar:commons-io.jar -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0 \
-     wikipedia/WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
+     data-processing/corpus/src/main/java/WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
 # 2. chunk files wiki_<n>.tsv of 30 paragraphs each, the unit of the work in step 3
-java wikipedia/WikiToChunks.java jawiki_text.tsv CHUNK_DIR
+java data-processing/corpus/src/main/java/WikiToChunks.java jawiki_text.tsv CHUNK_DIR
 # 3. one worker takes chunks from a list (ORDER_FILE has one chunk path per line), has the language model write
-#    the pairs, and leaves CHUNK_pairs.tsv; many workers can share one list (wikipedia/image/ is their image)
-wikipedia/image/worker.sh BROKER_CHAT_URL TAG MODEL ORDER_FILE
+#    the pairs, and leaves CHUNK_pairs.tsv; many workers can share one list (data-processing/image/ is their image)
+data-processing/image/worker.sh BROKER_CHAT_URL TAG MODEL ORDER_FILE
 ```
 
 Step 1 skips redirects and pages that are not articles, and removes the wiki markup with simple rules, which is
-good enough for training text. In step 3 the workers run the workflow `wikipedia/image/kana-kanji-pairs.yaml` of
+good enough for training text. In step 3 the workers run the workflow `data-processing/image/kana-kanji-pairs.yaml` of
 Turing workflow against an LLM server that is reached through the GPU broker of this project, so this step needs
-such a server. `wikipedia/ReadingCheck.java` compares the readings of the pairs with two dictionaries and lists the
+such a server. `data-processing/corpus/src/main/java/ReadingCheck.java` compares the readings of the pairs with two dictionaries and lists the
 units that differ; it changes nothing.
 
 ### Clean the readings
 
 ```bash
+cd data-processing/src/main/python   # the Python scripts of training are run in this directory
 python3 prep/clean_readings.py PAIRS_DIR CLEAN_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv \
         --checker ANTHY_DICTS/tools --workers 12
 ```
@@ -308,8 +309,8 @@ cp DATA_DIR/tokenizer.json MODEL_DIR/
 
 The engine computes the model in C++ and does not read a PyTorch checkpoint, so the script writes the weights in a
 simple file of its own: a JSON header with the size of the model and the place of every tensor, then the tensors as
-float32. `engine/test/model-check.cpp` compares the C++ computation with PyTorch on cases that
-`eval/make_cpp_golden.py` writes from the same checkpoint. `MODEL_DIR` is the model directory of "Install from
+float32. `engine/src/test/cpp/model-check.cpp` compares the C++ computation with PyTorch on cases that
+`data-processing/src/main/python/eval/make_cpp_golden.py` writes from the same checkpoint. `MODEL_DIR` is the model directory of "Install from
 source".
 
 ### Evaluate

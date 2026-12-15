@@ -1,7 +1,8 @@
 #!/usr/bin/make -f
 # Inputs that are made before the package is built:
 #   MODEL_DIR   a directory with slm-ime-weights.bin (export_weights.py), tokenizer.json and hard_words.tsv (the
-#               words given to the model as hints: prep/hard_words.py and prep/manbyo_words.py)
+#               words given to the model as hints: prep/hard_words.py and prep/manbyo_words.py); the scripts are in
+#               data-processing/src/main/python
 MODEL_DIR ?= $(CURDIR)/model-release
 
 %:
