@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
 # Inputs that are made before the package is built:
-#   MODEL_DIR   a directory with slm-ime-weights.bin (export_weights.py) and tokenizer.json
+#   MODEL_DIR   a directory with slm-ime-weights.bin (data-processing/src/main/python/export_weights.py) and tokenizer.json
 MODEL_DIR ?= $(CURDIR)/model-release
 
 %:

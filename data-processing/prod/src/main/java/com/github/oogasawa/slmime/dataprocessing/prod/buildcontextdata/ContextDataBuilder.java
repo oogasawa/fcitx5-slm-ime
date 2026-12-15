@@ -17,7 +17,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.CRC32;
 
-/** Java version of {@code prep/build_dataset_g.py} (with the {@code SEP_CHAR} of {@code model/tokenizer.py}). */
+/**
+ * Java version of {@code prep/build_dataset_g.py} (with the {@code SEP_CHAR} of
+ * {@code data-processing/src/main/python/model/tokenizer.py}).
+ */
 public final class ContextDataBuilder {
 
     /** The character the tokenizer reads as the [SEP] token. */

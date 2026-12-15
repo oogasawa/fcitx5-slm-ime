@@ -25,10 +25,10 @@ set(FCITX_INSTALL_LIBDIR "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/fcitx5
 
 # The conversion model, computed on the CPU with Eigen
 add_library(slm-ime-model STATIC
-    src/model/weights.cpp
-    src/model/transformer.cpp
+    src/main/cpp/model/weights.cpp
+    src/main/cpp/model/transformer.cpp
 )
-target_include_directories(slm-ime-model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(slm-ime-model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 target_link_libraries(slm-ime-model PUBLIC Eigen3::Eigen nlohmann_json::nlohmann_json)
 set_target_properties(slm-ime-model PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -36,19 +36,19 @@ set_target_properties(slm-ime-model PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Anthy is anthy on Debian and Ubuntu and anthy-unicode on Fedora, with the same API
 pkg_search_module(ANTHY REQUIRED IMPORTED_TARGET anthy anthy-unicode)
 add_library(slm-ime-conversion STATIC
-    src/conversion/tokenizer.cpp
-    src/conversion/reading-aligner.cpp
-    src/conversion/user-history.cpp
-    src/conversion/history-substitution.cpp
-    src/conversion/anthy-candidates.cpp
-    src/conversion/converter.cpp
+    src/main/cpp/conversion/tokenizer.cpp
+    src/main/cpp/conversion/reading-aligner.cpp
+    src/main/cpp/conversion/user-history.cpp
+    src/main/cpp/conversion/history-substitution.cpp
+    src/main/cpp/conversion/anthy-candidates.cpp
+    src/main/cpp/conversion/converter.cpp
 )
 target_link_libraries(slm-ime-conversion PUBLIC slm-ime-model PkgConfig::ANTHY)
 set_target_properties(slm-ime-conversion PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(llm-ime MODULE
-    src/llm-ime-engine.cpp
-    src/local-conversion.cpp
+    src/main/cpp/llm-ime-engine.cpp
+    src/main/cpp/local-conversion.cpp
 )
 
 target_link_libraries(llm-ime
@@ -57,7 +57,7 @@ target_link_libraries(llm-ime
 )
 
 target_include_directories(llm-ime PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp
 )
 # The labels of the configuration are English; po/ has their translations
 target_compile_definitions(llm-ime PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime"
@@ -65,8 +65,8 @@ target_compile_definitions(llm-ime PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime"
 
 # slm-ime-keys shows the keys of every profile in a browser; the configuration has a button that starts it
 target_compile_definitions(llm-ime PRIVATE SLM_IME_KEYS_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-keys")
-add_executable(slm-ime-keys src/slm-ime-keys.cpp src/key-table.cpp)
-target_include_directories(slm-ime-keys PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(slm-ime-keys src/main/cpp/slm-ime-keys.cpp src/main/cpp/key-table.cpp)
+target_include_directories(slm-ime-keys PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 target_link_libraries(slm-ime-keys PRIVATE Fcitx5::Core)
 target_compile_definitions(slm-ime-keys PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime"
                                                 FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
@@ -84,48 +84,48 @@ add_subdirectory(po)
 # Install
 install(TARGETS llm-ime DESTINATION "${FCITX_INSTALL_LIBDIR}")
 install(TARGETS slm-ime-keys DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(FILES src/llm-ime-addon.conf DESTINATION "${FCITX_INSTALL_ADDONDIR}" RENAME llm-ime.conf)
-install(FILES src/llm-ime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod" RENAME llm-ime.conf)
+install(FILES src/main/cpp/llm-ime-addon.conf DESTINATION "${FCITX_INSTALL_ADDONDIR}" RENAME llm-ime.conf)
+install(FILES src/main/cpp/llm-ime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod" RENAME llm-ime.conf)
 
 # Tests that need no fcitx5: the cursor of the reading
 enable_testing()
-add_executable(romaji-test test/romaji-test.cpp)
-target_include_directories(romaji-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(romaji-test src/test/cpp/romaji-test.cpp)
+target_include_directories(romaji-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME romaji-test COMMAND romaji-test)
 
 # Tests that need no fcitx5: the bunsetsu that are learned
-add_executable(corrections-test test/corrections-test.cpp)
-target_include_directories(corrections-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(corrections-test src/test/cpp/corrections-test.cpp)
+target_include_directories(corrections-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME corrections-test COMMAND corrections-test)
 
 # Tests that need no fcitx5: the committed text that stands for the text before the cursor and that can be taken back
-add_executable(committed-text-test test/committed-text-test.cpp)
-target_include_directories(committed-text-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(committed-text-test src/test/cpp/committed-text-test.cpp)
+target_include_directories(committed-text-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME committed-text-test COMMAND committed-text-test)
 
 # Tests that need no fcitx5: live conversion
-add_executable(live-conversion-test test/live-conversion-test.cpp)
-target_include_directories(live-conversion-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(live-conversion-test src/test/cpp/live-conversion-test.cpp)
+target_include_directories(live-conversion-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME live-conversion-test COMMAND live-conversion-test)
 # Tests that need no fcitx5: the reading in other kinds of characters (F6 to F10)
-add_executable(char-kinds-test test/char-kinds-test.cpp)
-target_include_directories(char-kinds-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(char-kinds-test src/test/cpp/char-kinds-test.cpp)
+target_include_directories(char-kinds-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME char-kinds-test COMMAND char-kinds-test)
 
 # Tests of the key binding profiles (the fcitx5 utilities read the keys)
-add_executable(key-actions-test test/key-actions-test.cpp)
-target_include_directories(key-actions-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(key-actions-test src/test/cpp/key-actions-test.cpp)
+target_include_directories(key-actions-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 target_link_libraries(key-actions-test PRIVATE Fcitx5::Utils)
 add_test(NAME key-actions-test COMMAND key-actions-test)
 
 # The table of the keys that slm-ime-keys shows: every operation once, in its group, with the keys of the profiles
-add_executable(key-table-test test/key-table-test.cpp src/key-table.cpp)
-target_include_directories(key-table-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(key-table-test src/test/cpp/key-table-test.cpp src/main/cpp/key-table.cpp)
+target_include_directories(key-table-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME key-table-test COMMAND key-table-test)
 
 # The configuration in three groups: every operation in one group, the keys of the profiles, save and load
-add_executable(slm-ime-config-test test/slm-ime-config-test.cpp)
-target_include_directories(slm-ime-config-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(slm-ime-config-test src/test/cpp/slm-ime-config-test.cpp)
+target_include_directories(slm-ime-config-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 target_link_libraries(slm-ime-config-test PRIVATE Fcitx5::Core)
 target_compile_definitions(slm-ime-config-test PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime" SLM_IME_KEYS_PATH="slm-ime-keys")
 add_test(NAME slm-ime-config-test COMMAND slm-ime-config-test)
@@ -133,9 +133,9 @@ add_test(NAME slm-ime-config-test COMMAND slm-ime-config-test)
 # Turning the IME off commits the reading shown: a fcitx5 instance with its test frontend and test keyboard runs the
 # engine built here, found by the configuration files of the addon copied under test-data
 find_package(Fcitx5Module REQUIRED COMPONENTS TestFrontend)
-configure_file(src/llm-ime-addon.conf ${CMAKE_BINARY_DIR}/test-data/addon/llm-ime.conf COPYONLY)
-configure_file(src/llm-ime.conf ${CMAKE_BINARY_DIR}/test-data/inputmethod/llm-ime.conf COPYONLY)
-add_executable(switch-commit-test test/switch-commit-test.cpp)
+configure_file(src/main/cpp/llm-ime-addon.conf ${CMAKE_BINARY_DIR}/test-data/addon/llm-ime.conf COPYONLY)
+configure_file(src/main/cpp/llm-ime.conf ${CMAKE_BINARY_DIR}/test-data/inputmethod/llm-ime.conf COPYONLY)
+add_executable(switch-commit-test src/test/cpp/switch-commit-test.cpp)
 target_link_libraries(switch-commit-test PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend)
 target_compile_definitions(switch-commit-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
 add_dependencies(switch-commit-test llm-ime)
@@ -143,33 +143,33 @@ add_test(NAME switch-commit-test COMMAND switch-commit-test)
 
 # The conversion without the model: readings, history, substitution, the ends put back, Anthy (the tests of the
 # Java conversion server of version 1)
-add_executable(conversion-test test/conversion-test.cpp)
+add_executable(conversion-test src/test/cpp/conversion-test.cpp)
 target_link_libraries(conversion-test PRIVATE slm-ime-conversion)
 add_test(NAME conversion-test COMMAND conversion-test)
 
 # A damaged weights file is refused, never read past its end (a tiny model is written by the test)
-add_executable(weights-test test/weights-test.cpp)
+add_executable(weights-test src/test/cpp/weights-test.cpp)
 target_link_libraries(weights-test PRIVATE slm-ime-model)
 add_test(NAME weights-test COMMAND weights-test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 # The live conversion and Space ask for the same reading: the model runs once for both (a tiny model is written)
-add_executable(recent-answers-test test/recent-answers-test.cpp)
+add_executable(recent-answers-test src/test/cpp/recent-answers-test.cpp)
 target_link_libraries(recent-answers-test PRIVATE slm-ime-conversion)
 add_test(NAME recent-answers-test COMMAND recent-answers-test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 # The model against the answers of PyTorch (needs SLM_IME_WEIGHTS and SLM_IME_GOLDEN; skipped without them)
-add_executable(model-check test/model-check.cpp)
+add_executable(model-check src/test/cpp/model-check.cpp)
 target_link_libraries(model-check PRIVATE slm-ime-model)
 add_test(NAME model-check COMMAND model-check)
 set_tests_properties(model-check PROPERTIES SKIP_RETURN_CODE 77)
 
 # The history of the user's choices turned off and on again, with the real model (skipped without SLM_IME_MODEL_DIR)
-add_executable(history-check test/history-check.cpp)
-target_include_directories(history-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(history-check src/test/cpp/history-check.cpp)
+target_include_directories(history-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 target_link_libraries(history-check PRIVATE slm-ime-conversion)
 add_test(NAME history-check COMMAND history-check)
 set_tests_properties(history-check PROPERTIES SKIP_RETURN_CODE 77)
 
 # Answers requests with the C++ conversion, to compare them with those of the server of version 1
-add_executable(conversion-dump test/conversion-dump.cpp)
+add_executable(conversion-dump src/test/cpp/conversion-dump.cpp)
 target_link_libraries(conversion-dump PRIVATE slm-ime-conversion)

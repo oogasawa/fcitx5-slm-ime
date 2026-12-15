@@ -2,13 +2,13 @@
 
 A small character-level Transformer (encoder-decoder, 60,953,723 parameters) that converts typed hiragana to
 kanji-kana text with phrasal unit (bunsetsu) boundaries `|`. It reads the hiragana to convert together with the
-text before the cursor, and it runs on a CPU. The engine of version 2 computes it in C++ (`engine/src/model/`).
+text before the cursor, and it runs on a CPU. The engine of version 2 computes it in C++ (`engine/src/main/cpp/model/`).
 
 ## Files
 
 | File | Content |
 |---|---|
-| `slm-ime-weights.bin` | The weights, written by `export_weights.py`: a JSON header with the size of the model and the place of every tensor, then the tensors as little-endian float32. |
+| `slm-ime-weights.bin` | The weights, written by `data-processing/src/main/python/export_weights.py`: a JSON header with the size of the model and the place of every tensor, then the tensors as little-endian float32. |
 | `tokenizer.json` | The character vocabulary (10,875 entries). |
 
 The Debian and Fedora package `slm-ime-model` installs both in `/usr/share/slm-ime/model/`.
@@ -33,7 +33,7 @@ kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Dec
 - Settings: `d_model` 512, 8 heads, 6 encoder layers, 6 decoder layers, `d_ff` 2048, dropout 0.1, longest input 192
   characters, AdamW with a one-cycle schedule (learning rate 3e-4), batch size 64, 8 epochs, bfloat16.
 - The released weights are those of epoch 8, which also has the lowest validation loss (0.0841).
-- `prep/train_from_scratch.sh` makes a model of this kind from the raw corpora; the section "Train" of `README.md`
+- `data-processing/src/main/shell/train_from_scratch.sh` makes a model of this kind from the raw corpora; the section "Train" of `README.md`
   describes its parts. Its result is not these weights bit for bit: the training does not fix its random seed, and the
   answers of the language model depend on the server.
 

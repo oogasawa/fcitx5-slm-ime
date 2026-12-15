@@ -1,5 +1,8 @@
 # Programs and settings only. Data, models, build output and logs stay on disk.
 /data/
+# The default data and checkpoint directories of the Python programs (beside train.py)
+/data-processing/src/main/python/data/
+/data-processing/src/main/python/checkpoints/
 /app/
 /logs/
 *.jar

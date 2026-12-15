@@ -202,18 +202,18 @@ the phrasal unit (bunsetsu) boundaries of its sentences, and the small model is 
 sentence from the reading and the text before the cursor. Training has six parts. Each part reads the files that the part
 before it wrote.
 
-`prep/train_from_scratch.sh` runs all of them, from the download of the corpora to the exported model, with the
+`data-processing/src/main/shell/train_from_scratch.sh` runs all of them, from the download of the corpora to the exported model, with the
 programs, versions and options that made the model of the releases:
 
 ```bash
-pip install -r requirements.txt     # and a JDK 25 with Maven, git and curl
-LLM_URL=http://localhost:8000/v1/chat/completions WORK=/data/slm-ime prep/train_from_scratch.sh
+pip install -r data-processing/src/main/python/requirements.txt     # and a JDK 25 with Maven, git and curl
+LLM_URL=http://localhost:8000/v1/chat/completions WORK=/data/slm-ime data-processing/src/main/shell/train_from_scratch.sh
 ```
 
 `LLM_URL` is the chat completions URL of an OpenAI-compatible server (vLLM, for example) that serves Gemma 4
 (`google/gemma-4-26B-A4B-it`, Apache License 2.0); making the pairs is the only part that needs GPUs. The script can be
 run again after a failure: a part whose output is there is skipped, and the parts can be named on the command line
-(`prep/train_from_scratch.sh clean dataset`). `SMOKE=1` runs every part on a few chunks and trains a tiny model, to
+(`data-processing/src/main/shell/train_from_scratch.sh clean dataset`). `SMOKE=1` runs every part on a few chunks and trains a tiny model, to
 check the whole way in about an hour. The result is a model of the same kind and quality, not the released weights bit
 for bit: the training does not fix its random seed, the answers of the language model depend on the server, and the
 seed of the second FineWeb-2 sample of the releases was not recorded. The sections below describe the parts.
@@ -245,14 +245,14 @@ chunk. Step 3 needs an OpenAI-compatible LLM server; `LLM_URL` is its chat compl
 model first cuts the sentences into phrasal units (bunsetsu), then writes the reading of every unit. The program
 (`data-processing/pairs/`, on POJO-actor) holds the classes and the prompts of plugin-kana-kanji of Turing-workflow-plugins at the
 commit that made the pairs of the releases; the releases ran the same steps as the Turing workflow
-`wikipedia/image/kana-kanji-pairs.yaml` in the image of `wikipedia/image/`. `ReadingCheck` of `data-processing/corpus` compares the readings of the pairs with two dictionaries and lists the
+`data-processing/image/kana-kanji-pairs.yaml` in the image of `data-processing/image/`. `ReadingCheck` of `data-processing/corpus` compares the readings of the pairs with two dictionaries and lists the
 units that differ; it changes nothing.
 
 ### Clean the readings
 
 ```bash
 curl -O http://www.edrdg.org/kanjidic/kanjidic2.xml.gz
-python3 prep/download_jmdict.py --out jmdict_pairs.tsv
+python3 data-processing/src/main/python/prep/download_jmdict.py --out jmdict_pairs.tsv
 java --enable-native-access=ALL-UNNAMED -jar PROD_JAR clean-readings PAIRS_DIR CLEAN_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv \
         --sudachi-dict SUDACHI_SYSTEM_DIC --workers 12
 ```
@@ -285,7 +285,11 @@ come from neighbouring articles and rows of one chunk in different files would l
 
 ### Train the model
 
+The Python programs of training, export and evaluation are in `data-processing/src/main/python`; the commands of
+this section and of the next two are run in that directory, where the checkpoints are saved too.
+
 ```bash
+cd data-processing/src/main/python
 python3 -u train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
         --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --max-len 192
 ```
@@ -307,8 +311,8 @@ cp DATA_DIR/tokenizer.json MODEL_DIR/
 The releases are the weights after the last epoch. The engine computes the model in C++ and does not read a PyTorch
 checkpoint, so the script writes the weights in a
 simple file of its own: a JSON header with the size of the model and the place of every tensor, then the tensors as
-float32. `engine/test/model-check.cpp` compares the C++ computation with PyTorch on cases that
-`eval/make_cpp_golden.py` writes from the same checkpoint. `MODEL_DIR` is the model directory of "Install from
+float32. `engine/src/test/cpp/model-check.cpp` compares the C++ computation with PyTorch on cases that
+`data-processing/src/main/python/eval/make_cpp_golden.py` writes from the same checkpoint. `MODEL_DIR` is the model directory of "Install from
 source".
 
 ### Evaluate
