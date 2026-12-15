@@ -9,8 +9,13 @@ This allows post-conversion correction: select a span of committed text,
 provide surrounding kanji context, and the model re-converts with full
 sentence context.
 
-Data: data/context_train.tsv  (4-column: left TAB kana TAB right TAB kanji)
-      data/context_valid.tsv
+Data: DATA_DIR/context_train.tsv  (4-column: left TAB kana TAB right TAB kanji)
+      DATA_DIR/context_valid.tsv
+      DATA_DIR/tokenizer.json
+Checkpoints: CHECKPOINT_DIR/context_last.pt and context_best.pt
+
+DATA_DIR and CHECKPOINT_DIR are given with --data-dir and --checkpoint-dir (default: data and checkpoints,
+relative to the working directory).
 """
 
 import os
@@ -25,10 +30,6 @@ from torch.utils.data import Dataset, DataLoader
 sys.path.insert(0, os.path.dirname(__file__))
 from model.tokenizer import CharTokenizer, BOS_ID, EOS_ID, PAD_ID, SEP_ID
 from model.transformer import KanaKanjiTransformer
-
-# Relative to the working directory: run from the repository root.
-DATA_DIR = "data"
-CKPT_DIR = "checkpoints"
 
 
 class ContextDataset(Dataset):
@@ -88,15 +89,15 @@ def load_tsv4(path: str) -> list[tuple[str, str, str, str]]:
 
 
 def train(args: argparse.Namespace) -> None:
-    os.makedirs(CKPT_DIR, exist_ok=True)
+    os.makedirs(args.checkpoint_dir, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}")
 
-    train_records = load_tsv4(os.path.join(DATA_DIR, "context_train.tsv"))
-    valid_records = load_tsv4(os.path.join(DATA_DIR, "context_valid.tsv"))
+    train_records = load_tsv4(os.path.join(args.data_dir, "context_train.tsv"))
+    valid_records = load_tsv4(os.path.join(args.data_dir, "context_valid.tsv"))
     print(f"Train: {len(train_records)}, Valid: {len(valid_records)}")
 
-    tok_path = os.path.join(DATA_DIR, "tokenizer.json")
+    tok_path = os.path.join(args.data_dir, "tokenizer.json")
     tokenizer = CharTokenizer.load(tok_path)
     print(f"Vocab size: {tokenizer.vocab_size}")
 
@@ -122,7 +123,7 @@ def train(args: argparse.Namespace) -> None:
     ).to(device)
 
     # Optionally warm-start from base model checkpoint
-    base_ckpt = os.path.join(CKPT_DIR, "best.pt")
+    base_ckpt = os.path.join(args.checkpoint_dir, "best.pt")
     if args.warmstart and os.path.exists(base_ckpt):
         ckpt = torch.load(base_ckpt, map_location=device)
         model.load_state_dict(ckpt["model_state"], strict=False)
@@ -196,16 +197,22 @@ def train(args: argparse.Namespace) -> None:
             "vocab_size": tokenizer.vocab_size,
             "context_aware": True,
         }
-        torch.save(ckpt, os.path.join(CKPT_DIR, "context_last.pt"))
+        torch.save(ckpt, os.path.join(args.checkpoint_dir, "context_last.pt"))
 
         if val_loss < best_valid_loss:
             best_valid_loss = val_loss
-            torch.save(ckpt, os.path.join(CKPT_DIR, "context_best.pt"))
+            torch.save(ckpt, os.path.join(args.checkpoint_dir, "context_best.pt"))
             print(f"  -> Best model saved (val_loss={val_loss:.4f})")
 
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
+    p.add_argument("--data-dir", type=str, default="data",
+                   help="Directory holding context_train.tsv, context_valid.tsv and tokenizer.json, "
+                        "relative to the working directory unless absolute (default: %(default)s)")
+    p.add_argument("--checkpoint-dir", type=str, default="checkpoints",
+                   help="Directory of the checkpoints, relative to the working directory unless absolute "
+                        "(default: %(default)s)")
     p.add_argument("--epochs", type=int, default=20)
     p.add_argument("--batch-size", type=int, default=512)
     p.add_argument("--lr", type=float, default=3e-4)
@@ -217,7 +224,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--dropout", type=float, default=0.1)
     p.add_argument("--max-len", type=int, default=256)
     p.add_argument("--warmstart", action="store_true",
-                   help="Load weights from checkpoints/best.pt before training")
+                   help="Load weights from CHECKPOINT_DIR/best.pt before training")
     return p.parse_args()
 
 

@@ -4,8 +4,9 @@ Training script for kana-kanji Transformer.
 Usage: python3 train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
     --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --max-len 192
 
-Checkpoints are saved to checkpoints/<run-name>/ under the working directory: last.pt (to resume), best.pt (lowest
-validation loss) and epoch_NN.pt (the weights after every epoch).
+Checkpoints are saved to CHECKPOINT_DIR/<run-name>/ (--checkpoint-dir, by default checkpoints under the working
+directory): last.pt (to resume), best.pt (lowest validation loss) and epoch_NN.pt (the weights after every epoch).
+DATA_DIR (--data-dir) is data under the working directory by default.
 """
 
 import os
@@ -22,10 +23,6 @@ from torch.utils.data import Dataset, DataLoader
 sys.path.insert(0, os.path.dirname(__file__))
 from model.tokenizer import CharTokenizer, BOS_ID, EOS_ID, PAD_ID
 from model.transformer import KanaKanjiTransformer
-
-# Relative to the working directory: run from the repository root.
-DATA_DIR = "data"
-_BASE_CKPT_DIR = "checkpoints"
 
 
 # ---------------------------------------------------------------------------
@@ -93,7 +90,7 @@ def build_tokenizer(train_pairs: list[tuple[str, str]]) -> CharTokenizer:
 # ---------------------------------------------------------------------------
 
 def train(args: argparse.Namespace) -> None:
-    ckpt_dir = os.path.join(_BASE_CKPT_DIR, args.run_name)
+    ckpt_dir = os.path.join(args.checkpoint_dir, args.run_name)
     os.makedirs(ckpt_dir, exist_ok=True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}")
@@ -258,10 +255,13 @@ def train(args: argparse.Namespace) -> None:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
-    p.add_argument("--data-dir", type=str, default=DATA_DIR,
+    p.add_argument("--data-dir", type=str, default="data",
                    help="Directory holding train.tsv and valid.tsv (source TAB target), and tokenizer.json (default: %(default)s)")
     p.add_argument("--run-name", type=str, default="m256",
                    help="Checkpoint subdirectory name (e.g. m256, m512, m768)")
+    p.add_argument("--checkpoint-dir", type=str, default="checkpoints",
+                   help="Directory that holds the <run-name> subdirectories, relative to the working directory unless "
+                        "absolute (default: %(default)s)")
     p.add_argument("--epochs", type=int, default=20)
     p.add_argument("--batch-size", type=int, default=512)
     p.add_argument("--amp", choices=["none", "bf16"], default="bf16",

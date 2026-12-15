@@ -318,6 +318,8 @@ character vocabulary from `train.tsv` and saves it there. The optimizer is AdamW
 learning rate (`--lr`, 3e-4 by default). After every epoch the script saves `checkpoints/NAME/last.pt` and the weights of that
 epoch as `epoch_NN.pt`, and it saves `best.pt` when the loss on `valid.tsv` is the lowest so far. The forward pass
 runs in bfloat16 by default (`--amp bf16`). On an RTX 4080, one epoch of 5.4 million rows takes about 91 minutes.
+The programs that use `data/` or `checkpoints/` of the working directory take other directories with `--data-dir` and
+`--checkpoint-dir`.
 
 ### Export the model for the server
 

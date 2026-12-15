@@ -10,25 +10,22 @@ Approach:
 Input format (TSV, 2 columns):
   sentence_text  (any plain Japanese text file, one sentence per line)
 
-Output: data/correction_pairs.tsv
+Output: DATA_DIR/correction_pairs.tsv
   corrupted_input TAB correct_output
+
+DATA_DIR is given with --data-dir (default: data, relative to the working directory).
 
 The model learns:
   Input:  surrounding_left [SEP] corrupted_span [SEP] surrounding_right
   Output: correct_span
 """
 
+import argparse
 import os
 import re
 import json
 import random
 from collections import defaultdict
-
-# Relative to the working directory: run from the repository root.
-DATA_DIR = "data"
-JMDICT_PATH = os.path.join(DATA_DIR, "jmdict_pairs.tsv")
-AOZORA_PATH = os.path.join(DATA_DIR, "aozora_pairs.tsv")
-OUTPUT_PATH = os.path.join(DATA_DIR, "correction_pairs.tsv")
 
 MIN_SENTENCE_LEN = 8
 MAX_SENTENCE_LEN = 120
@@ -130,13 +127,18 @@ def load_sentences(aozora_path: str) -> list[str]:
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", default="data",
+                        help="Directory of the input and output files, relative to the working directory unless absolute (default: %(default)s)")
+    data_dir = parser.parse_args().data_dir
+
     print("Loading homophone map from JMdict...")
-    homophone_map = load_homophone_map(JMDICT_PATH)
+    homophone_map = load_homophone_map(os.path.join(data_dir, "jmdict_pairs.tsv"))
     kanji_to_homophones = build_kanji_to_homophones(homophone_map)
     print(f"  {len(kanji_to_homophones)} kanji with homophones")
 
     print("Loading sentences from Aozora...")
-    sentences = load_sentences(AOZORA_PATH)
+    sentences = load_sentences(os.path.join(data_dir, "aozora_pairs.tsv"))
     print(f"  {len(sentences)} sentences")
 
     rng = random.Random(42)
@@ -176,7 +178,7 @@ def main():
     }
 
     for fname, data in splits.items():
-        path = os.path.join(DATA_DIR, fname)
+        path = os.path.join(data_dir, fname)
         with open(path, "w", encoding="utf-8") as f:
             for left, corrupted, right, correct in data:
                 f.write(f"{left}\t{corrupted}\t{right}\t{correct}\n")
