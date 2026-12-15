@@ -13,8 +13,7 @@ import java.util.List;
 
 /**
  * Texts cut into words with their readings, by Sudachi with a system dictionary of SudachiDict: what
- * {@link Predictions} needs to find a text by the reading the user is typing. The texts of the conversation logs
- * have no readings.
+ * the reading check ({@code check-readings}) needs to compare a text with the reading the user typed.
  */
 final class Readings implements AutoCloseable {
 

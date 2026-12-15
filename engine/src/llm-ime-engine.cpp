@@ -3,7 +3,6 @@
 #include "committed-text.h"
 #include "corrections.h"
 #include "live-conversion.h"
-#include "prediction-tail.h"
 #include "romaji.h"
 #include "slm-ime-config.h"
 #include <fcitx-config/iniparser.h>
@@ -55,8 +54,8 @@ struct Segment {
 // The address of the conversion daemon
 constexpr const char *kDaemonUrl = "http://localhost:8190";
 
-// The requests the engine makes on its own, not for a key (the live conversion, the conversion of the head of a
-// prediction, the candidates fetched ahead), carry "background" with the name of their kind: the server takes the
+// The requests the engine makes on its own, not for a key (the live conversion, the candidates fetched
+// ahead), carry "background" with the name of their kind: the server takes the
 // requests of the keys before them, and of a kind keeps only the newest waiting, answering an older one
 // {"superseded":true} at once. A server older than this ignores the mark.
 static bool isSuperseded(const nlohmann::json &resp) {
@@ -99,23 +98,6 @@ static void takeCandidates(Segment &seg, const nlohmann::json &resp) {
 }
 
 // A candidate for the candidate list UI
-class LlmImeEngine;
-
-// A prediction in the list under the reading, or a continuation of the text committed: clicking it commits it, as
-// Tab does for the one chosen
-class PredictionWord : public CandidateWord {
-public:
-    PredictionWord(LlmImeEngine *engine, Text text, int index, bool continuation = false)
-        : CandidateWord(std::move(text)), engine_(engine), index_(index), continuation_(continuation) {}
-
-    void select(InputContext *ic) const override;
-
-private:
-    LlmImeEngine *engine_;
-    int index_;
-    bool continuation_;
-};
-
 class LlmCandidate : public CandidateWord {
 public:
     LlmCandidate(Text text, int segIndex, int candIndex)
@@ -207,7 +189,6 @@ public:
     LlmImeEngine(Instance *instance)
         : instance_(instance),
           httpClient_(kDaemonUrl),
-          predictClient_(kDaemonUrl),
           factory_([this](InputContext &ic) {
               return new LlmImeState();
           }) {
@@ -280,7 +261,7 @@ public:
             auto key = event.key();
             if (is(key, Action::TakeBack)) {
                 if (state->lastCommit_.valid && !state->converting_ && state->buffer_.size() == 0 &&
-                    continuationCandidates_.empty() && takeBackLastCommit(ic, state)) {
+                    takeBackLastCommit(ic, state)) {
                     state->pendingRecord_.valid = false;
                 }
                 state->lastCommit_.valid = false;
@@ -288,57 +269,19 @@ public:
                 return;
             }
             if ((key.check(Key(FcitxKey_Return)) || key.check(Key(FcitxKey_KP_Enter))) && !state->converting_ &&
-                state->buffer_.size() == 0 && continuationCandidates_.empty()) {
+                state->buffer_.size() == 0) {
                 // Enter goes to the application (it sends the message): what was committed is forgotten
                 state->committed_ = committedAfterBareEnter(state->committed_);
             }
             if (!key.isModifier()) {
                 state->lastCommit_.valid = false;
                 if (key.check(Key(FcitxKey_BackSpace)) && state->pendingRecord_.valid && !state->converting_ &&
-                    state->buffer_.size() == 0 && continuationCandidates_.empty()) {
+                    state->buffer_.size() == 0) {
                     state->pendingRecord_.erased++;
                 } else {
                     sendRecord(ic, state);
                 }
             }
-        }
-
-        // Handle continuation candidates FIRST (before anything else)
-        if (!continuationCandidates_.empty() && !event.isRelease()) {
-            auto key = event.key();
-            if (key.check(Key(FcitxKey_Down))) {
-                continuationIndex_ = (continuationIndex_ + 1) % (int)continuationCandidates_.size();
-                showContinuationWithSelection(ic);
-                event.filterAndAccept();
-                return;
-            }
-            if (key.check(Key(FcitxKey_Up))) {
-                continuationIndex_ = (continuationIndex_ <= 0)
-                    ? (int)continuationCandidates_.size() - 1 : continuationIndex_ - 1;
-                showContinuationWithSelection(ic);
-                event.filterAndAccept();
-                return;
-            }
-            if (key.check(Key(FcitxKey_Return)) || key.check(Key(FcitxKey_Tab))) {
-                commitContinuation(ic, continuationIndex_);
-                event.filterAndAccept();
-                return;
-            }
-            if (key.check(Key(FcitxKey_Escape))) {
-                continuationCandidates_.clear();
-                continuationIndex_ = 0;
-                auto &panel = ic->inputPanel();
-                panel.reset();
-                ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-                event.filterAndAccept();
-                return;
-            }
-            // Any other key -> dismiss continuation and process normally
-            continuationCandidates_.clear();
-            continuationIndex_ = 0;
-            auto &panel = ic->inputPanel();
-            panel.reset();
-            ic->updateUserInterface(UserInterfaceComponent::InputPanel);
         }
 
         if (state->converting_) {
@@ -504,49 +447,11 @@ private:
         auto key = event.key();
 
 
-        // Ctrl+Tab with empty buffer -> request LLM continuation (async)
-        if (key.check(Key(FcitxKey_Tab, KeyState::Ctrl)) && state->buffer_.size() == 0) {
-            fetchContinuationAsync(ic);
-            event.filterAndAccept();
-            return;
-        }
-
-        // Tab with empty buffer -> accept first/current continuation candidate
-        if (key.check(Key(FcitxKey_Tab)) && state->buffer_.size() == 0) {
-            if (!continuationCandidates_.empty()) {
-                commitContinuation(ic, continuationIndex_);
-                event.filterAndAccept();
-                return;
-            }
-        }
-
         if (state->buffer_.size() == 0) {
             // Without a reading the operations below do nothing and their keys go to the application; a letter
             // starts the reading
             typeLetter(ic, state, key, event);
             return;
-        }
-
-        // While the predictions of the reading typed so far are shown, Down and Up choose one and Tab commits it;
-        // after Down or Up, Return commits the one chosen too (before, Return commits the reading as it is).
-        // A romaji consonant still pending is not part of the reading they are for. A prediction found from the tail
-        // of the reading is committed after the conversion of the head: until it has come, Tab does nothing, and
-        // Return commits the reading as it is.
-        if (!predictions_.empty() && predictionsFor_ == completeKana(romajiToHiragana(state->buffer_.userInput()))) {
-            int n = static_cast<int>(predictions_.size());
-            if (key.check(Key(FcitxKey_Down)) || key.check(Key(FcitxKey_Up))) {
-                predictionIndex_ = (predictionIndex_ + (key.check(Key(FcitxKey_Down)) ? 1 : n - 1)) % n;
-                predictionChosen_ = true;
-                updatePreedit(ic, state);
-                event.filterAndAccept();
-                return;
-            }
-            if (key.check(Key(FcitxKey_Tab)) ||
-                (predictionChosen_ && predictionIsReady(predictionIndex_) && key.check(Key(FcitxKey_Return)))) {
-                commitPrediction(ic, predictionIndex_);
-                event.filterAndAccept();
-                return;
-            }
         }
 
         // The model's conversion of the whole reading
@@ -1324,10 +1229,6 @@ private:
                 }
             }
             json corrections = json::array();
-            std::string committedText;  // what the user committed, for the predictions of the server
-            for (auto &c : committed) {
-                committedText += c.text;
-            }
             // each changed bunsetsu joined to the one before it (or after it, for the first), so that a short reading
             // carries the text it was chosen in (おかねが|いる, not へやに|いる)
             for (auto &learned : learnedChoices(pending.offered, committed)) {
@@ -1337,9 +1238,8 @@ private:
                 }
                 corrections.push_back(correction);
             }
-            if (!corrections.empty() || !committedText.empty()) {
-                learnInBackground({{"input", pending.input}, {"output", pending.output}, {"corrections", corrections},
-                                   {"committed", committedText}});
+            if (!corrections.empty()) {
+                learnInBackground({{"input", pending.input}, {"output", pending.output}, {"corrections", corrections}});
             }
         } catch (...) {
             // Ignore record failures
@@ -1377,105 +1277,6 @@ private:
     }
 
 
-    // Select a continuation candidate and commit it
-    bool selectContinuation(InputContext *ic, int index) {
-        if (index < 0 || index >= (int)continuationCandidates_.size()) return false;
-
-        std::string text = continuationCandidates_[index];
-        ic->commitString(text);
-        rememberCommitted(ic, ic->propertyFor(&factory_), text);
-
-        // Clear continuation state
-        continuationCandidates_.clear();
-        continuationIndex_ = 0;
-
-        auto &panel = ic->inputPanel();
-        panel.reset();
-        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-        return true;
-    }
-
-    // Request LLM continuation asynchronously
-    void fetchContinuationAsync(InputContext *ic) {
-        std::string context = ic->propertyFor(&factory_)->committed_;
-        if (context.empty()) return;
-
-        // Run in background thread; the input context may be gone when the answer comes
-        auto ref = ic->watch();
-        runInBackground([this, ref, context]() {
-            try {
-                json req = {{"context", context}, {"n", 5}};
-                llm_ime::HttpClient client(kDaemonUrl);
-                json resp = client.post("/api/continue", req);
-
-                // Schedule UI update on main thread
-                // shown only if nothing was typed or committed since it was asked for
-                dispatcher_.schedule([this, ref, context, resp = std::move(resp)]() {
-                    if (auto *ic = ref.get()) {
-                        auto *state = ic->propertyFor(&factory_);
-                        if (state->buffer_.size() == 0 && !state->converting_ && state->committed_ == context) {
-                            showContinuationCandidates(ic, resp);
-                        }
-                    }
-                });
-            } catch (const std::exception &) {
-                dispatcher_.schedule([ref]() {
-                    if (auto *ic = ref.get()) {
-                        ic->inputPanel().reset();
-                        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-                    }
-                });
-            }
-        });
-    }
-
-    // Store continuation candidates and show in UI (called on main thread)
-    void showContinuationCandidates(InputContext *ic, const json &resp) {
-        continuationCandidates_.clear();
-        continuationIndex_ = 0;
-
-        if (resp.is_array()) {
-            for (int i = 0; i < (int)resp.size(); i++) {
-                if (resp[i].contains("text")) {
-                    continuationCandidates_.push_back(
-                        resp[i]["text"].get<std::string>());
-                }
-            }
-        }
-
-        if (continuationCandidates_.empty()) {
-            auto &panel = ic->inputPanel();
-            panel.reset();
-            ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-            return;
-        }
-
-        showContinuationWithSelection(ic);
-    }
-
-    // Rebuild candidate list with current selection highlighted
-    void showContinuationWithSelection(InputContext *ic) {
-        auto &panel = ic->inputPanel();
-        panel.reset();
-
-        // As the predictions: the mark » where the candidates of a conversion have their numbers, italics, and the one
-        // chosen with Down and Up highlighted
-        auto candidateList = std::make_unique<CommonCandidateList>();
-        candidateList->setPageSize(5);
-        candidateList->setLayoutHint(CandidateLayoutHint::Vertical);
-        for (int i = 0; i < (int)continuationCandidates_.size(); i++) {
-            candidateList->append<PredictionWord>(this, Text(continuationCandidates_[i], TextFormatFlag::Italic), i,
-                                                  true);
-        }
-        candidateList->setLabels(std::vector<std::string>(continuationCandidates_.size(), "» "));
-        candidateList->setGlobalCursorIndex(continuationIndex_);
-        panel.setCandidateList(std::move(candidateList));
-
-        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-    }
-
-    // (sync fetchContinuation removed — all continuation is now async via Ctrl+Tab)
-
     void updatePreedit(InputContext *ic, LlmImeState *state) {
         auto &panel = ic->inputPanel();
         panel.reset();
@@ -1489,26 +1290,6 @@ private:
                 state->live_ = {};
             }
             std::string shown = shownReading(state);
-            // The predictions are for the kana of the reading: a romaji consonant still pending (おせわなk) is not
-            // one, and the predictions shown stay while it is
-            const std::string typed = completeKana(hiragana);
-            const bool predicting = utf8CharCount(typed) >= 5;
-
-            // Predictions of the server for the reading typed so far: asked for on another thread, and shown when
-            // they come for the reading still typed. Those already shown are kept, as far as the kana typed since
-            // are the next kana of their readings, until the answer for the longer reading comes.
-            if (predicting && predictionsFor_ != typed) {
-                if (!predictions_.empty() && startsWith(typed, predictionsFor_)) {
-                    predictions_ = narrowedTo(predictions_, predictionsFor_, typed);
-                    predictionsFor_ = typed;
-                    if (predictionIndex_ >= static_cast<int>(predictions_.size())) {
-                        predictionIndex_ = 0;
-                        predictionChosen_ = false;
-                    }
-                }
-                requestPredictions(ic, typed);
-            }
-
             Text preedit;
             preedit.append(shown,
                            TextFormatFlag::Underline);
@@ -1519,25 +1300,10 @@ private:
             }
             requestLiveConversion(ic, state, hiragana);
             awaitPause(ic, state, hiragana);
-            // What Tab commits, after the reading: in the client preedit the application shows it after the cursor
-            // (DontCommit: it is not text of the application), else the panel does
-            const bool ghostShown = predicting && predictionsFor_ == typed && !predictions_.empty();
-            if (ghostShown) {
-                const Prediction &chosen = predictions_[predictionIndex_];
-                const std::string ghost = ghostText(chosen, convertedHeadOf(chosen));
-                if (!ghost.empty()) {
-                    TextFormatFlags flags = TextFormatFlag::DontCommit;
-                    flags |= TextFormatFlag::Italic;
-                    preedit.append(ghost, flags);
-                }
-            }
             if (ic->capabilityFlags().test(CapabilityFlag::Preedit)) {
                 panel.setClientPreedit(preedit);
             } else {
                 panel.setPreedit(preedit);
-            }
-            if (ghostShown) {
-                showPredictions(ic);
             }
         }
         ic->updatePreedit();
@@ -1555,7 +1321,7 @@ private:
     }
 
     // Sets the timer of the pause after the last key for the reading `hiragana`, when it is not the one it is set for
-    // already (the preedit is also redrawn when no key was typed: a prediction or a conversion came). When it runs out
+    // already (the preedit is also redrawn when no key was typed: a conversion came). When it runs out
     // with the reading unchanged, the reading is converted (see wantsPausedConversion).
     void awaitPause(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
         const int ms = *config_.liveConversionPauseMs;
@@ -1673,210 +1439,6 @@ private:
         });
     }
 
-    // Percent-encode a UTF-8 string for use in URL query parameters
-    static std::string urlEncode(const std::string &s) {
-        std::string result;
-        for (unsigned char c : s) {
-            if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-                result += c;
-            } else {
-                char hex[4];
-                snprintf(hex, sizeof(hex), "%%%02X", c);
-                result += hex;
-            }
-        }
-        return result;
-    }
-
-    // Asks the server for the predictions of a reading on another thread, one request at a time: a reading typed
-    // while one is asked for is asked for after it, if it is still the one typed then.
-    void requestPredictions(InputContext *ic, const std::string &hiragana) {
-        if (predicting_) {
-            predictNext_ = ic->watch();
-            return;
-        }
-        predicting_ = true;
-        auto ref = ic->watch();
-        runInBackground([this, ref, hiragana]() {
-            std::vector<Prediction> found;
-            try {
-                llm_ime::HttpClient client(kDaemonUrl);
-                // tail=1: the reading is matched from its tail too, and each answer says from which kana
-                json resp = client.get("/api/predict?prefix=" + urlEncode(hiragana) + "&limit=5&tail=1");
-                if (resp.is_array()) {
-                    for (auto &r : resp) {
-                        if (r.contains("candidate") && r["candidate"].is_string()) {
-                            Prediction p;
-                            p.text = r["candidate"].get<std::string>();
-                            if (r.contains("from") && r["from"].is_number_integer()) {
-                                p.from = r["from"].get<int>();
-                            }
-                            if (r.contains("reading") && r["reading"].is_string()) {
-                                p.reading = r["reading"].get<std::string>();
-                            }
-                            found.push_back(std::move(p));
-                        }
-                    }
-                }
-            } catch (const std::exception &) {
-                // No predictions when the server does not answer
-            }
-            dispatcher_.schedule([this, ref, hiragana, found = std::move(found)]() {
-                predicting_ = false;
-                predictions_ = found;
-                predictionsFor_ = hiragana;
-                predictionIndex_ = 0;
-                predictionChosen_ = false;
-                headFailed_.clear();
-                if (auto *ic = ref.get()) {
-                    auto *state = ic->propertyFor(&factory_);
-                    if (!state->converting_ && state->buffer_.size() > 0 &&
-                        completeKana(romajiToHiragana(state->buffer_.userInput())) == hiragana) {
-                        updatePreedit(ic, state);
-                    }
-                }
-                if (auto *next = predictNext_.get()) {
-                    predictNext_.unwatch();
-                    auto *state = next->propertyFor(&factory_);
-                    if (!state->converting_ && state->buffer_.size() > 0) {
-                        std::string typed = completeKana(romajiToHiragana(state->buffer_.userInput()));
-                        if (typed != hiragana && utf8CharCount(typed) >= 5) {
-                            requestPredictions(next, typed);
-                        }
-                    }
-                }
-            });
-        });
-    }
-
-    // The predictions for the reading typed so far as a list under it, told from the candidates of a conversion
-    // by the mark » where those have their numbers, and by italics; the one chosen with Down and Up is highlighted.
-    // A prediction found from the tail of the reading is shown after its head as converted; while the head is
-    // not converted, after it as typed, and with the mark … in place of », as it cannot be committed yet.
-    void showPredictions(InputContext *ic) {
-        if (predictions_.empty()) {
-            return;
-        }
-        auto candidateList = std::make_unique<CommonCandidateList>();
-        candidateList->setPageSize(5);
-        candidateList->setLayoutHint(CandidateLayoutHint::Vertical);
-        std::vector<std::string> labels;
-        for (int i = 0; i < (int)predictions_.size(); i++) {
-            const Prediction &p = predictions_[i];
-            candidateList->append<PredictionWord>(
-                this, Text(listedText(p, predictionsFor_, convertedHeadOf(p)), TextFormatFlag::Italic), i);
-            labels.push_back(predictionIsReady(i) ? "» " : "… ");
-        }
-        candidateList->setLabels(labels);
-        candidateList->setGlobalCursorIndex(predictionIndex_);
-        ic->inputPanel().setCandidateList(std::move(candidateList));
-        convertHeadOfChosen(ic);
-    }
-
-    // The head of the reading as converted for a prediction found from its tail, once it has come; else empty
-    std::string convertedHeadOf(const Prediction &p) const {
-        if (!needsHead(p)) {
-            return "";
-        }
-        auto it = headConverted_.find(headOf(predictionsFor_, p.from));
-        return it == headConverted_.end() ? "" : it->second;
-    }
-
-    // Whether the prediction at `index` can be committed now: not a prediction from the tail whose head is waiting
-    bool predictionIsReady(int index) const {
-        if (index < 0 || index >= (int)predictions_.size()) {
-            return false;
-        }
-        const Prediction &p = predictions_[index];
-        return !needsHead(p) || !convertedHeadOf(p).empty();
-    }
-
-    // Asks the model, on another thread, for the conversion of the head of the reading for the prediction chosen if
-    // it is found from the tail, so that what Tab commits can be shown before it is committed. One head at a time;
-    // a head that failed is not asked again until new predictions come.
-    void convertHeadOfChosen(InputContext *ic) {
-        if (predictionIndex_ < 0 || predictionIndex_ >= (int)predictions_.size()) {
-            return;
-        }
-        const Prediction &p = predictions_[predictionIndex_];
-        if (!needsHead(p)) {
-            return;
-        }
-        const std::string head = headOf(predictionsFor_, p.from);
-        if (head.empty() || headConverted_.count(head) || headFailed_.count(head) || !headAsking_.empty()) {
-            return;
-        }
-        headAsking_ = head;
-        const std::string context = textBeforeCursor(ic, ic->propertyFor(&factory_));
-        auto ref = ic->watch();
-        runInBackground([this, ref, head, context]() {
-            std::string converted;
-            bool superseded = false;
-            try {
-                llm_ime::HttpClient client(kDaemonUrl);
-                json req = {{"input", head}, {"background", "head"}};
-                if (!context.empty()) {
-                    req["context"] = context;
-                }
-                json resp = client.post("/api/convert", req);
-                if (isSuperseded(resp)) {
-                    superseded = true;
-                } else if (resp.contains("candidates") && resp["candidates"].is_array() && !resp["candidates"].empty() &&
-                    resp["candidates"][0].is_string()) {
-                    converted = resp["candidates"][0].get<std::string>();
-                } else if (resp.contains("output") && resp["output"].is_string()) {
-                    converted = resp["output"].get<std::string>();
-                }
-            } catch (const std::exception &) {
-                // not converted: the prediction is not committed
-            }
-            dispatcher_.schedule([this, ref, head, superseded, converted = std::move(converted)]() {
-                headAsking_.clear();
-                if (superseded) {
-                    // not asked: it is asked for again when the prediction is chosen again
-                } else if (converted.empty()) {
-                    headFailed_.insert(head);
-                } else {
-                    headConverted_[head] = converted;
-                }
-                if (auto *ic = ref.get()) {
-                    auto *state = ic->propertyFor(&factory_);
-                    if (!state->converting_ && state->buffer_.size() > 0 &&
-                        completeKana(romajiToHiragana(state->buffer_.userInput())) == predictionsFor_) {
-                        updatePreedit(ic, state);
-                    }
-                }
-            });
-        });
-    }
-
-public:
-    // Commits the prediction at `index` in place of the reading typed, if it is still the one shown
-    void commitPrediction(InputContext *ic, int index) {
-        auto *state = ic->propertyFor(&factory_);
-        if (index < 0 || index >= (int)predictions_.size() || state->converting_ || state->buffer_.size() == 0 ||
-            predictionsFor_ != completeKana(romajiToHiragana(state->buffer_.userInput())) ||
-            !predictionIsReady(index)) {
-            return;
-        }
-        // The text the user saw after the reading; a consonant pending is dropped with the reading
-        std::string text = committedText(predictions_[index], convertedHeadOf(predictions_[index]));
-        ic->commitString(text);
-        rememberCommitted(ic, state, text);
-        resetState(ic, state);
-        // what came after it, so that Tab after Tab types the rest of a text written before
-        fetchContinuationAsync(ic);
-    }
-
-    // Commits the continuation at `index`, and asks for what comes after it
-    void commitContinuation(InputContext *ic, int index) {
-        if (selectContinuation(ic, index)) {
-            fetchContinuationAsync(ic);
-        }
-    }
-
-private:
-
     // Every candidate of the dictionary for the reading of a bunsetsu, not only the first ones the list shows: the
     // kanji of a reading like こう are more than a hundred. The model puts the first of them in order after the text
     // before the bunsetsu. Without an answer, the candidates the bunsetsu has.
@@ -1980,8 +1542,6 @@ private:
         state->livePause_.reset();
         state->livePauseFor_.clear();
         state->livePausePending_ = false;
-        headConverted_.clear();
-        headFailed_.clear();
 
         auto &panel = ic->inputPanel();
         panel.reset();
@@ -2140,20 +1700,6 @@ private:
     SlmImeConfig config_;
     std::vector<KeyList> keys_;
     llm_ime::HttpClient httpClient_;
-    llm_ime::HttpClient predictClient_;
-    // The predictions of the server and the reading they are for; whether one is being asked for, and the input
-    // context whose reading is to be asked for after it
-    std::vector<Prediction> predictions_;
-    std::string predictionsFor_;
-    // The heads of the reading as the model converted them, for the predictions found from the tail of it; the heads
-    // it did not convert; the head it is converting now (empty if none)
-    std::map<std::string, std::string> headConverted_;
-    std::set<std::string> headFailed_;
-    std::string headAsking_;
-    bool predicting_ = false;
-    int predictionIndex_ = 0;  // the prediction chosen with Down and Up
-    bool predictionChosen_ = false;  // whether Down or Up was pressed since the predictions came
-    TrackableObjectReference<InputContext> predictNext_;
     FactoryFor<LlmImeState> factory_;
     EventDispatcher dispatcher_;
     std::vector<std::unique_ptr<HandlerTableEntry<EventHandler>>> eventHandlers_;
@@ -2166,17 +1712,7 @@ private:
     std::mutex learnMutex_;
     std::deque<json> toLearn_;  // choices to be learned, in the order they were made
     bool learning_ = false;     // a thread takes them now
-    std::vector<std::string> continuationCandidates_;  // current continuation candidates
-    int continuationIndex_ = 0;    // currently highlighted continuation candidate
 };
-
-void PredictionWord::select(InputContext *ic) const {
-    if (continuation_) {
-        engine_->commitContinuation(ic, index_);
-    } else {
-        engine_->commitPrediction(ic, index_);
-    }
-}
 
 class LlmImeEngineFactory : public AddonFactory {
 public:

@@ -12,7 +12,7 @@ import java.util.concurrent.CompletableFuture;
  * pressed first, the background ones after them, the newest of each lane only.
  *
  * <p>The engine marks a background request with {@code "background"} in its JSON body: a lane name
- * ({@code "live"}, {@code "head"}) or {@code true} for {@link ModelTurns#DEFAULT_LANE}. A request without it (every
+ * ({@code "live"}, {@code "candidates"}) or {@code true} for {@link ModelTurns#DEFAULT_LANE}. A request without it (every
  * request of an engine older than the mark) is one asked for by a key. A background request superseded before its
  * turn is answered {@code {"superseded":true}} at once, without the model.</p>
  */

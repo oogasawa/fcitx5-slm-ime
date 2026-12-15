@@ -9,10 +9,9 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Whose turn it is to use the model: one request at a time, the ones asked for by a key the user pressed (Space)
- * before the ones the engine asks for on its own in the background (the live conversion, the conversion of a
- * predicted tail).
+ * before the ones the engine asks for on its own in the background (the live conversion, the candidates fetched ahead).
  *
- * <p>A background request waits in a lane of its own ({@code "live"}, {@code "head"}), in which only the newest
+ * <p>A background request waits in a lane of its own ({@code "live"}, {@code "candidates"}), in which only the newest
  * waits: an older one still waiting is answered {@code false}, superseded, since its reading is no longer what is
  * shown. A request asked for by a key is never superseded and goes before every background one still waiting.</p>
  *

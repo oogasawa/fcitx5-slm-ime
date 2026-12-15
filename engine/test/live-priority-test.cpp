@@ -121,8 +121,6 @@ private:
                 answer = R"({"candidates":["今日は、"],"output":"今日は、"})";
             } else if (path == "/api/segment-convert") {
                 answer = R"({"segments":[{"reading":"きょうは、","candidates":["今日は、"]}]})";
-            } else if (path == "/api/predict") {
-                answer = "[]";
             }
             std::string response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
                                     std::to_string(answer.size()) + "\r\nConnection: close\r\n\r\n" + answer;

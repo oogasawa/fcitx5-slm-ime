@@ -48,7 +48,7 @@
             <artifactId>pojo-actor</artifactId>
             <version>4.6.0</version>
         </dependency>
-        <!-- Readings of the texts of the predictions -->
+        <!-- Readings of the texts for the reading check (Readings) -->
         <dependency>
             <groupId>com.worksap.nlp</groupId>
             <artifactId>sudachi</artifactId>

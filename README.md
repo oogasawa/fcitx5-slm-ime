@@ -28,9 +28,6 @@ in versions 1 and 2.
 On the test rows the character error rate is 3.34 % (version 2: 3.59 %), and on AJIMEE-Bench 64.0 % of the items are
 converted exactly (version 2: 61.0 %).
 
-Version 3 also offers **predictions** of the text being typed, from text written before. They are experimental:
-not yet good enough to be of much help.
-
 A Japanese kana-to-kanji input method editor (IME) powered by a small language model (SLM): a character-level
 Transformer (encoder-decoder) of about 60 million parameters that converts hiragana into kanji-kana text. The model
 is small enough to run on the CPU of an ordinary laptop or mini PC alone; no GPU is needed. It runs on Linux, on top
@@ -257,8 +254,7 @@ The options are Java system properties (`-D…`). With the Debian packages, put 
 
 Every request but `GET /api/health` must carry the token in the header `X-SLM-IME-Token`.
 Requests answered (the ones the fcitx5 engine sends): `POST /api/segment-convert`,
-`POST /api/segment-candidates`, `POST /api/convert`, `POST /api/record`; `GET /api/predict` and
-`POST /api/continue` are answered with empty results.
+`POST /api/segment-candidates`, `POST /api/convert`, `POST /api/record`.
 
 ## Train
 

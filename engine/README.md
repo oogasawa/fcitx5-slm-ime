@@ -37,7 +37,6 @@ Server address: `http://localhost:8190` (set in `src/llm-ime-engine.cpp`).
 | `POST /api/segment-candidates` | candidates for one phrasal unit (bunsetsu) whose reading is known |
 | `POST /api/convert` | convert the whole text into one string |
 | `POST /api/record` | what the user chose |
-| `GET /api/predict`, `POST /api/continue` | predictions and continuations (the server may answer empty) |
 
 ## Keys
 
@@ -53,7 +52,6 @@ Server address: `http://localhost:8190` (set in `src/llm-ime-engine.cpp`).
 | Home / End / Delete | while typing: move the cursor to the start / the end of the reading; delete the kana after the cursor |
 | Shift+Left / Shift+Right | shorten / extend the phrasal unit (bunsetsu) |
 | Up / Down, 1 to 9 | choose a candidate |
-| Ctrl+Tab, Tab | ask for a continuation of the text; accept it (with an empty buffer) |
 
 Whether Ctrl+Enter reaches the engine depends on the application and on the fcitx5 settings.
 

@@ -45,8 +45,6 @@ public class KanjiServer {
     private final ModelGate turns = new ModelGate(system.actorOf("turns", new ModelTurns()));
     /** The requests of the fcitx5 engine, answered with this model. */
     private final ImeApi ime;
-    /** The predictions ({@code /api/predict}), or {@code null} when they are off (see {@link PredictionService}). */
-    private final PredictionService predictions;
     /** Where a reviewer of the history meets the server, or {@code null} when it is off (see {@link HistoryReview}). */
     private final HistoryReview review;
 
@@ -59,14 +57,14 @@ public class KanjiServer {
 
     /**
      * The check of the model's answers against what was typed: with the words and readings of Sudachi when
-     * {@code -Dcheck.dict} (by default {@code -Dpredict.dict}) names a {@code system.dic} of SudachiDict, of the kana
+     * {@code -Dcheck.dict} names a {@code system.dic} of SudachiDict, of the kana
      * only otherwise; none with {@code -Dreading.check=false}.
      */
     private ReadingCheck readingCheck() {
         if (!Boolean.parseBoolean(System.getProperty("reading.check", "true"))) {
             return ReadingCheck.NONE;
         }
-        String dict = System.getProperty("check.dict", System.getProperty("predict.dict", ""));
+        String dict = System.getProperty("check.dict", "");
         if (dict.isBlank() || !java.nio.file.Files.isRegularFile(java.nio.file.Paths.get(dict))) {
             log.info("reading check: kana only");
             return new ReadingCheck(null);
@@ -108,7 +106,6 @@ public class KanjiServer {
                 readingCheck(),
                 (kana, context) -> Actors.ask(anthy, a -> a instanceof AnthyCandidates dictionary
                         ? dictionary.conversion(kana) : null));
-        predictions = PredictionService.fromProperties(system);
         review = HistoryReview.fromProperties(history);
     }
 
@@ -128,17 +125,11 @@ public class KanjiServer {
         server.createContext("/api/segment-candidates",
                 ex -> answer(ex, body -> turns.answer(body, ime::segmentCandidates))).getFilters().add(guard);
         server.createContext("/api/record", ex -> answer(ex, body -> {
-            if (predictions != null) {
-                predictions.learnCommitted(body);
-            }
             if (review != null) {
                 review.noteRecord(body);
             }
             return ime.record(body);
         })).getFilters().add(guard);
-        server.createContext("/api/continue", ex -> answer(ex, body -> predictions != null
-                ? predictions.continuations(body) : ime.continuation(body))).getFilters().add(guard);
-        server.createContext("/api/predict", this::handlePredict).getFilters().add(guard);
         server.start();
         log.info("kana-kanji-server listening on :" + port);
         // block forever
@@ -146,29 +137,6 @@ public class KanjiServer {
             Thread.currentThread().join();
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
-        }
-    }
-
-    /** {@code GET /api/predict?prefix=<reading typed so far>&limit=<n>[&tail=1]}: {@code [{"candidate":..},..]}; with
-     *  {@code tail=1} the reading is matched from its tail too, and each element has {@code from} and {@code reading}. */
-    private void handlePredict(HttpExchange ex) throws IOException {
-        String query = ex.getRequestURI().getRawQuery();
-        String prefix = extractParam(query, "prefix");
-        if (predictions == null || prefix == null || prefix.isBlank()) {
-            respond(ex, 200, ime.predict());
-            return;
-        }
-        int limit = 5;
-        try {
-            limit = Math.max(1, Math.min(20, Integer.parseInt(extractParam(query, "limit"))));
-        } catch (RuntimeException e) {
-            // the default
-        }
-        try {
-            respond(ex, 200, predictions.predict(prefix, limit, "1".equals(extractParam(query, "tail"))));
-        } catch (Exception e) {
-            log.warning("Predict error: " + e.getMessage());
-            respond(ex, 200, "[]");
         }
     }
 

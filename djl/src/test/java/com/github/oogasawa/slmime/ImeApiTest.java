@@ -296,8 +296,6 @@ class ImeApiTest {
     void thePassiveRequestsGetEmptyAnswers() {
         assertEquals("{}", api.record("{}"));
         api.awaitLearning();
-        assertEquals("[]", api.predict());
-        assertTrue(parse(api.continuation("{}")).getAsJsonArray("candidates").isEmpty());
     }
 
     private interface Call {
