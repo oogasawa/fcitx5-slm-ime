@@ -315,14 +315,14 @@ python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-na
 The options give the size of the Transformer (512 dimensions, 8 heads, 6 encoder layers, 6 decoder layers; about 60
 million parameters) and the longest input in characters. If `DATA_DIR` has no `tokenizer.json`, the script builds the
 character vocabulary from `train.tsv` and saves it there. The optimizer is AdamW with a one-cycle schedule of the
-learning rate (`--lr`, 3e-4 by default). After every epoch the script saves `data-processing/src/main/python/checkpoints/NAME/last.pt` and the weights of that
+learning rate (`--lr`, 3e-4 by default). After every epoch the script saves `checkpoints/NAME/last.pt` and the weights of that
 epoch as `epoch_NN.pt`, and it saves `best.pt` when the loss on `valid.tsv` is the lowest so far. The forward pass
 runs in bfloat16 by default (`--amp bf16`). On an RTX 4080, one epoch of 5.4 million rows takes about 91 minutes.
 
 ### Export the model for the server
 
 ```bash
-python3 data-processing/src/main/python/export_torchscript.py data-processing/src/main/python/checkpoints/NAME/best.pt MODEL_DIR 100
+python3 data-processing/src/main/python/export_torchscript.py checkpoints/NAME/best.pt MODEL_DIR 100
 cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 
@@ -335,7 +335,7 @@ is the model directory of "Start the server".
 ### Evaluate
 
 ```bash
-python3 data-processing/src/main/python/eval/greedy_check.py data-processing/src/main/python/checkpoints/NAME DATA_DIR
+python3 data-processing/src/main/python/eval/greedy_check.py checkpoints/NAME DATA_DIR
 ```
 
 The script converts the sentences of `test.tsv` with the checkpoint, in the same way as the Java server (greedy
