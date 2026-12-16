@@ -3,6 +3,7 @@ package com.github.oogasawa.slmime.dataprocessing.plan;
 import com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor;
 import com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks;
 import com.github.oogasawa.slmime.dataprocessing.pairs.MakePairs;
+import com.github.oogasawa.slmime.dataprocessing.plan.DataLayout.Form;
 import com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.SplitEvalOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.SudachiSegmenter;
@@ -24,10 +25,10 @@ import java.util.stream.Gatherers;
 import java.util.stream.Stream;
 
 /**
- * Makes the Wikipedia benchmark file test-A ({@value #FILE_NAME}) from the dump {@link Strategy1#WIKIPEDIA_DUMP}.
+ * Makes the Wikipedia benchmark file test-A ({@value DataLayout#TEST_A}) from the dump {@link Strategy1#WIKIPEDIA_DUMP}.
  *
- * <p>The forms of data, in order; each stage writes one form into a directory and the next stage reads it, so a run
- * can start from any of them:</p>
+ * <p>The forms of data, in order; each stage writes one form into its directory of {@link DataLayout} and the next
+ * stage reads it, so a run can start from any of them:</p>
  * <ol>
  * <li>raw data: the dump;</li>
  * <li>pair-intermediate data: chunks of {@value #PARAGRAPHS_PER_CHUNK} paragraphs, {@code wiki_NNNNNNN.tsv};</li>
@@ -43,8 +44,6 @@ import java.util.stream.Stream;
  * on each chunk alone, so the files are the same.</p>
  */
 public final class TestA {
-
-    public static final String FILE_NAME = "wikipedia-5M_test-A.tsv";
 
     public static final int PARAGRAPHS_PER_CHUNK = 200;
 
@@ -64,11 +63,11 @@ public final class TestA {
     }
 
     /** The whole pipeline, from the dump to test-A. */
-    public static Path fromDump(Path dump, Path work, int paragraphsPerChunk, BunsetsuMaker llm,
+    public static Path fromDump(Path dump, DataLayout work, int paragraphsPerChunk, BunsetsuMaker llm,
             DictionaryFix dictionary) throws Exception {
         Path pairIntermediate;
         try (Stream<WikiTextExtractor.Article> articles = WikiTextExtractor.articles(dump)) {
-            pairIntermediate = writeChunks(work.resolve("pair-intermediate"), articles
+            pairIntermediate = writeChunks(work.dir(Origin.WIKIPEDIA, Form.PAIR_INTERMEDIATE), articles
                     .flatMap(article -> article.paragraphs().stream())
                     .gather(Gatherers.windowFixed(paragraphsPerChunk)));
         }
@@ -76,10 +75,10 @@ public final class TestA {
     }
 
     /** From pair-intermediate data (2): only the evaluation chunks go to the language model. */
-    public static Path fromPairIntermediate(Path pairIntermediate, Path work, BunsetsuMaker llm,
+    public static Path fromPairIntermediate(Path pairIntermediate, DataLayout work, BunsetsuMaker llm,
             DictionaryFix dictionary) throws Exception {
         List<Path> eval = evaluation(pairIntermediate);
-        Path bunsetsu = llm.make(eval, work.resolve("bunsetsu"));
+        Path bunsetsu = llm.make(eval, work.dir(Origin.WIKIPEDIA, Purpose.EVAL, Form.BUNSETSU));
         for (Path chunk : eval) {
             Path pairs = MakePairs.pairsOf(chunk, bunsetsu);
             if (!Files.exists(pairs) || Files.size(pairs) == 0) {
@@ -89,20 +88,30 @@ public final class TestA {
         return fromBunsetsu(bunsetsu, work, dictionary);
     }
 
-    /** From bunsetsu data (3): the evaluation chunks are copied out and fixed with the dictionary. */
-    public static Path fromBunsetsu(Path bunsetsu, Path work, DictionaryFix dictionary) throws Exception {
-        Path evalBunsetsu = work.resolve("bunsetsu-eval");
-        Files.createDirectories(evalBunsetsu);
-        for (Path pairs : evaluation(bunsetsu)) {
-            Files.copy(pairs, evalBunsetsu.resolve(pairs.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+    /**
+     * From bunsetsu data (3): the evaluation chunks are copied into the evaluation bunsetsu directory, unless they are
+     * there already, and fixed with the dictionary.
+     */
+    public static Path fromBunsetsu(Path bunsetsu, DataLayout work, DictionaryFix dictionary) throws Exception {
+        Path evalBunsetsu = work.dir(Origin.WIKIPEDIA, Purpose.EVAL, Form.BUNSETSU);
+        if (!sameDir(bunsetsu, evalBunsetsu)) {
+            Files.createDirectories(evalBunsetsu);
+            for (Path pairs : evaluation(bunsetsu)) {
+                Files.copy(pairs, evalBunsetsu.resolve(pairs.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+            }
         }
-        return fromDictFixedBunsetsu(dictionary.fix(evalBunsetsu, work.resolve("dict-fixed-bunsetsu")), work);
+        return fromDictFixedBunsetsu(
+                dictionary.fix(evalBunsetsu, work.dir(Origin.WIKIPEDIA, Purpose.EVAL, Form.DICT_FIXED_BUNSETSU)), work);
     }
 
     /** From dictionary-fixed bunsetsu data (4): test-A. */
-    public static Path fromDictFixedBunsetsu(Path dictFixed, Path work) throws IOException {
-        Files.createDirectories(work);
-        return writeTestA(evaluation(dictFixed), work.resolve(FILE_NAME));
+    public static Path fromDictFixedBunsetsu(Path dictFixed, DataLayout work) throws IOException {
+        Files.createDirectories(work.benchmarks());
+        return writeTestA(evaluation(dictFixed), work.testA());
+    }
+
+    private static boolean sameDir(Path a, Path b) {
+        return a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize());
     }
 
     /** The purpose of a chunk, from its name ({@code wiki_NNNNNNN.tsv} or {@code wiki_NNNNNNN_pairs.tsv}). */
@@ -203,8 +212,7 @@ public final class TestA {
             fail("--from, --input and --work are required");
         }
         Path input = Path.of(o.get("--input"));
-        Path work = Path.of(o.get("--work"));
-        Files.createDirectories(work);
+        DataLayout work = new DataLayout(Path.of(o.get("--work")));
 
         BunsetsuMaker llm = o.containsKey("--bunsetsu-done") ? (chunks, outDir) -> {
             Files.createDirectories(outDir);

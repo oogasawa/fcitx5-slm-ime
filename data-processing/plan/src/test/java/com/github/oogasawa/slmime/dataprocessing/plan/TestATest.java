@@ -88,18 +88,19 @@ class TestATest {
     void onlyTheEvaluationChunkGoesThroughTheModelAndIntoTestA() throws Exception {
         List<String> toLlm = new ArrayList<>();
         List<String> toDictionary = new ArrayList<>();
-        Path work = tmp.resolve("work");
+        DataLayout work = new DataLayout(tmp.resolve("work"));
 
         Path testA = TestA.fromDump(dump(tmp), work, 1, fakeLlm(toLlm), fakeDictionary(toDictionary));
 
-        try (Stream<Path> chunks = Files.list(work.resolve("pair-intermediate"))) {
+        Path pairIntermediate = work.dir(Origin.WIKIPEDIA, DataLayout.Form.PAIR_INTERMEDIATE);
+        try (Stream<Path> chunks = Files.list(pairIntermediate)) {
             assertEquals(320, chunks.count());
         }
         assertEquals("hiragana\tkanji\tpage\n\t記事0の段落0です。\t1\n\t東京都の話です\t1\n",
-                Files.readString(work.resolve("pair-intermediate/wiki_0000000.tsv")));
+                Files.readString(pairIntermediate.resolve("wiki_0000000.tsv")));
         assertEquals(List.of("wiki_0000000.tsv"), toLlm);
         assertEquals(List.of("wiki_0000000_pairs.tsv"), toDictionary);
-        assertEquals(work.resolve(TestA.FILE_NAME), testA);
+        assertEquals(tmp.resolve("work/benchmark/wikipedia-5M_test-A.tsv"), testA);
         assertEquals(HEADING
                 + "読み\t記事0の段落0です。\t1\twiki_0000000.tsv\n"
                 + "読み\t東京都の話です\t1\twiki_0000000.tsv\n", Files.readString(testA));
@@ -124,7 +125,7 @@ class TestATest {
         }
         Files.writeString(fixed.resolve("changes.tsv"), "not a chunk\n");
 
-        Path testA = TestA.fromDictFixedBunsetsu(fixed, tmp.resolve("work"));
+        Path testA = TestA.fromDictFixedBunsetsu(fixed, new DataLayout(tmp.resolve("work")));
 
         assertEquals(HEADING + "よ\twiki_0000000\t1\tx\n" + "よ\twiki_0000465\t1\tx\n" + "よ\twiki_0000825\t1\tx\n",
                 Files.readString(testA));
@@ -138,7 +139,7 @@ class TestATest {
         }
         List<String> toDictionary = new ArrayList<>();
 
-        Path testA = TestA.fromBunsetsu(bunsetsu, tmp.resolve("work"), fakeDictionary(toDictionary));
+        Path testA = TestA.fromBunsetsu(bunsetsu, new DataLayout(tmp.resolve("work")), fakeDictionary(toDictionary));
 
         assertEquals(List.of("wiki_0000000_pairs.tsv"), toDictionary);
         assertEquals(HEADING + "読み\twiki_0000000\t1\tx\n", Files.readString(testA));
