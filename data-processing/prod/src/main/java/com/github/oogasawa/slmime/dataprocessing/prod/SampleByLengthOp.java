@@ -1,0 +1,152 @@
+package com.github.oogasawa.slmime.dataprocessing.prod;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+import java.util.stream.Stream;
+
+/**
+ * Chooses rows of pair files so that the share of rows in each band of reading length is the share in a reference
+ * file. The reading length is the number of code points of the first column without the bunsetsu marks {@code |}.
+ * The bands are under 20, 20-29, 30-39, 40-49, 50-59 and 60 or more.
+ *
+ * <p>Arguments: {@code REFERENCE.tsv INPUT_DIR OUT.tsv [--seed N] [--min-rows N]}. The reference and every
+ * {@code *_pairs.tsv} of {@code INPUT_DIR} have one header line. The output has the header of the first input file
+ * and the chosen rows unchanged, in the order of the file names and of the lines. The number of output rows is the
+ * largest that every band of the input can give; when it is below {@code --min-rows}, nothing is written and the
+ * exit status is 1.
+ */
+public final class SampleByLengthOp implements Operation {
+
+    static final String[] BAND_NAMES = {"<20", "20-29", "30-39", "40-49", "50-59", "60+"};
+
+    @Override
+    public String name() {
+        return "sample-by-length";
+    }
+
+    @Override
+    public String usage() {
+        return "REFERENCE.tsv INPUT_DIR OUT.tsv [--seed N] [--min-rows N]  chooses rows of INPUT_DIR/*_pairs.tsv"
+                + " with the reference's share of rows per band of reading length";
+    }
+
+    /** The band index of a row: its reading (first column) without '|', counted in code points. */
+    static int band(String line) {
+        int tab = line.indexOf('\t');
+        String reading = (tab < 0 ? line : line.substring(0, tab)).replace("|", "");
+        int length = reading.codePointCount(0, reading.length());
+        if (length < 20) {
+            return 0;
+        }
+        if (length >= 60) {
+            return 5;
+        }
+        return length / 10 - 1;
+    }
+
+    @Override
+    public int run(String[] args) throws IOException {
+        PrintStream out = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8");
+        return run(args, out);
+    }
+
+    public int run(String[] args, PrintStream report) throws IOException {
+        List<String> positional = new ArrayList<>();
+        long seed = 20261216L;
+        long minRows = 0;
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--seed" -> seed = Long.parseLong(args[++i]);
+                case "--min-rows" -> minRows = Long.parseLong(args[++i]);
+                default -> positional.add(args[i]);
+            }
+        }
+        if (positional.size() != 3) {
+            throw new IllegalArgumentException("usage: " + usage());
+        }
+        Path reference = Path.of(positional.get(0));
+        Path inputDir = Path.of(positional.get(1));
+        Path output = Path.of(positional.get(2));
+
+        long[] referenceCount = new long[BAND_NAMES.length];
+        List<String> referenceLines = Files.readAllLines(reference, StandardCharsets.UTF_8);
+        for (String line : referenceLines.subList(1, referenceLines.size())) {
+            referenceCount[band(line)]++;
+        }
+        long referenceTotal = referenceLines.size() - 1L;
+
+        List<Path> files;
+        try (Stream<Path> s = Files.list(inputDir)) {
+            files = s.filter(p -> p.getFileName().toString().endsWith("_pairs.tsv")).sorted().toList();
+        }
+        if (files.isEmpty()) {
+            throw new IllegalArgumentException("no *_pairs.tsv in " + inputDir);
+        }
+        String header = null;
+        List<String> rows = new ArrayList<>();
+        for (Path f : files) {
+            List<String> lines = Files.readAllLines(f, StandardCharsets.UTF_8);
+            if (header == null) {
+                header = lines.get(0);
+            }
+            rows.addAll(lines.subList(1, lines.size()));
+        }
+        List<List<Integer>> byBand = new ArrayList<>();
+        for (int b = 0; b < BAND_NAMES.length; b++) {
+            byBand.add(new ArrayList<>());
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            byBand.get(band(rows.get(i))).add(i);
+        }
+
+        // The largest total N such that every band can give floor(N * share) rows.
+        long total = Long.MAX_VALUE;
+        for (int b = 0; b < BAND_NAMES.length; b++) {
+            if (referenceCount[b] > 0) {
+                total = Math.min(total, byBand.get(b).size() * referenceTotal / referenceCount[b]);
+            }
+        }
+        long[] chosenCount = new long[BAND_NAMES.length];
+        long chosenTotal = 0;
+        for (int b = 0; b < BAND_NAMES.length; b++) {
+            chosenCount[b] = total * referenceCount[b] / referenceTotal;
+            chosenTotal += chosenCount[b];
+        }
+
+        report.println("band\treference_rows\treference_share\tinput_rows\tchosen_rows\tchosen_share");
+        for (int b = 0; b < BAND_NAMES.length; b++) {
+            report.printf("%s\t%d\t%.2f%%\t%d\t%d\t%.2f%%%n", BAND_NAMES[b], referenceCount[b],
+                    100.0 * referenceCount[b] / referenceTotal, byBand.get(b).size(), chosenCount[b],
+                    chosenTotal == 0 ? 0.0 : 100.0 * chosenCount[b] / chosenTotal);
+        }
+        report.printf("total\t%d\t100.00%%\t%d\t%d\t100.00%%%n", referenceTotal, rows.size(), chosenTotal);
+        if (chosenTotal < minRows) {
+            report.println("chosen rows " + chosenTotal + " < --min-rows " + minRows + "; nothing written");
+            return 1;
+        }
+
+        Random random = new Random(seed);
+        List<Integer> chosen = new ArrayList<>();
+        for (int b = 0; b < BAND_NAMES.length; b++) {
+            List<Integer> indices = new ArrayList<>(byBand.get(b));
+            Collections.shuffle(indices, random);
+            chosen.addAll(indices.subList(0, (int) chosenCount[b]));
+        }
+        Collections.sort(chosen);
+        List<String> outLines = new ArrayList<>(chosen.size() + 1);
+        outLines.add(header);
+        for (int i : chosen) {
+            outLines.add(rows.get(i));
+        }
+        Files.write(output, outLines, StandardCharsets.UTF_8);
+        report.println("wrote " + chosen.size() + " rows to " + output + " (seed " + seed + ")");
+        return 0;
+    }
+}

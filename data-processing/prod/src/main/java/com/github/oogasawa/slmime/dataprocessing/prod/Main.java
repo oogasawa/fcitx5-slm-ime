@@ -16,7 +16,8 @@ public final class Main {
             new MakeCutTestsOp(),
             new CompareSystemsOp(),
             new AccuracyByLengthOp(),
-            new SelectPagesOp());
+            new SelectPagesOp(),
+            new SampleByLengthOp());
 
     private Main() {
     }
