@@ -1,25 +1,5 @@
-package com.github.oogasawa.slmime.dataprocessing.prod;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
-import com.github.oogasawa.slmime.dataprocessing.plan.Artifact;
-import com.github.oogasawa.slmime.dataprocessing.plan.BunsetsuData;
-import com.github.oogasawa.slmime.dataprocessing.plan.ChunkOrder;
-import com.github.oogasawa.slmime.dataprocessing.plan.ChunkedData;
-import com.github.oogasawa.slmime.dataprocessing.plan.ContextData;
-import com.github.oogasawa.slmime.dataprocessing.plan.Count;
-import com.github.oogasawa.slmime.dataprocessing.plan.Destination;
-import com.github.oogasawa.slmime.dataprocessing.plan.DictFixedBunsetsuData;
-import com.github.oogasawa.slmime.dataprocessing.plan.EngineVersion;
-import com.github.oogasawa.slmime.dataprocessing.plan.HintData;
-import com.github.oogasawa.slmime.dataprocessing.plan.Llm;
-import com.github.oogasawa.slmime.dataprocessing.plan.Model;
-import com.github.oogasawa.slmime.dataprocessing.plan.Ops;
-import com.github.oogasawa.slmime.dataprocessing.plan.Origin;
-import com.github.oogasawa.slmime.dataprocessing.plan.PairIntermediateData;
-import com.github.oogasawa.slmime.dataprocessing.plan.Publication;
-import com.github.oogasawa.slmime.dataprocessing.plan.RawData;
-import com.github.oogasawa.slmime.dataprocessing.plan.Selection;
-import com.github.oogasawa.slmime.dataprocessing.plan.Split;
-import com.github.oogasawa.slmime.dataprocessing.plan.Table;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -27,9 +7,10 @@ import java.util.Set;
 /**
  * The production {@link Ops}: it runs the plan through another {@code Ops} (which checks what each operation
  * requires of its inputs and adds the properties to its output) and, for every call that is one of the table
- * operations, writes down which {@link Operation} of this module does that work. A run of the plan with this
- * class therefore yields the list of operation calls, in order, with the step each belongs to; each is then
- * executed with {@link Main} and its arguments.
+ * operations, writes down which {@link com.github.oogasawa.slmime.dataprocessing.prod.Operation} of the module
+ * {@code prod} does that work. A run of the plan with this class therefore yields the list of operation calls, in
+ * order, with the step each belongs to; each is then executed with
+ * {@link com.github.oogasawa.slmime.dataprocessing.prod.Main} and its arguments.
  */
 public final class ProdOps implements Ops {
 

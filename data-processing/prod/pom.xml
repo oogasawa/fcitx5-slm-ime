@@ -19,11 +19,6 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.github.oogasawa.slmime</groupId>
-            <artifactId>plan</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
             <groupId>com.worksap.nlp</groupId>
             <artifactId>sudachi</artifactId>
             <version>0.8.2</version>

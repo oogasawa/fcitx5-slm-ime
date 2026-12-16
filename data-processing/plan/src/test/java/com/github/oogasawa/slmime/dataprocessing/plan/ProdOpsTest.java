@@ -1,10 +1,8 @@
-package com.github.oogasawa.slmime.dataprocessing.prod;
+package com.github.oogasawa.slmime.dataprocessing.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.github.oogasawa.slmime.dataprocessing.plan.Plan;
-import com.github.oogasawa.slmime.dataprocessing.plan.SetOps;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;

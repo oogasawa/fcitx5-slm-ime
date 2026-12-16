@@ -11,7 +11,27 @@
     </parent>
     <artifactId>plan</artifactId>
 
+    <properties>
+        <!-- the module prod, which the runnable pipelines call, is compiled for Java 25 -->
+        <maven.compiler.release>25</maven.compiler.release>
+    </properties>
+
     <dependencies>
+        <dependency>
+            <groupId>com.github.oogasawa.slmime</groupId>
+            <artifactId>corpus</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.oogasawa.slmime</groupId>
+            <artifactId>pairs</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.oogasawa.slmime</groupId>
+            <artifactId>prod</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

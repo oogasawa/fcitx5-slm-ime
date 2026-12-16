@@ -2,6 +2,8 @@ package com.github.oogasawa.slmime.dataprocessing.corpus;
 
 import java.io.*;
 import java.nio.file.*;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Convert extracted jawiki paragraphs (title<TAB>paragraph, from WikiTextExtractor)
@@ -20,6 +22,35 @@ import java.nio.file.*;
  *   stride>1 does deterministic every-Nth sampling (spread across the whole dump).
  */
 public class WikiToChunks {
+
+    /** The file name of chunk number {@code index}: wiki_0000000.tsv, wiki_0000001.tsv, ... */
+    public static String chunkName(int index) {
+        return String.format("wiki_%07d.tsv", index);
+    }
+
+    /**
+     * Writes one chunk file: the header, then one row per sentence; the paragraphs are the pages 1, 2, ... of the
+     * chunk.
+     */
+    public static void writeChunk(Path file, List<String> paragraphs) throws IOException {
+        try (PrintStream out = new PrintStream(new BufferedOutputStream(Files.newOutputStream(file)), false, "UTF-8")) {
+            out.println("hiragana\tkanji\tpage");
+            int page = 0;
+            for (String para : paragraphs) {
+                page++;
+                // Split the paragraph into sentences at 。 so no single line is huge;
+                // each sentence becomes one row, all rows of a paragraph share one page.
+                for (String sentence : splitSentences(para)) {
+                    out.print('\t');                // empty hiragana column
+                    out.print(sentence);
+                    out.print('\t');
+                    out.println(page);
+                }
+            }
+            if (out.checkError()) throw new IOException("failed to write " + file);
+        }
+    }
+
     public static void main(String[] a) throws Exception {
         String input = a[0], outDir = a[1];
         long maxPara = a.length > 2 ? Long.parseLong(a[2]) : 0;   // 0 = all
@@ -29,8 +60,8 @@ public class WikiToChunks {
 
         BufferedReader br = Files.newBufferedReader(Paths.get(input));
         long seen = 0, taken = 0;
-        int chunkIdx = 0, pageInChunk = 0;
-        PrintStream out = null;
+        int chunkIdx = 0;
+        List<String> chunk = new ArrayList<>(perChunk);
         String line;
         while ((line = br.readLine()) != null) {
             int tab = line.indexOf('\t');
@@ -40,35 +71,22 @@ public class WikiToChunks {
             if ((seen++ % stride) != 0) continue;                // stride sampling
             if (maxPara > 0 && taken >= maxPara) break;
 
-            if (out == null || pageInChunk >= perChunk) {
-                if (out != null) out.close();
-                String name = String.format("wiki_%07d.tsv", chunkIdx++);
-                out = new PrintStream(new BufferedOutputStream(
-                    Files.newOutputStream(Paths.get(outDir, name))), false, "UTF-8");
-                out.println("hiragana\tkanji\tpage");
-                pageInChunk = 0;
-            }
-            // Split the paragraph into sentences at 。 so no single line is huge;
-            // each sentence becomes one row, all rows of a paragraph share one page.
-            int page = pageInChunk + 1;
-            for (String sentence : splitSentences(para)) {
-                out.print('\t');                // empty hiragana column
-                out.print(sentence);
-                out.print('\t');
-                out.println(page);
-            }
-            pageInChunk++;
+            chunk.add(para);
             taken++;
+            if (chunk.size() == perChunk) {
+                writeChunk(Paths.get(outDir, chunkName(chunkIdx++)), chunk);
+                chunk.clear();
+            }
         }
-        if (out != null) out.close();
+        if (!chunk.isEmpty()) writeChunk(Paths.get(outDir, chunkName(chunkIdx++)), chunk);
         br.close();
         System.err.println("chunks=" + chunkIdx + " paragraphs_written=" + taken
             + " (scanned=" + seen + ", stride=" + stride + ", pagesPerChunk=" + perChunk + ")");
     }
 
     /** Split a paragraph into sentences at the Japanese full stop 。 (kept with each sentence). */
-    private static java.util.List<String> splitSentences(String p) {
-        java.util.List<String> out = new java.util.ArrayList<>();
+    static List<String> splitSentences(String p) {
+        List<String> out = new ArrayList<>();
         int start = 0;
         for (int i = 0; i < p.length(); i++) {
             if (p.charAt(i) == '。') {

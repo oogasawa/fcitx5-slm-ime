@@ -26,7 +26,7 @@ public final class MakePairs {
     }
 
     /** The file of the pairs of a chunk. */
-    static Path pairsOf(Path chunk, Path outDir) {
+    public static Path pairsOf(Path chunk, Path outDir) {
         String name = chunk.getFileName().toString().replaceFirst("\\.tsv$", "");
         return outDir.resolve(name + "_pairs.tsv");
     }
@@ -46,8 +46,15 @@ public final class MakePairs {
         List<Path> chunks = Files.readAllLines(Path.of(args[3])).stream()
                 .filter(line -> !line.isBlank()).map(Path::of).toList();
         Path outDir = Path.of(args[4]);
-        Files.createDirectories(outDir);
+        make(url, model, workers, chunks, outDir);
+    }
 
+    /**
+     * Makes {@code OUT_DIR/CHUNK_pairs.tsv} for every chunk whose pairs are not there yet, sending {@code workers}
+     * chunks at a time; returns the number of chunks made.
+     */
+    public static int make(String url, String model, int workers, List<Path> chunks, Path outDir) throws IOException {
+        Files.createDirectories(outDir);
         ActorSystem system = new ActorSystem("pairs", workers);
         try {
             ActorRef<ChunkList> list = system.actorOf("chunks", new ChunkList(chunks, outDir));
@@ -59,6 +66,7 @@ public final class MakePairs {
             }
             int made = makers.stream().mapToInt(CompletableFuture::join).sum();
             System.out.println("chunks made: " + made + ", left: " + list.ask(ChunkList::size).join());
+            return made;
         } finally {
             system.terminate();
         }
