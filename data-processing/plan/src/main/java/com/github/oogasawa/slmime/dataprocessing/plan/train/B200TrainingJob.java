@@ -81,6 +81,8 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
                 + "# Made by " + B200TrainingJob.class.getName() + "; do not edit, change the Java code.\n"
                 + "set -euo pipefail\n"
                 + "cd " + TRAIN_HOME + "\n"
+                // with tf32, a batch of 1024 rows on one GPU ran out of memory with 34 GiB reserved but unallocated
+                + "export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True\n"
                 + "nvidia-smi --query-gpu=name,memory.total --format=csv,noheader\n"
                 + "wc -l " + dataDir() + "/train.tsv " + dataDir() + "/valid.tsv\n"
                 + launch + " train.py " + String.join(" ", settings.trainPyArguments(dataDir(), runName, gpus))
