@@ -335,6 +335,10 @@ public final class ContextDataBuilder {
      * {@code wiki_0000010_pairs.tsv} with the same rows, so the rows written are the same as those of {@code build}
      * for the same chunks.</p>
      *
+     * <p>A row whose columns were shifted by a tab inside the bunsetsu text has no chunk name in its {@code source}
+     * column. Such a row belongs to the chunk of the rows around it, when the rows before and after it are of the same
+     * chunk, so it keeps its place and its index in that chunk as it has in {@code build}.</p>
+     *
      * @param pairsFile the heading line and the rows of the chunks, in the order to write them
      * @param split     the split the rows are for: {@code train}, {@code valid} or {@code test}; only {@code train}
      *                  gets the rows that start or stop inside a kana tail
@@ -342,7 +346,8 @@ public final class ContextDataBuilder {
      * @param o         the options
      * @param stdout    where the counts are printed
      * @throws IOException              if the file cannot be read or written
-     * @throws IllegalArgumentException if {@code split} is not one of the three names, or a row has no source
+     * @throws IllegalArgumentException if {@code split} is not one of the three names, or a row has no source chunk
+     *                                  and is not between rows of one chunk
      */
     public static void buildSplit(Path pairsFile, String split, Path outFile, Options o, PrintStream stdout)
             throws IOException {
@@ -354,11 +359,12 @@ public final class ContextDataBuilder {
             int from = 0;
             while (from < rows.size()) {
                 String source = rows.get(from).source();
-                if (!source.endsWith(".tsv")) {
+                if (!isChunkName(source)) {
                     throw new IllegalArgumentException("A row of " + pairsFile + " has no source chunk: " + source);
                 }
                 int to = from + 1;
-                while (to < rows.size() && rows.get(to).source().equals(source)) {
+                while (to < rows.size() && (rows.get(to).source().equals(source)
+                        || !isChunkName(rows.get(to).source()) && chunkAfter(rows, to).equals(source))) {
                     to++;
                 }
                 String name = source.substring(0, source.length() - ".tsv".length()) + "_pairs.tsv";
@@ -367,6 +373,32 @@ public final class ContextDataBuilder {
             }
         }
         printCounts(counts, o, stdout);
+    }
+
+    /**
+     * Returns whether a {@code source} column is the name of a chunk, such as {@code wiki_0000010.tsv}.
+     *
+     * @param source the {@code source} column of a row
+     * @return {@code true} if it is the name of a chunk
+     */
+    static boolean isChunkName(String source) {
+        return source.endsWith(".tsv");
+    }
+
+    /**
+     * Returns the chunk name of the first row after {@code index} whose {@code source} column is a chunk name.
+     *
+     * @param rows  the rows of a file
+     * @param index the index of a row
+     * @return the chunk name, or an empty string if no later row has one
+     */
+    static String chunkAfter(List<Row> rows, int index) {
+        for (int i = index + 1; i < rows.size(); i++) {
+            if (isChunkName(rows.get(i).source())) {
+                return rows.get(i).source();
+            }
+        }
+        return "";
     }
 
     /**
