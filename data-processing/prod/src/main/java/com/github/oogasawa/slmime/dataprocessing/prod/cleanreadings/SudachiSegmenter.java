@@ -18,11 +18,11 @@ import java.util.List;
 public final class SudachiSegmenter implements Segmenter, AutoCloseable {
 
     private final Dictionary dictionary;
-    private final Tokenizer tokenizer;
+    private final Segmenter segmenter;
 
     private SudachiSegmenter(Dictionary dictionary) {
         this.dictionary = dictionary;
-        this.tokenizer = dictionary.create();
+        this.segmenter = new Recovering(dictionary);
     }
 
     /** Loads the system dictionary once; call {@link #newSegmenter()} per thread. */
@@ -34,15 +34,42 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
             this.dictionary = new DictionaryFactory().create(config);
         }
 
-        /** A tokenizer for one thread (a Sudachi tokenizer is not thread-safe). */
+        /**
+         * A segmenter for one thread (a Sudachi tokenizer is not thread-safe).
+         *
+         * @return a new segmenter on the loaded dictionary
+         */
         public Segmenter newSegmenter() {
-            Tokenizer tokenizer = dictionary.create();
-            return sentence -> convert(tokenizer.tokenize(Tokenizer.SplitMode.C, sentence));
+            return new Recovering(dictionary);
         }
 
         @Override
         public void close() throws Exception {
             dictionary.close();
+        }
+    }
+
+    /**
+     * A tokenizer that is replaced after it throws: Sudachi 0.8.2 keeps the lattice of a failed sentence
+     * ("EOS isn't connected to BOS", e.g. on "( ˘ω˘ )") and gives wrong words for the next sentence.
+     */
+    private static final class Recovering implements Segmenter {
+        private final Dictionary dictionary;
+        private Tokenizer tokenizer;
+
+        Recovering(Dictionary dictionary) {
+            this.dictionary = dictionary;
+            this.tokenizer = dictionary.create();
+        }
+
+        @Override
+        public List<Token> tokenize(String sentence) {
+            try {
+                return convert(tokenizer.tokenize(Tokenizer.SplitMode.C, sentence));
+            } catch (RuntimeException e) {
+                tokenizer = dictionary.create();
+                throw e;
+            }
         }
     }
 
@@ -60,7 +87,7 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
 
     @Override
     public List<Token> tokenize(String sentence) {
-        return convert(tokenizer.tokenize(Tokenizer.SplitMode.C, sentence));
+        return segmenter.tokenize(sentence);
     }
 
     @Override

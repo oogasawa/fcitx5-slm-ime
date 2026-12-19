@@ -15,6 +15,8 @@ import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitDictFixedBunsets
 import com.github.oogasawa.slmime.dataprocessing.plan.data.WeightFile;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.WikipediaDump;
 import com.github.oogasawa.slmime.dataprocessing.plan.ops.BunsetsuRows;
+import com.github.oogasawa.slmime.dataprocessing.plan.train.B200TrainingJob;
+import com.github.oogasawa.slmime.dataprocessing.plan.train.TrainingSettings;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Strategy;
 import com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp;
@@ -38,7 +40,7 @@ import java.util.regex.Pattern;
  *
  * <p>The model learns from 1/5 of the whole Japanese Wikipedia. FineWeb-2 is not used because of license concerns.
  * The methods {@link #step1()} to {@link #step10(WeightFile, SplitContextData)} are the steps of the document
- * "Strategy1の作業手順" ({@code Strategy1Overview_261219_oo01}), in its order. Steps 8 to 10 are mocks and do nothing yet.</p>
+ * "Strategy1の作業手順" ({@code Strategy1Overview_261219_oo01}), in its order. Steps 9 and 10 are mocks and do nothing yet.</p>
  */
 public final class Strategy1 {
 
@@ -56,6 +58,16 @@ public final class Strategy1 {
 
     /** The number of threads of {@code clean-readings}, few enough not to take all the cores of the computer. */
     public static final int CLEAN_READINGS_WORKERS = 8;
+
+    /** The name of the model of strategy 1. */
+    public static final String RUN_NAME = "strategy1-v2";
+
+    /**
+     * The training job of {@link #RUN_NAME}: one GPU, with the settings shared with strategy 2. The earlier training
+     * of 58,758,893 rows on one GPU had a MaxRSS of 556 GB; strategy 1 has 4,776,020 rows.
+     */
+    public static final B200TrainingJob TRAINING_JOB =
+            new B200TrainingJob(RUN_NAME, 1, "400G", "1-00:00:00", TrainingSettings.SHARED);
 
     /** The name of a chunk file of the hiragana-kanji pair intermediate data. */
     private static final Pattern CHUNK_NAME = Pattern.compile("wiki_(\\d{7})\\.tsv");
@@ -393,16 +405,18 @@ public final class Strategy1 {
     }
 
     /**
-     * Step 8: trains the model on the training data. The training loss is computed on the training-loss data after
-     * each epoch.
+     * Step 8: trains the model {@value #RUN_NAME} on B200 with {@link #TRAINING_JOB}, and waits until it ends. The
+     * training loss is computed on the training-loss data after each epoch. This must be run on at022vm02, where
+     * {@code sbatch} submits to the B200 nodes, with the context data under the root there.
      *
      * @param context the context data made by {@link #step7(SplitDictFixedBunsetsu)}; its training data and
      *                training-loss data are used
      * @return the checkpoint of the epoch with the lowest training loss
+     * @throws IOException          if the job cannot be submitted or fails
+     * @throws InterruptedException if the waiting is interrupted
      */
-    public Checkpoint step8(SplitContextData context) {
-        System.out.println("Step 8 was run.");
-        return new Checkpoint(null);
+    public Checkpoint step8(SplitContextData context) throws IOException, InterruptedException {
+        return TRAINING_JOB.submitAndWait(context.training(), context.trainingLoss());
     }
 
     /**

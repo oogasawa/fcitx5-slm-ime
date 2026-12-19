@@ -72,8 +72,19 @@ public final class ReadingCleaner {
             pieces.add(new StringBuilder());
         }
         boolean[] broken = new boolean[n];
+        List<Segmenter.Token> tokens;
+        try {
+            tokens = segmenter.tokenize(sentence);
+        } catch (IllegalStateException e) {
+            // Sudachi cannot build a lattice for some symbol runs (e.g. "( ˘ω˘ )"); no bunsetsu gets a reading
+            List<String> none = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                none.add(null);
+            }
+            return none;
+        }
         int bunsetsu = 0;
-        for (Segmenter.Token m : segmenter.tokenize(sentence)) {
+        for (Segmenter.Token m : tokens) {
             int begin = m.begin();
             int end = m.end();
             String surface = m.surface();
