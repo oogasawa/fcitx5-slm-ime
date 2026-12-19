@@ -130,10 +130,22 @@ class ContextDataBuilderTest {
         assertEquals(true, log.toString(StandardCharsets.UTF_8).contains("valid: 2 chunks, 4 rows"));
     }
 
-    @Test void buildSplitRejectsUnnamedRowBetweenChunks() throws IOException {
-        Path in = tmp.resolve("bad.tsv");
+    @Test void buildSplitGivesBoundaryRowToChunkBefore() throws IOException {
+        Path in = tmp.resolve("boundary.tsv");
         Files.write(in, ("あ\t亜\t1\twiki_0000001.tsv\n"
                 + "い\t伊\t1\tshifted\n"
+                + "え\t江\t1\twiki_0000002.tsv\n").getBytes(StandardCharsets.UTF_8));
+        java.io.ByteArrayOutputStream log = new java.io.ByteArrayOutputStream();
+        ContextDataBuilder.buildSplit(in, "valid", tmp.resolve("boundary-out.tsv"), new ContextDataBuilder.Options(),
+                new java.io.PrintStream(log, true, StandardCharsets.UTF_8));
+        String text = log.toString(StandardCharsets.UTF_8);
+        assertEquals(true, text.contains("valid: 2 chunks, 3 rows"));
+        assertEquals(true, text.contains("given to the chunk before them: 1"));
+    }
+
+    @Test void buildSplitRejectsFirstRowWithoutChunk() throws IOException {
+        Path in = tmp.resolve("bad.tsv");
+        Files.write(in, ("い\t伊\t1\tshifted\n"
                 + "え\t江\t1\twiki_0000002.tsv\n").getBytes(StandardCharsets.UTF_8));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ContextDataBuilder
                 .buildSplit(in, "valid", tmp.resolve("bad-out.tsv"), new ContextDataBuilder.Options(),

@@ -431,8 +431,10 @@ public final class ContextDataBuilder {
      * for the same chunks.</p>
      *
      * <p>A row whose columns were shifted by a tab inside the bunsetsu text has no chunk name in its {@code source}
-     * column. Such a row belongs to the chunk of the rows around it, when the rows before and after it are of the same
-     * chunk, so it keeps its place and its index in that chunk as it has in {@code build}.</p>
+     * column. Such a row belongs to the chunk of the rows before it, so it keeps its place and its index in that chunk
+     * as it has in {@code build} when the rows after it are of the same chunk. When the rows after it are of the next
+     * chunk, the file does not tell which of the two chunks it came from; it is given to the chunk before it, and the
+     * number of such rows is printed with the counts.</p>
      *
      * @param pairsFile the heading line and the rows of the chunks, in the order to write them
      * @param split     the split the rows are for: {@code train}, {@code valid} or {@code test}; only {@code train}
@@ -441,13 +443,14 @@ public final class ContextDataBuilder {
      * @param o         the options
      * @param stdout    where the counts are printed
      * @throws IOException              if the file cannot be read or written
-     * @throws IllegalArgumentException if {@code split} is not one of the three names, or a row has no source chunk
-     *                                  and is not between rows of one chunk
+     * @throws IllegalArgumentException if {@code split} is not one of the three names, or the first row has no
+     *                                  source chunk
      */
     public static void buildSplit(Path pairsFile, String split, Path outFile, Options o, PrintStream stdout)
             throws IOException {
         int si = indexOfSplit(split);
         Counts counts = new Counts();
+        long boundaryRows = 0;
         try (RowReader in = new RowReader(pairsFile);
                 BufferedWriter out = new BufferedWriter(new OutputStreamWriter(
                         Files.newOutputStream(outFile), StandardCharsets.UTF_8), 1 << 16)) {
@@ -473,14 +476,14 @@ public final class ContextDataBuilder {
                     }
                     next = in.next();
                 }
+                boundaryRows += unnamed.size();
+                chunk.addAll(unnamed);
                 String name = source.substring(0, source.length() - ".tsv".length()) + "_pairs.tsv";
                 writeChunk(name, chunk, si, o, out, counts);
-                if (!unnamed.isEmpty()) {
-                    throw new IllegalArgumentException("A row of " + pairsFile + " has no source chunk: "
-                            + unnamed.get(0).source());
-                }
             }
         }
+        stdout.print("rows with no source chunk between two chunks, given to the chunk before them: " + boundaryRows
+                + "\n");
         printCounts(counts, o, stdout);
     }
 
