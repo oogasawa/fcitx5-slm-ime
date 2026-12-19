@@ -76,9 +76,11 @@ public final class Strategy2 {
     /**
      * The training job of {@link #RUN_NAME}: 4 GPUs. The memory is not measured for 4 GPUs: the earlier job of
      * {@code u1to10} (89,614,919 rows, 2 GPUs) had a MaxRSS of about 800 GiB, and each GPU process reads all rows.
+     * It is the most that b200-04 gives one job: the cluster allows 8000M per CPU (MaxMemPerCPU) and the node has
+     * 224 CPUs, so 1750G takes the whole node.
      */
     public static final B200TrainingJob TRAINING_JOB =
-            new B200TrainingJob(RUN_NAME, 4, "1800G", "3-00:00:00", TrainingSettings.SHARED);
+            new B200TrainingJob(RUN_NAME, 4, "1750G", "3-00:00:00", TrainingSettings.SHARED);
 
     /**
      * A sample of FineWeb-2, made by {@code select-pages chunks}. Each sample leaves out the documents and the

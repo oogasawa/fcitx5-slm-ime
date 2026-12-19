@@ -22,7 +22,7 @@ import java.util.logging.Logger;
  *
  * @param runName  the name of the model, such as {@code strategy2-v2}
  * @param gpus     the number of GPUs
- * @param memory   the memory of the job, in the form of {@code sbatch --mem}, such as {@code 1800G}
+ * @param memory   the memory of the job, in the form of {@code sbatch --mem}, such as {@code 1750G}
  * @param time     the time limit of the job, in the form of {@code sbatch --time}, such as {@code 2-00:00:00}
  * @param settings the settings of the training
  */
