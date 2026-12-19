@@ -50,8 +50,20 @@ public final class WikipediaDataLayout {
     /** The name under which {@code dictFixedBunsetsu.file(STRATEGY1, EVAL)} is published as test-A. */
     public static final String TEST_A = "wikipedia-5M_test-A.tsv";
 
+    /**
+     * The SHA-256 of test-A as published on 2026-12-16 (37,155 rows and the heading line), recorded in the document
+     * "SLM-IME モデル作成作業概要".
+     */
+    public static final String TEST_A_SHA256 = "564f03d3c56e28a7b9eb112e84dc2b607948ee76e1189bc3fe90eae9dd6f7ded";
+
     /** The name under which test-B is published. */
     public static final String TEST_B = "wikipedia-5M_test-B.tsv";
+
+    /**
+     * The SHA-256 of test-B as published on 2026-12-16 (42,418 rows and the heading line), recorded in the document
+     * "SLM-IME モデル作成作業概要".
+     */
+    public static final String TEST_B_SHA256 = "dfd642533845449193694fa3540a209195fb70a67e4858d1a6cad988bb688842";
 
     /** The directory {@code ROOT/wikipedia/}. */
     public final Path dir;

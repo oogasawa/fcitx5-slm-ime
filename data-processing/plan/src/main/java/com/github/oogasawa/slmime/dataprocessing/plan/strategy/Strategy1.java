@@ -4,6 +4,7 @@ import com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor;
 import com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.AccuracyTable;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.BunsetsuChunks;
+import com.github.oogasawa.slmime.dataprocessing.plan.data.ChunksByPurpose;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.Checkpoint;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.DictFixedBunsetsuChunks;
 import com.github.oogasawa.slmime.dataprocessing.pairs.MakePairs;
@@ -13,25 +14,20 @@ import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitContextData;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitDictFixedBunsetsu;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.WeightFile;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.WikipediaDump;
+import com.github.oogasawa.slmime.dataprocessing.plan.ops.BunsetsuRows;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Strategy;
 import com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp;
-import com.github.oogasawa.slmime.dataprocessing.prod.DropEvalSentencesOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.SplitEvalOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.buildcontextdata.ContextDataBuilder;
 import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.SudachiSegmenter;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -319,31 +315,31 @@ public final class Strategy1 {
      * @throws IOException if a chunk cannot be read or a file cannot be written
      */
     public SplitDictFixedBunsetsu step6(DictFixedBunsetsuChunks fixed) throws IOException {
-        List<Path> chunks = new ArrayList<>(fixed.chunks());
-        chunks.sort(null);
-        List<Path> training = new ArrayList<>();
-        List<Path> trainingLoss = new ArrayList<>();
-        List<Path> benchmarkTest = new ArrayList<>();
-        for (Path chunk : chunks) {
-            switch (purposeOf(chunk)) {
-                case VALID -> trainingLoss.add(chunk);
-                case EVAL -> benchmarkTest.add(chunk);
-                default -> training.add(chunk);
-            }
-        }
+        ChunksByPurpose chunks = ChunksByPurpose.of(fixed.chunks(), Strategy1::purposeOf);
         SplitDictFixedBunsetsu split = new SplitDictFixedBunsetsu(
                 wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.TRAIN),
                 wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.VALID),
                 wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.EVAL));
-        Set<String> benchmarkSentences = new HashSet<>();
-        long benchmarkRows = concatenate(benchmarkTest, split.benchmarkTest(), Set.of(), benchmarkSentences);
-        long trainingRows = concatenate(training, split.training(), benchmarkSentences, null);
-        long trainingLossRows = concatenate(trainingLoss, split.trainingLoss(), benchmarkSentences, null);
-        logger.log(Level.INFO, "Step 6 split {0} chunks: training {1} chunks, {2} rows; training-loss {3} chunks, "
-                + "{4} rows; benchmark test {5} chunks, {6} rows, {7} sentences", new Object[] {chunks.size(),
-                training.size(), trainingRows, trainingLoss.size(), trainingLossRows, benchmarkTest.size(),
-                benchmarkRows, benchmarkSentences.size()});
+        Set<String> benchmarkSentences = writeTestA(chunks.benchmarkTest(), split.benchmarkTest());
+        BunsetsuRows.concatenate(chunks.training(), split.training(), benchmarkSentences);
+        BunsetsuRows.concatenate(chunks.trainingLoss(), split.trainingLoss(), benchmarkSentences);
         return split;
+    }
+
+    /**
+     * Writes the benchmark test data, test-A: the heading line and then the rows of the benchmark test chunks, in the
+     * order of their names. When all 83 benchmark test chunks of the dump of 2026-07-01 are given, the file is the same
+     * as the published test-A; this is logged.
+     *
+     * @param chunks the benchmark test chunks, in the order of their names
+     * @param out    the file to write
+     * @return the sentences of test-A, to drop from the training data and the training-loss data
+     * @throws IOException if a chunk cannot be read or the file cannot be written
+     */
+    static Set<String> writeTestA(List<Path> chunks, Path out) throws IOException {
+        BunsetsuRows.concatenate(chunks, out, Set.of());
+        BunsetsuRows.logIfSame(out, WikipediaDataLayout.TEST_A, WikipediaDataLayout.TEST_A_SHA256);
+        return BunsetsuRows.sentencesOf(out);
     }
 
     /**
@@ -364,53 +360,6 @@ public final class Strategy1 {
             case "test" -> Purpose.EVAL;
             default -> Purpose.TRAIN;
         };
-    }
-
-    /**
-     * Writes the heading line of the first chunk and then the rows of all chunks to one file, without the rows whose
-     * sentence is in {@code dropped}.
-     *
-     * @param chunks    the chunks, in the order to write them
-     * @param out       the file to write
-     * @param dropped   the sentences whose rows are not written
-     * @param sentences if not null, the sentences of the rows written, except empty ones, are added to it
-     * @return the number of rows written, without the heading line
-     * @throws IOException if a chunk cannot be read or the file cannot be written
-     */
-    private static long concatenate(List<Path> chunks, Path out, Set<String> dropped, Set<String> sentences)
-            throws IOException {
-        long rows = 0;
-        long droppedRows = 0;
-        try (BufferedWriter writer = Files.newBufferedWriter(out, StandardCharsets.UTF_8)) {
-            boolean headingWritten = false;
-            for (Path chunk : chunks) {
-                try (BufferedReader reader = Files.newBufferedReader(chunk, StandardCharsets.UTF_8)) {
-                    String heading = reader.readLine();
-                    if (heading != null && !headingWritten) {
-                        writer.write(heading);
-                        writer.write('\n');
-                        headingWritten = true;
-                    }
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        String sentence = DropEvalSentencesOp.sentence(line);
-                        if (sentence != null && dropped.contains(sentence)) {
-                            droppedRows++;
-                            continue;
-                        }
-                        if (sentences != null && sentence != null && !sentence.isEmpty()) {
-                            sentences.add(sentence);
-                        }
-                        writer.write(line);
-                        writer.write('\n');
-                        rows++;
-                    }
-                }
-            }
-        }
-        logger.log(Level.INFO, "Wrote {0} rows to {1}; dropped {2} rows of benchmark test sentences",
-                new Object[] {rows, out, droppedRows});
-        return rows;
     }
 
     /**
