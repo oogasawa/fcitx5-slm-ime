@@ -3,7 +3,6 @@ package com.github.oogasawa.slmime.dataprocessing.testa;
 import com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor;
 import com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks;
 import com.github.oogasawa.slmime.dataprocessing.pairs.MakePairs;
-import com.github.oogasawa.slmime.dataprocessing.plan.procedure.Strategy1;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Origin;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
 import com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp;
@@ -28,7 +27,7 @@ import java.util.stream.Gatherers;
 import java.util.stream.Stream;
 
 /**
- * Makes the Wikipedia benchmark file test-A ({@value DataLayout#TEST_A}) from the dump {@link Strategy1#WIKIPEDIA_DUMP}.
+ * Makes the Wikipedia benchmark file test-A ({@value DataLayout#TEST_A}) from the dump jawiki-20260701-pages-articles.xml.bz2 (md5 47a1bdd67666e2554e9012919bc5ed4a).
  *
  * <p>The forms of data, in order; each stage writes one form into its directory of {@link DataLayout} and the next
  * stage reads it, so a run can start from any of them:</p>
