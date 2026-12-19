@@ -16,13 +16,22 @@ import com.github.oogasawa.slmime.dataprocessing.plan.data.WikipediaDump;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Strategy;
 import com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp;
+import com.github.oogasawa.slmime.dataprocessing.prod.DropEvalSentencesOp;
+import com.github.oogasawa.slmime.dataprocessing.prod.SplitEvalOp;
+import com.github.oogasawa.slmime.dataprocessing.prod.buildcontextdata.ContextDataBuilder;
 import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.SudachiSegmenter;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,7 +42,7 @@ import java.util.regex.Pattern;
  *
  * <p>The model learns from 1/5 of the whole Japanese Wikipedia. FineWeb-2 is not used because of license concerns.
  * The methods {@link #step1()} to {@link #step10(WeightFile, SplitContextData)} are the steps of the document
- * "Strategy1の作業手順" ({@code Strategy1Overview_261219_oo01}), in its order. Steps 6 to 10 are mocks and do nothing yet.</p>
+ * "Strategy1の作業手順" ({@code Strategy1Overview_261219_oo01}), in its order. Steps 8 to 10 are mocks and do nothing yet.</p>
  */
 public final class Strategy1 {
 
@@ -54,6 +63,9 @@ public final class Strategy1 {
 
     /** The name of a chunk file of the hiragana-kanji pair intermediate data. */
     private static final Pattern CHUNK_NAME = Pattern.compile("wiki_(\\d{7})\\.tsv");
+
+    /** The name of a chunk of the bunsetsu data and the dictionary-fixed bunsetsu data of strategy 1. */
+    private static final Pattern BUNSETSU_CHUNK_NAME = Pattern.compile("strategy1-wiki_(\\d{7})_pairs\\.tsv");
 
     /** The logger of strategy 1. */
     private static final Logger logger = Logger.getLogger(Strategy1.class.getName());
@@ -298,15 +310,107 @@ public final class Strategy1 {
      * <p>The purpose depends only on the chunk name, so the split can also be made on the hiragana-kanji pair
      * intermediate data before Gemma 4 writes the readings, as the earlier record of strategy 1 did.</p>
      *
+     * <p>Each of the three files is the heading line of the chunks and then the rows of its chunks, in the order of
+     * the chunk names. The benchmark test data is therefore test-A. Only the Wikipedia benchmark test data is
+     * compared, since strategy 1 does not use FineWeb-2.</p>
+     *
      * @param fixed the 1/5 of the dictionary-fixed bunsetsu data, made by {@link #step5(BunsetsuChunks)}
      * @return the training data, the training-loss data and the benchmark test data
+     * @throws IOException if a chunk cannot be read or a file cannot be written
      */
-    public SplitDictFixedBunsetsu step6(DictFixedBunsetsuChunks fixed) {
-        System.out.println("Step 6 was run.");
-        return new SplitDictFixedBunsetsu(
+    public SplitDictFixedBunsetsu step6(DictFixedBunsetsuChunks fixed) throws IOException {
+        List<Path> chunks = new ArrayList<>(fixed.chunks());
+        chunks.sort(null);
+        List<Path> training = new ArrayList<>();
+        List<Path> trainingLoss = new ArrayList<>();
+        List<Path> benchmarkTest = new ArrayList<>();
+        for (Path chunk : chunks) {
+            switch (purposeOf(chunk)) {
+                case VALID -> trainingLoss.add(chunk);
+                case EVAL -> benchmarkTest.add(chunk);
+                default -> training.add(chunk);
+            }
+        }
+        SplitDictFixedBunsetsu split = new SplitDictFixedBunsetsu(
                 wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.TRAIN),
                 wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.VALID),
                 wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.EVAL));
+        Set<String> benchmarkSentences = new HashSet<>();
+        long benchmarkRows = concatenate(benchmarkTest, split.benchmarkTest(), Set.of(), benchmarkSentences);
+        long trainingRows = concatenate(training, split.training(), benchmarkSentences, null);
+        long trainingLossRows = concatenate(trainingLoss, split.trainingLoss(), benchmarkSentences, null);
+        logger.log(Level.INFO, "Step 6 split {0} chunks: training {1} chunks, {2} rows; training-loss {3} chunks, "
+                + "{4} rows; benchmark test {5} chunks, {6} rows, {7} sentences", new Object[] {chunks.size(),
+                training.size(), trainingRows, trainingLoss.size(), trainingLossRows, benchmarkTest.size(),
+                benchmarkRows, benchmarkSentences.size()});
+        return split;
+    }
+
+    /**
+     * Returns the purpose of a chunk of the dictionary-fixed bunsetsu data: the CRC32 of {@code wiki_NNNNNNN_pairs.tsv}
+     * modulo 100 is 0 for {@link Purpose#VALID}, 1 for {@link Purpose#EVAL} and the rest for {@link Purpose#TRAIN}.
+     *
+     * @param chunk a chunk named {@code strategy1-wiki_NNNNNNN_pairs.tsv}
+     * @return the purpose of the chunk
+     * @throws IllegalArgumentException if the file name is not {@code strategy1-wiki_<7 digits>_pairs.tsv}
+     */
+    static Purpose purposeOf(Path chunk) {
+        Matcher matcher = BUNSETSU_CHUNK_NAME.matcher(chunk.getFileName().toString());
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Not a chunk of strategy 1: " + chunk);
+        }
+        return switch (SplitEvalOp.splitOf("wiki_" + matcher.group(1) + "_pairs.tsv", 1, 1)) {
+            case "valid" -> Purpose.VALID;
+            case "test" -> Purpose.EVAL;
+            default -> Purpose.TRAIN;
+        };
+    }
+
+    /**
+     * Writes the heading line of the first chunk and then the rows of all chunks to one file, without the rows whose
+     * sentence is in {@code dropped}.
+     *
+     * @param chunks    the chunks, in the order to write them
+     * @param out       the file to write
+     * @param dropped   the sentences whose rows are not written
+     * @param sentences if not null, the sentences of the rows written, except empty ones, are added to it
+     * @return the number of rows written, without the heading line
+     * @throws IOException if a chunk cannot be read or the file cannot be written
+     */
+    private static long concatenate(List<Path> chunks, Path out, Set<String> dropped, Set<String> sentences)
+            throws IOException {
+        long rows = 0;
+        long droppedRows = 0;
+        try (BufferedWriter writer = Files.newBufferedWriter(out, StandardCharsets.UTF_8)) {
+            boolean headingWritten = false;
+            for (Path chunk : chunks) {
+                try (BufferedReader reader = Files.newBufferedReader(chunk, StandardCharsets.UTF_8)) {
+                    String heading = reader.readLine();
+                    if (heading != null && !headingWritten) {
+                        writer.write(heading);
+                        writer.write('\n');
+                        headingWritten = true;
+                    }
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        String sentence = DropEvalSentencesOp.sentence(line);
+                        if (sentence != null && dropped.contains(sentence)) {
+                            droppedRows++;
+                            continue;
+                        }
+                        if (sentences != null && sentence != null && !sentence.isEmpty()) {
+                            sentences.add(sentence);
+                        }
+                        writer.write(line);
+                        writer.write('\n');
+                        rows++;
+                    }
+                }
+            }
+        }
+        logger.log(Level.INFO, "Wrote {0} rows to {1}; dropped {2} rows of benchmark test sentences",
+                new Object[] {rows, out, droppedRows});
+        return rows;
     }
 
     /**
@@ -316,14 +420,27 @@ public final class Strategy1 {
      *
      * @param split the training data, the training-loss data and the benchmark test data of the dictionary-fixed
      *              bunsetsu data, made by {@link #step6(DictFixedBunsetsuChunks)}
+     * <p>The options are those of the release in the README: 100 characters of context, and 20 percent of the
+     * training rows get a twin that stops inside the kana tail of the last bunsetsu. The readings are made
+     * hiragana.</p>
+     *
      * @return the training data, the training-loss data and the benchmark test data of the context data
+     * @throws IOException if a file cannot be read or written
      */
-    public SplitContextData step7(SplitDictFixedBunsetsu split) {
-        System.out.println("Step 7 was run.");
-        return new SplitContextData(
+    public SplitContextData step7(SplitDictFixedBunsetsu split) throws IOException {
+        SplitContextData context = new SplitContextData(
                 wiki.context.file(Strategy.STRATEGY1, Purpose.TRAIN),
                 wiki.context.file(Strategy.STRATEGY1, Purpose.VALID),
                 wiki.context.file(Strategy.STRATEGY1, Purpose.EVAL));
+        Files.createDirectories(wiki.context.dir);
+        ContextDataBuilder.Options options = new ContextDataBuilder.Options();
+        options.contextChars = 100;
+        options.partialEndPercent = 20;
+        options.hiraganaSource = true;
+        ContextDataBuilder.buildSplit(split.training(), "train", context.training(), options, System.out);
+        ContextDataBuilder.buildSplit(split.trainingLoss(), "valid", context.trainingLoss(), options, System.out);
+        ContextDataBuilder.buildSplit(split.benchmarkTest(), "test", context.benchmarkTest(), options, System.out);
+        return context;
     }
 
     /**

@@ -33,8 +33,13 @@ public final class DropEvalSentencesOp implements Operation {
                 + " directories to OUT_DIR without the rows whose kanji column is an evaluation sentence";
     }
 
-    /** Column 2 of the line with "|" removed, or null when the line has fewer than two columns. */
-    static String sentence(String line) {
+    /**
+     * Returns the sentence of a row: column 2 ({@code kanji}) with the bunsetsu marks {@code |} removed.
+     *
+     * @param line a row of a pair file, with or without its line end
+     * @return the sentence, or null when the line has fewer than two columns
+     */
+    public static String sentence(String line) {
         String stripped = PyText.rstripNewlines(line);
         int t1 = stripped.indexOf('\t');
         if (t1 < 0) {

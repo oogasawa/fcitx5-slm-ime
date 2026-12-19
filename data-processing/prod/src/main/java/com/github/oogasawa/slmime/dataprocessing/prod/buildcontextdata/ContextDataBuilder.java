@@ -38,8 +38,16 @@ public final class ContextDataBuilder {
         public boolean hiraganaSource = false;
     }
 
-    /** One row of a pairs file. */
-    public record Row(String reading, String kanji, String page, boolean skip) { }
+    /**
+     * One row of a pairs file.
+     *
+     * @param reading the reading, with {@code |} between the bunsetsu
+     * @param kanji   the kanji text, with {@code |} between the bunsetsu
+     * @param page    column 3, the page number in the chunk
+     * @param source  column 4, the chunk the row was made from, such as {@code wiki_0000010.tsv}; empty if absent
+     * @param skip    true if column 5 is {@code skip}: the row is used only as the text before the cursor
+     */
+    public record Row(String reading, String kanji, String page, String source, boolean skip) { }
 
     private ContextDataBuilder() { }
 
@@ -156,7 +164,7 @@ public final class ContextDataBuilder {
                 continue;
             }
             rows.add(new Row(reading, kanji, columns.size() > 2 ? columns.get(2) : "",
-                    columns.size() > 4 && columns.get(4).equals("skip")));
+                    columns.size() > 3 ? columns.get(3) : "", columns.size() > 4 && columns.get(4).equals("skip")));
         }
         return rows;
     }
@@ -270,22 +278,29 @@ public final class ContextDataBuilder {
         return Integer.compare(a.length() - i, b.length() - j);
     }
 
+    /** The counts of the rows written, printed at the end of a build. */
+    private static final class Counts {
+        final int[] chunks = new int[3];
+        final long[] rows = new long[3];
+        long withContext;
+        long cutInSentence;
+        long partialRows;
+        long partialStartRows;
+        long skippedRows;
+    }
+
+    /** The names of the three splits, in the order of their index. */
+    private static final String[] SPLITS = {"train", "valid", "test"};
+
     /** The {@code main()} of the Python program, without the argument parsing. */
     public static void build(Path pairsDir, Path outDir, Options o, PrintStream stdout) throws IOException {
         Files.createDirectories(outDir);
-        String[] splits = {"train", "valid", "test"};
-        int[] chunks = new int[3];
-        long[] rows = new long[3];
-        long withContext = 0;
-        long cutInSentence = 0;
-        long partialRows = 0;
-        long partialStartRows = 0;
-        long skippedRows = 0;
+        Counts counts = new Counts();
         BufferedWriter[] outputs = new BufferedWriter[3];
         try {
             for (int i = 0; i < 3; i++) {
                 outputs[i] = new BufferedWriter(new OutputStreamWriter(
-                        Files.newOutputStream(outDir.resolve(splits[i] + ".tsv")), StandardCharsets.UTF_8), 1 << 16);
+                        Files.newOutputStream(outDir.resolve(SPLITS[i] + ".tsv")), StandardCharsets.UTF_8), 1 << 16);
             }
             List<String> names = new ArrayList<>();
             try (DirectoryStream<Path> ds = Files.newDirectoryStream(pairsDir)) {
@@ -294,97 +309,12 @@ public final class ContextDataBuilder {
                 }
             }
             names.sort(ContextDataBuilder::compareCodePoints);
-            long cc = o.contextChars;
             for (String name : names) {
                 if (!name.endsWith("_pairs.tsv")) {
                     continue;
                 }
-                String split = splitOf(name, o.validPercent, o.testPercent);
-                int si = split.equals("train") ? 0 : split.equals("valid") ? 1 : 2;
-                BufferedWriter out = outputs[si];
-                chunks[si]++;
-                String before = "";
-                String pageBefore = null;
-                boolean pageIsDocument = o.pageIsDocument.stream().anyMatch(name::startsWith);
-                int index = -1;
-                for (Row row : rowsOf(pairsDir.resolve(name))) {
-                    index++;
-                    String reading = row.reading();
-                    String kanji = row.kanji();
-                    String page = row.page();
-                    if (o.hiraganaSource) {
-                        reading = toHiragana(reading);
-                    }
-                    if (row.skip()) {
-                        skippedRows++;
-                        if (cc > 0) {
-                            if (!page.equals(pageBefore) && pageIsDocument) {
-                                before = "";
-                            }
-                            pageBefore = page;
-                            before = lastCodePoints(before + kanji.replace("|", ""), 4 * cc);
-                        }
-                        continue;
-                    }
-                    if (cc <= 0) {
-                        out.write(reading.replace("|", "") + "\t" + kanji + "\n");
-                        rows[si]++;
-                        continue;
-                    }
-                    if (!page.equals(pageBefore) && pageIsDocument) {
-                        before = "";
-                    }
-                    pageBefore = page;
-                    List<String> readings = pySplit(reading, '|');
-                    List<String> kanjis = pySplit(kanji, '|');
-                    int[] cut = cutOf(name, index, readings.size(), kanjis.size());
-                    int start = cut[0];
-                    int end = cut[1];
-                    boolean sameCount = readings.size() == kanjis.size();
-                    String context = keepsContextEmpty(name, index, o.emptyPercent) ? ""
-                            : lastCodePoints(before + join(kanjis, 0, start), cc);
-                    String source = sameCount
-                            ? context + SEP_CHAR + join(readings, start, end)
-                            : context + SEP_CHAR + reading.replace("|", "");
-                    String target = joinBar(kanjis, start, end);
-                    withContext += context.isEmpty() ? 0 : 1;
-                    cutInSentence += start > 0 ? 1 : 0;
-                    String[] startTwin = null;
-                    if (si == 0 && o.partialStartPercent > 0 && sameCount && start > 0
-                            && crc32("twinstart:" + name + ":" + index) % 100 < o.partialStartPercent) {
-                        String[] c = partialStartOf(readings.get(start - 1), kanjis.get(start - 1), name, index);
-                        if (c != null) {
-                            String twinContext = keepsContextEmpty(name, index, o.emptyPercent) ? ""
-                                    : lastCodePoints(before + join(kanjis, 0, start - 1) + c[1], cc);
-                            List<String> ans = new ArrayList<>();
-                            ans.add(c[2]);
-                            ans.addAll(kanjis.subList(start, end));
-                            startTwin = new String[] {
-                                twinContext + SEP_CHAR + c[2] + join(readings, start, end),
-                                String.join("|", ans)};
-                        }
-                    }
-                    before = lastCodePoints(before + kanji.replace("|", ""), 4 * cc);
-                    out.write(source + "\t" + target + "\n");
-                    rows[si]++;
-                    if (startTwin != null) {
-                        out.write(startTwin[0] + "\t" + startTwin[1] + "\n");
-                        rows[si]++;
-                        partialStartRows++;
-                    }
-                    if (si == 0 && o.partialEndPercent > 0 && sameCount
-                            && crc32("twin:" + name + ":" + index) % 100 < o.partialEndPercent) {
-                        String[] partial = partialEndOf(readings.get(end - 1), kanjis.get(end - 1), name, index);
-                        if (partial != null) {
-                            String readingText = join(readings, start, end - 1) + partial[0];
-                            List<String> ans = new ArrayList<>(kanjis.subList(start, end - 1));
-                            ans.add(partial[1]);
-                            out.write(context + SEP_CHAR + readingText + "\t" + String.join("|", ans) + "\n");
-                            rows[si]++;
-                            partialRows++;
-                        }
-                    }
-                }
+                int si = indexOfSplit(splitOf(name, o.validPercent, o.testPercent));
+                writeChunk(name, rowsOf(pairsDir.resolve(name)), si, o, outputs[si], counts);
             }
         } finally {
             for (BufferedWriter w : outputs) {
@@ -393,17 +323,186 @@ public final class ContextDataBuilder {
                 }
             }
         }
+        printCounts(counts, o, stdout);
+    }
 
-        long total = rows[0] + rows[1] + rows[2];
-        for (int i = 0; i < 3; i++) {
-            stdout.print(splits[i] + ": " + chunks[i] + " chunks, " + rows[i] + " rows\n");
+    /**
+     * Writes the context data of one split from one file that holds the rows of many chunks, such as the training data
+     * of strategy 1.
+     *
+     * <p>The rows of a chunk are the consecutive rows with the same {@code source} column, such as
+     * {@code wiki_0000010.tsv}. Each chunk is written as {@link #build(Path, Path, Options, PrintStream)} writes the file
+     * {@code wiki_0000010_pairs.tsv} with the same rows, so the rows written are the same as those of {@code build}
+     * for the same chunks.</p>
+     *
+     * @param pairsFile the heading line and the rows of the chunks, in the order to write them
+     * @param split     the split the rows are for: {@code train}, {@code valid} or {@code test}; only {@code train}
+     *                  gets the rows that start or stop inside a kana tail
+     * @param outFile   the file to write
+     * @param o         the options
+     * @param stdout    where the counts are printed
+     * @throws IOException              if the file cannot be read or written
+     * @throws IllegalArgumentException if {@code split} is not one of the three names, or a row has no source
+     */
+    public static void buildSplit(Path pairsFile, String split, Path outFile, Options o, PrintStream stdout)
+            throws IOException {
+        int si = indexOfSplit(split);
+        Counts counts = new Counts();
+        List<Row> rows = rowsOf(pairsFile);
+        try (BufferedWriter out = new BufferedWriter(new OutputStreamWriter(
+                Files.newOutputStream(outFile), StandardCharsets.UTF_8), 1 << 16)) {
+            int from = 0;
+            while (from < rows.size()) {
+                String source = rows.get(from).source();
+                if (!source.endsWith(".tsv")) {
+                    throw new IllegalArgumentException("A row of " + pairsFile + " has no source chunk: " + source);
+                }
+                int to = from + 1;
+                while (to < rows.size() && rows.get(to).source().equals(source)) {
+                    to++;
+                }
+                String name = source.substring(0, source.length() - ".tsv".length()) + "_pairs.tsv";
+                writeChunk(name, rows.subList(from, to), si, o, out, counts);
+                from = to;
+            }
         }
-        stdout.print("rows marked skip (text before the cursor only): " + skippedRows + "\n");
+        printCounts(counts, o, stdout);
+    }
+
+    /**
+     * Returns the index of a split in {@link #SPLITS}.
+     *
+     * @param split {@code train}, {@code valid} or {@code test}
+     * @return 0, 1 or 2
+     * @throws IllegalArgumentException if {@code split} is not one of the three names
+     */
+    private static int indexOfSplit(String split) {
+        for (int i = 0; i < SPLITS.length; i++) {
+            if (SPLITS[i].equals(split)) {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException("Not a split: " + split);
+    }
+
+    /**
+     * Writes the rows of the context data of one chunk.
+     *
+     * @param name   the chunk name, such as {@code wiki_0000010_pairs.tsv}; it seeds the choices made for each row
+     * @param rows   the rows of the chunk, in order
+     * @param si     the index of the split in {@link #SPLITS}
+     * @param o      the options
+     * @param out    where the rows are written
+     * @param counts the counts to add to
+     * @throws IOException if a row cannot be written
+     */
+    private static void writeChunk(String name, List<Row> rows, int si, Options o, BufferedWriter out, Counts counts)
+            throws IOException {
+        counts.chunks[si]++;
+        long cc = o.contextChars;
+        String before = "";
+        String pageBefore = null;
+        boolean pageIsDocument = o.pageIsDocument.stream().anyMatch(name::startsWith);
+        int index = -1;
+        for (Row row : rows) {
+            index++;
+            String reading = row.reading();
+            String kanji = row.kanji();
+            String page = row.page();
+            if (o.hiraganaSource) {
+                reading = toHiragana(reading);
+            }
+            if (row.skip()) {
+                counts.skippedRows++;
+                if (cc > 0) {
+                    if (!page.equals(pageBefore) && pageIsDocument) {
+                        before = "";
+                    }
+                    pageBefore = page;
+                    before = lastCodePoints(before + kanji.replace("|", ""), 4 * cc);
+                }
+                continue;
+            }
+            if (cc <= 0) {
+                out.write(reading.replace("|", "") + "\t" + kanji + "\n");
+                counts.rows[si]++;
+                continue;
+            }
+            if (!page.equals(pageBefore) && pageIsDocument) {
+                before = "";
+            }
+            pageBefore = page;
+            List<String> readings = pySplit(reading, '|');
+            List<String> kanjis = pySplit(kanji, '|');
+            int[] cut = cutOf(name, index, readings.size(), kanjis.size());
+            int start = cut[0];
+            int end = cut[1];
+            boolean sameCount = readings.size() == kanjis.size();
+            String context = keepsContextEmpty(name, index, o.emptyPercent) ? ""
+                    : lastCodePoints(before + join(kanjis, 0, start), cc);
+            String source = sameCount
+                    ? context + SEP_CHAR + join(readings, start, end)
+                    : context + SEP_CHAR + reading.replace("|", "");
+            String target = joinBar(kanjis, start, end);
+            counts.withContext += context.isEmpty() ? 0 : 1;
+            counts.cutInSentence += start > 0 ? 1 : 0;
+            String[] startTwin = null;
+            if (si == 0 && o.partialStartPercent > 0 && sameCount && start > 0
+                    && crc32("twinstart:" + name + ":" + index) % 100 < o.partialStartPercent) {
+                String[] c = partialStartOf(readings.get(start - 1), kanjis.get(start - 1), name, index);
+                if (c != null) {
+                    String twinContext = keepsContextEmpty(name, index, o.emptyPercent) ? ""
+                            : lastCodePoints(before + join(kanjis, 0, start - 1) + c[1], cc);
+                    List<String> ans = new ArrayList<>();
+                    ans.add(c[2]);
+                    ans.addAll(kanjis.subList(start, end));
+                    startTwin = new String[] {
+                        twinContext + SEP_CHAR + c[2] + join(readings, start, end),
+                        String.join("|", ans)};
+                }
+            }
+            before = lastCodePoints(before + kanji.replace("|", ""), 4 * cc);
+            out.write(source + "\t" + target + "\n");
+            counts.rows[si]++;
+            if (startTwin != null) {
+                out.write(startTwin[0] + "\t" + startTwin[1] + "\n");
+                counts.rows[si]++;
+                counts.partialStartRows++;
+            }
+            if (si == 0 && o.partialEndPercent > 0 && sameCount
+                    && crc32("twin:" + name + ":" + index) % 100 < o.partialEndPercent) {
+                String[] partial = partialEndOf(readings.get(end - 1), kanjis.get(end - 1), name, index);
+                if (partial != null) {
+                    String readingText = join(readings, start, end - 1) + partial[0];
+                    List<String> ans = new ArrayList<>(kanjis.subList(start, end - 1));
+                    ans.add(partial[1]);
+                    out.write(context + SEP_CHAR + readingText + "\t" + String.join("|", ans) + "\n");
+                    counts.rows[si]++;
+                    counts.partialRows++;
+                }
+            }
+        }
+    }
+
+    /**
+     * Prints the counts of the rows written.
+     *
+     * @param counts the counts
+     * @param o      the options
+     * @param stdout where the counts are printed
+     */
+    private static void printCounts(Counts counts, Options o, PrintStream stdout) {
+        long total = counts.rows[0] + counts.rows[1] + counts.rows[2];
+        for (int i = 0; i < 3; i++) {
+            stdout.print(SPLITS[i] + ": " + counts.chunks[i] + " chunks, " + counts.rows[i] + " rows\n");
+        }
+        stdout.print("rows marked skip (text before the cursor only): " + counts.skippedRows + "\n");
         if (o.contextChars > 0) {
-            stdout.print("rows with a non-empty text before the cursor: " + withContext + " of " + total + "\n");
-            stdout.print("rows that start inside the sentence: " + cutInSentence + " of " + total + "\n");
-            stdout.print("rows that stop inside the kana tail of the last bunsetsu: " + partialRows + "\n");
-            stdout.print("rows that start inside the kana tail of the bunsetsu before: " + partialStartRows + "\n");
+            stdout.print("rows with a non-empty text before the cursor: " + counts.withContext + " of " + total + "\n");
+            stdout.print("rows that start inside the sentence: " + counts.cutInSentence + " of " + total + "\n");
+            stdout.print("rows that stop inside the kana tail of the last bunsetsu: " + counts.partialRows + "\n");
+            stdout.print("rows that start inside the kana tail of the bunsetsu before: " + counts.partialStartRows
+                    + "\n");
         }
         stdout.flush();
     }
