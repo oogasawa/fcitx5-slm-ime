@@ -95,11 +95,20 @@ public final class CleanReadingsOp implements Operation {
     /** The body of clean_readings.main; the segmenter supplier is called once per worker thread. */
     public static void execute(Path pairsDir, Path outDir, Path kanjidic, Path jmdict, int workers, int limit,
             Supplier<Segmenter> segmenters, PrintStream stdout) throws Exception {
+        execute(pairsDir, outDir, "", kanjidic, jmdict, workers, limit, segmenters, stdout);
+    }
+
+    /**
+     * As {@link #execute(Path, Path, Path, Path, int, int, Supplier, PrintStream)}, for the pairs files whose names
+     * begin with {@code prefix} only; the log of the changes is {@code PREFIXchanges.tsv}.
+     */
+    public static void execute(Path pairsDir, Path outDir, String prefix, Path kanjidic, Path jmdict, int workers,
+            int limit, Supplier<Segmenter> segmenters, PrintStream stdout) throws Exception {
         Files.createDirectories(outDir);
         List<String> names;
         try (Stream<Path> listing = Files.list(pairsDir)) {
             names = new ArrayList<>(listing.map(p -> p.getFileName().toString())
-                    .filter(n -> n.endsWith("_pairs.tsv")).toList());
+                    .filter(n -> n.startsWith(prefix) && n.endsWith("_pairs.tsv")).toList());
         }
         names.sort((a, b) -> compareCodePoints(a, b));
         if (limit != 0) {
@@ -111,7 +120,7 @@ public final class CleanReadingsOp implements Operation {
 
         Map<String, Long> total = new LinkedHashMap<>();
         try (BufferedWriter log = new BufferedWriter(new OutputStreamWriter(
-                Files.newOutputStream(outDir.resolve("changes.tsv")), StandardCharsets.UTF_8))) {
+                Files.newOutputStream(outDir.resolve(prefix + "changes.tsv")), StandardCharsets.UTF_8))) {
             ThreadLocal<ReadingCleaner> cleaners = ThreadLocal
                     .withInitial(() -> new ReadingCleaner(readings, words, segmenters.get()));
             ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, workers));

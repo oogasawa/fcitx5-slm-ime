@@ -13,8 +13,13 @@ public class ChunkList {
     private final Deque<Path> left = new ArrayDeque<>();
 
     public ChunkList(List<Path> chunks, Path outDir) {
+        this(chunks, outDir, "");
+    }
+
+    /** The chunks whose pairs, named with {@code prefix} (see {@link MakePairs#pairsOf(Path, Path, String)}), are not there. */
+    public ChunkList(List<Path> chunks, Path outDir, String prefix) {
         for (Path chunk : chunks) {
-            if (!Files.exists(MakePairs.pairsOf(chunk, outDir))) {
+            if (!Files.exists(MakePairs.pairsOf(chunk, outDir, prefix))) {
                 left.add(chunk);
             }
         }

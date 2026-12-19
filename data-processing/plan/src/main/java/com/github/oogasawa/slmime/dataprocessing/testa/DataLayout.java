@@ -2,38 +2,37 @@ package com.github.oogasawa.slmime.dataprocessing.testa;
 
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Origin;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
+import com.github.oogasawa.slmime.dataprocessing.plan.type.Strategy;
 
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Where the data sets are: the directory structure of a run, and the data sets that already exist.
+ * The names and places of the data sets; the only place where they are decided. See the document
+ * "データの名前と置き場所を決めるクラス DataLayout" ({@code SlmImeDataLayout_261219_oo01}).
  *
- * <p>A data set is named by its three axes: origin ({@link Origin}), purpose ({@link Purpose}) and form
- * ({@link Form}). In a run, each data set has one directory under the root:</p>
+ * <p>There is one layout for each origin, {@link WikipediaDataLayout} and {@link Fineweb2DataLayout}. The form
+ * ({@link Form}) names the directory, and the strategy ({@link Strategy}) and the purpose ({@link Purpose}) name the
+ * file:</p>
  * <pre>
- * ROOT/
- *   wikipedia/                     origin
- *     2-pair-intermediate/         form, before the data are divided by purpose
- *     eval/                        purpose
- *       3-bunsetsu/                form
- *       4-dict-fixed-bunsetsu/
- *     train/ ...  valid/ ...
- *   fineweb2/ ...
- *   benchmark/
- *     wikipedia-5M_test-A.tsv
- *     wikipedia-5M_test-B.tsv
+ * ROOT/wikipedia/
+ *   1-original/              all.xml.bz2
+ *   2-pair-intermediate/     wiki_0000000.tsv ...                       strategy1-train.tsv ... strategy1-all.tsv ...
+ *   3-bunsetsu/              strategy1-wiki_0000000_pairs.tsv ...       strategy1-train.tsv ...
+ *   4-dict-fixed-bunsetsu/   strategy1-wiki_0000000_pairs.tsv ...  strategy1-changes.tsv  strategy1-train.tsv ...
+ *   5-context/               strategy1-train.tsv ...
+ *   6-hint/                  strategy1-train.tsv ...
  * </pre>
  *
  * <p>{@link #EXISTING} and {@link #BENCHMARKS} list the data sets made before this layout, at the places they are now.
  * Only places that were checked are listed: each count was taken from the files themselves on 2026-12-17.</p>
  */
-public final class DataLayout {
+public abstract sealed class DataLayout permits WikipediaDataLayout, Fineweb2DataLayout {
 
     /** Axis "form" of the data sets, (1) to (6); {@link #dirName} is the directory of the form. */
     public enum Form {
-        RAW("1-raw"),
+        ORIGINAL("1-original"),
         PAIR_INTERMEDIATE("2-pair-intermediate"),
         BUNSETSU("3-bunsetsu"),
         DICT_FIXED_BUNSETSU("4-dict-fixed-bunsetsu"),
@@ -47,57 +46,75 @@ public final class DataLayout {
         }
     }
 
+    /** The name under which test-A, {@code file(STRATEGY1, DICT_FIXED_BUNSETSU, EVAL)} of Wikipedia, is published. */
     public static final String TEST_A = "wikipedia-5M_test-A.tsv";
 
+    /** The name under which test-B is published. */
     public static final String TEST_B = "wikipedia-5M_test-B.tsv";
 
     private final Path root;
 
-    public DataLayout(Path root) {
+    DataLayout(Path root) {
         this.root = root;
     }
+
+    /** The layout of an origin under {@code root}. */
+    public static DataLayout of(Origin origin, Path root) {
+        return switch (origin) {
+            case WIKIPEDIA -> new WikipediaDataLayout(root);
+            case FINEWEB2 -> new Fineweb2DataLayout(root);
+        };
+    }
+
+    /** The directory of the origin under the root: {@code wikipedia}, {@code fineweb2}. */
+    abstract String originDir();
+
+    /** The beginning of the names of the chunks: {@code wiki_}, {@code fw_}. */
+    abstract String chunkPrefix();
+
+    /** The name of the file of the original data in {@code 1-original}. */
+    abstract String originalName();
 
     public Path root() {
         return root;
     }
 
-    /** The directory of an origin: {@code ROOT/wikipedia}, {@code ROOT/fineweb2}. */
-    public Path dir(Origin origin) {
-        return root.resolve(dirName(origin));
+    /** The directory of a form: {@code ROOT/wikipedia/3-bunsetsu}. */
+    public Path dir(Form form) {
+        return root.resolve(originDir()).resolve(form.dirName);
     }
 
-    /** The directory of a form before the data are divided by purpose: {@code ROOT/wikipedia/2-pair-intermediate}. */
-    public Path dir(Origin origin, Form form) {
-        return dir(origin).resolve(form.dirName);
+    /** The file of the original data: {@code ROOT/wikipedia/1-original/all.xml.bz2}. */
+    public Path original() {
+        return dir(Form.ORIGINAL).resolve(originalName());
     }
 
-    /** The directory of a form of one purpose: {@code ROOT/wikipedia/eval/3-bunsetsu}. */
-    public Path dir(Origin origin, Purpose purpose, Form form) {
-        return dir(origin).resolve(dirName(purpose)).resolve(form.dirName);
+    /** The name of a chunk of pair-intermediate data: {@code wiki_0000010.tsv} for 10. */
+    public String chunkName(int index) {
+        return String.format(Locale.ROOT, "%s%07d.tsv", chunkPrefix(), index);
     }
 
-    /** The directory of the benchmark files: {@code ROOT/benchmark}. */
-    public Path benchmarks() {
-        return root.resolve("benchmark");
+    /** What begins the names of the files of a strategy: {@code strategy1-}. */
+    public static String prefix(Strategy strategy) {
+        return strategy.fileName + "-";
     }
 
-    public Path testA() {
-        return benchmarks().resolve(TEST_A);
+    /** The name of the bunsetsu data of a chunk: {@code strategy1-wiki_0000010_pairs.tsv} for {@code wiki_0000010.tsv}. */
+    public String pairsName(Strategy strategy, Path chunk) {
+        return prefix(strategy) + chunk.getFileName().toString().replaceFirst("\\.tsv$", "") + "_pairs.tsv";
     }
 
-    public Path testB() {
-        return benchmarks().resolve(TEST_B);
+    /** The record of the readings fixed with the dictionary: {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/strategy1-changes.tsv}. */
+    public Path changes(Strategy strategy) {
+        return dir(Form.DICT_FIXED_BUNSETSU).resolve(prefix(strategy) + "changes.tsv");
     }
 
-    public static String dirName(Origin origin) {
-        return switch (origin) {
-            case WIKIPEDIA -> "wikipedia";
-            case FINEWEB2 -> "fineweb2";
-        };
-    }
-
-    public static String dirName(Purpose purpose) {
-        return purpose.name().toLowerCase(Locale.ROOT);
+    /** The file of a strategy, form (2) to (6) and purpose: {@code ROOT/wikipedia/3-bunsetsu/strategy1-eval.tsv}. */
+    public Path file(Strategy strategy, Form form, Purpose purpose) {
+        if (form == Form.ORIGINAL) {
+            throw new IllegalArgumentException("the original data has one file, original()");
+        }
+        return dir(form).resolve(prefix(strategy) + purpose.name().toLowerCase(Locale.ROOT) + ".tsv");
     }
 
     /**
@@ -127,10 +144,10 @@ public final class DataLayout {
 
     public static final List<Location> EXISTING = List.of(
             new Location("192.168.5.13", "~/kkime_termdict/jawiki-latest-pages-articles.xml.bz2",
-                    Origin.WIKIPEDIA, null, Form.RAW, 1,
+                    Origin.WIKIPEDIA, null, Form.ORIGINAL, 1,
                     "the dump jawiki-20260701-pages-articles.xml.bz2, md5 47a1bdd67666e2554e9012919bc5ed4a"),
             new Location("192.168.5.22", "~/kkime_termdict/jawiki-latest-pages-articles.xml.bz2",
-                    Origin.WIKIPEDIA, null, Form.RAW, 1, "the same dump as on 192.168.5.13"),
+                    Origin.WIKIPEDIA, null, Form.ORIGINAL, 1, "the same dump as on 192.168.5.13"),
             new Location("192.168.5.12", "~/works/fcitx5-slm-ime/data/wikipedia/wiki_input_all/",
                     Origin.WIKIPEDIA, null, Form.PAIR_INTERMEDIATE, 50_586,
                     "all chunks of the dump, 200 paragraphs each"),

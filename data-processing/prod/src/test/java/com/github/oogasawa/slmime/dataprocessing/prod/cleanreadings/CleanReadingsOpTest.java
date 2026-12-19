@@ -88,4 +88,22 @@ class CleanReadingsOpTest {
         assertEquals(true, Files.exists(out.resolve("wiki_0000001_pairs.tsv")));
         assertEquals(false, Files.exists(out.resolve("wiki_0000002_pairs.tsv")));
     }
+
+    @Test
+    void aPrefixTakesTheChunksOfOneStrategyAndNamesTheLog(@TempDir Path tmp) throws Exception {
+        Path in = Files.createDirectories(tmp.resolve("in"));
+        Path pairsIn = CheckerTest.resource("pairs-in");
+        Files.copy(pairsIn.resolve("wiki_0000001_pairs.tsv"), in.resolve("strategy1-wiki_0000001_pairs.tsv"));
+        Files.copy(pairsIn.resolve("wiki_0000002_pairs.tsv"), in.resolve("strategy2-wiki_0000002_pairs.tsv"));
+        Path out = tmp.resolve("out");
+        CleanReadingsOp.execute(in, out, "strategy1-", CheckerTest.resource("kanjidic2-mini.xml.gz"),
+                CheckerTest.resource("jmdict-mini.tsv"), 1, 0, CleanReadingsOpTest::stub,
+                new PrintStream(new ByteArrayOutputStream()));
+        try (var files = Files.list(out)) {
+            assertEquals(List.of("strategy1-changes.tsv", "strategy1-wiki_0000001_pairs.tsv"),
+                    files.map(f -> f.getFileName().toString()).sorted().toList());
+        }
+        assertEquals(-1L, Files.mismatch(CheckerTest.resource("expected").resolve("wiki_0000001_pairs.tsv"),
+                out.resolve("strategy1-wiki_0000001_pairs.tsv")));
+    }
 }

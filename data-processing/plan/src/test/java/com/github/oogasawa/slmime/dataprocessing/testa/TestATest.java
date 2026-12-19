@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.github.oogasawa.slmime.dataprocessing.plan.type.Origin;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
 
 import java.io.IOException;
@@ -54,7 +53,7 @@ class TestATest {
 
     /** A language model that writes a reading of "よみ" for every row, and records the chunks it was given. */
     static TestA.BunsetsuMaker fakeLlm(List<String> given) {
-        return (chunks, outDir) -> {
+        return (chunks, outDir, prefix) -> {
             Files.createDirectories(outDir);
             for (Path chunk : chunks) {
                 given.add(chunk.getFileName().toString());
@@ -65,24 +64,22 @@ class TestATest {
                     out.append("よみ\t").append(f[1]).append('\t').append(f[2]).append('\t').append(chunk.getFileName())
                             .append('\n');
                 }
-                String name = chunk.getFileName().toString().replace(".tsv", "_pairs.tsv");
+                String name = prefix + chunk.getFileName().toString().replace(".tsv", "_pairs.tsv");
                 Files.writeString(outDir.resolve(name), out);
             }
-            return outDir;
         };
     }
 
     /** A dictionary that changes "よみ" to "読み", and records the files it was given. */
     static TestA.DictionaryFix fakeDictionary(List<String> given) {
-        return (bunsetsuDir, outDir) -> {
+        return (bunsetsuDir, outDir, prefix) -> {
             Files.createDirectories(outDir);
             try (Stream<Path> files = Files.list(bunsetsuDir)) {
-                for (Path f : files.sorted().toList()) {
+                for (Path f : files.filter(f -> f.getFileName().toString().startsWith(prefix)).sorted().toList()) {
                     given.add(f.getFileName().toString());
                     Files.writeString(outDir.resolve(f.getFileName()), Files.readString(f).replace("よみ", "読み"));
                 }
             }
-            return outDir;
         };
     }
 
@@ -90,19 +87,19 @@ class TestATest {
     void onlyTheEvaluationChunkGoesThroughTheModelAndIntoTestA() throws Exception {
         List<String> toLlm = new ArrayList<>();
         List<String> toDictionary = new ArrayList<>();
-        DataLayout work = new DataLayout(tmp.resolve("work"));
+        WikipediaDataLayout work = new WikipediaDataLayout(tmp.resolve("work"));
 
         Path testA = TestA.fromDump(dump(tmp), work, 1, fakeLlm(toLlm), fakeDictionary(toDictionary));
 
-        Path pairIntermediate = work.dir(Origin.WIKIPEDIA, DataLayout.Form.PAIR_INTERMEDIATE);
+        Path pairIntermediate = work.dir(DataLayout.Form.PAIR_INTERMEDIATE);
         try (Stream<Path> chunks = Files.list(pairIntermediate)) {
             assertEquals(320, chunks.count());
         }
         assertEquals("hiragana\tkanji\tpage\n\t記事0の段落0です。\t1\n\t東京都の話です\t1\n",
                 Files.readString(pairIntermediate.resolve("wiki_0000000.tsv")));
         assertEquals(List.of("wiki_0000000.tsv"), toLlm);
-        assertEquals(List.of("wiki_0000000_pairs.tsv"), toDictionary);
-        assertEquals(tmp.resolve("work/benchmark/wikipedia-5M_test-A.tsv"), testA);
+        assertEquals(List.of("strategy1-wiki_0000000_pairs.tsv"), toDictionary);
+        assertEquals(tmp.resolve("work/wikipedia/4-dict-fixed-bunsetsu/strategy1-eval.tsv"), testA);
         assertEquals(HEADING
                 + "読み\t記事0の段落0です。\t1\twiki_0000000.tsv\n"
                 + "読み\t東京都の話です\t1\twiki_0000000.tsv\n", Files.readString(testA));
@@ -112,6 +109,8 @@ class TestATest {
     void theNameAloneDecidesTheEvaluationChunks() {
         assertTrue(TestA.isEvaluation(Path.of("wiki_0000000.tsv")));
         assertTrue(TestA.isEvaluation(Path.of("dir/wiki_0000000_pairs.tsv")));
+        assertTrue(TestA.isEvaluation(Path.of("dir/strategy1-wiki_0000000_pairs.tsv")));
+        assertFalse(TestA.isEvaluation(Path.of("dir/strategy1-wiki_0000313_pairs.tsv")));
         assertEquals(Purpose.EVAL, TestA.purposeOf(Path.of("wiki_0000313.tsv")));
         assertFalse(TestA.isEvaluation(Path.of("wiki_0000313_pairs.tsv")));
         assertEquals(Purpose.VALID, TestA.purposeOf(Path.of("wiki_0000087.tsv")));
@@ -127,7 +126,7 @@ class TestATest {
         }
         Files.writeString(fixed.resolve("changes.tsv"), "not a chunk\n");
 
-        Path testA = TestA.fromDictFixedBunsetsu(fixed, new DataLayout(tmp.resolve("work")));
+        Path testA = TestA.fromDictFixedBunsetsu(fixed, new WikipediaDataLayout(tmp.resolve("work")));
 
         assertEquals(HEADING + "よ\twiki_0000000\t1\tx\n" + "よ\twiki_0000465\t1\tx\n" + "よ\twiki_0000825\t1\tx\n",
                 Files.readString(testA));
@@ -141,9 +140,9 @@ class TestATest {
         }
         List<String> toDictionary = new ArrayList<>();
 
-        Path testA = TestA.fromBunsetsu(bunsetsu, new DataLayout(tmp.resolve("work")), fakeDictionary(toDictionary));
+        Path testA = TestA.fromBunsetsu(bunsetsu, new WikipediaDataLayout(tmp.resolve("work")), fakeDictionary(toDictionary));
 
-        assertEquals(List.of("wiki_0000000_pairs.tsv"), toDictionary);
+        assertEquals(List.of("strategy1-wiki_0000000_pairs.tsv"), toDictionary);
         assertEquals(HEADING + "読み\twiki_0000000\t1\tx\n", Files.readString(testA));
     }
 }
