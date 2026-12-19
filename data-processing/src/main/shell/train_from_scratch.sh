@@ -137,7 +137,7 @@ stage_dicts() {
     fi
     if [ ! -e "$D/jmdict_pairs.tsv" ]; then
         log "dicts: JMdict and JMnedict"
-        python3 "$PY_SRC/prep/download_jmdict.py" --out "$D/jmdict_pairs.tsv"
+        java -cp "$(corpus_jar)" com.github.oogasawa.slmime.dataprocessing.corpus.JmdictPairs "$D/jmdict_pairs.tsv"
     fi
 }
 

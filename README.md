@@ -252,7 +252,7 @@ units that differ; it changes nothing.
 
 ```bash
 curl -O http://www.edrdg.org/kanjidic/kanjidic2.xml.gz
-python3 data-processing/src/main/python/prep/download_jmdict.py --out jmdict_pairs.tsv
+java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.JmdictPairs jmdict_pairs.tsv
 java --enable-native-access=ALL-UNNAMED -jar PROD_JAR clean-readings PAIRS_DIR CLEAN_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv \
         --sudachi-dict SUDACHI_SYSTEM_DIC --workers 12
 ```

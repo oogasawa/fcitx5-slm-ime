@@ -80,6 +80,9 @@ public class WikiTextExtractor {
                 new BufferedInputStream(Files.newInputStream(dump), 1 << 20), true);
             XMLInputFactory f = XMLInputFactory.newInstance();
             f.setProperty(XMLInputFactory.IS_COALESCING, Boolean.TRUE);
+            // The whole dump is far larger than the JDK's default entity size limits; 0 means no limit.
+            f.setProperty("jdk.xml.maxGeneralEntitySizeLimit", "0");
+            f.setProperty("jdk.xml.totalEntitySizeLimit", "0");
             try {
                 r = f.createXMLStreamReader(new BufferedInputStream(in, 1 << 20), "UTF-8");
             } catch (XMLStreamException e) {

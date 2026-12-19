@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Makes the pairs of one chunk after another, with its own connection to the language model. The steps of a chunk are
@@ -23,20 +24,14 @@ public class ChunkMaker {
 
     private final String url;
     private final String model;
-    private final Path outDir;
-    private final String prefix;
+    private final Function<Path, Path> pairsOf;
     private final String tag;
 
-    public ChunkMaker(String url, String model, Path outDir, String tag) {
-        this(url, model, outDir, "", tag);
-    }
-
-    /** A maker whose pairs are named with {@code prefix} (see {@link MakePairs#pairsOf(Path, Path, String)}). */
-    public ChunkMaker(String url, String model, Path outDir, String prefix, String tag) {
+    /** A maker that writes the pairs of a chunk to {@code pairsOf.apply(chunk)}. */
+    public ChunkMaker(String url, String model, Function<Path, Path> pairsOf, String tag) {
         this.url = url;
         this.model = model;
-        this.outDir = outDir;
-        this.prefix = prefix;
+        this.pairsOf = pairsOf;
         this.tag = tag;
     }
 
@@ -63,7 +58,7 @@ public class ChunkMaker {
 
     /** The pairs of one chunk; false when none were made. */
     public boolean make(Path chunk) {
-        Path out = MakePairs.pairsOf(chunk, outDir, prefix);
+        Path out = pairsOf.apply(chunk);
         Path part = out.resolveSibling(out.getFileName() + "." + tag + ".tmp");
         log("START " + chunk.getFileName());
         try {

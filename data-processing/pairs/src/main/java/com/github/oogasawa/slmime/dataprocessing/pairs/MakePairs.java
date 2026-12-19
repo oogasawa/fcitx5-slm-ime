@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /**
  * Has a language model write the pairs of a reading and a sentence, both cut into phrasal units (bunsetsu), for the
@@ -27,13 +28,8 @@ public final class MakePairs {
 
     /** The file of the pairs of a chunk. */
     public static Path pairsOf(Path chunk, Path outDir) {
-        return pairsOf(chunk, outDir, "");
-    }
-
-    /** The file of the pairs of a chunk, its name preceded by {@code prefix}: {@code PREFIXCHUNK_pairs.tsv}. */
-    public static Path pairsOf(Path chunk, Path outDir, String prefix) {
         String name = chunk.getFileName().toString().replaceFirst("\\.tsv$", "");
-        return outDir.resolve(prefix + name + "_pairs.tsv");
+        return outDir.resolve(name + "_pairs.tsv");
     }
 
     public static void main(String[] args) throws IOException {
@@ -59,20 +55,22 @@ public final class MakePairs {
      * chunks at a time; returns the number of chunks made.
      */
     public static int make(String url, String model, int workers, List<Path> chunks, Path outDir) throws IOException {
-        return make(url, model, workers, chunks, outDir, "");
+        Files.createDirectories(outDir);
+        return make(url, model, workers, chunks, chunk -> pairsOf(chunk, outDir));
     }
 
-    /** As {@link #make(String, String, int, List, Path)}, with the names of the pairs preceded by {@code prefix}. */
-    public static int make(String url, String model, int workers, List<Path> chunks, Path outDir, String prefix)
-            throws IOException {
-        Files.createDirectories(outDir);
+    /**
+     * Makes the pairs of every chunk at {@code pairsOf.apply(chunk)}, the caller deciding the names, for the chunks
+     * whose pairs are not there yet; returns the number of chunks made.
+     */
+    public static int make(String url, String model, int workers, List<Path> chunks, Function<Path, Path> pairsOf) {
         ActorSystem system = new ActorSystem("pairs", workers);
         try {
-            ActorRef<ChunkList> list = system.actorOf("chunks", new ChunkList(chunks, outDir, prefix));
+            ActorRef<ChunkList> list = system.actorOf("chunks", new ChunkList(chunks, pairsOf));
             System.out.println("chunks to make: " + list.ask(ChunkList::size).join() + " of " + chunks.size());
             List<CompletableFuture<Integer>> makers = new ArrayList<>();
             for (int i = 1; i <= workers; i++) {
-                ActorRef<ChunkMaker> maker = system.actorOf("maker-" + i, new ChunkMaker(url, model, outDir, prefix, "w" + i));
+                ActorRef<ChunkMaker> maker = system.actorOf("maker-" + i, new ChunkMaker(url, model, pairsOf, "w" + i));
                 makers.add(maker.ask(m -> m.drain(list)));
             }
             int made = makers.stream().mapToInt(CompletableFuture::join).sum();

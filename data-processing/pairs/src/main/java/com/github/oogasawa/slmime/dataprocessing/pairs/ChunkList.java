@@ -6,20 +6,17 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 /** The chunks still to be made into pairs, handed out one at a time. A chunk whose pairs are there is left out. */
 public class ChunkList {
 
     private final Deque<Path> left = new ArrayDeque<>();
 
-    public ChunkList(List<Path> chunks, Path outDir) {
-        this(chunks, outDir, "");
-    }
-
-    /** The chunks whose pairs, named with {@code prefix} (see {@link MakePairs#pairsOf(Path, Path, String)}), are not there. */
-    public ChunkList(List<Path> chunks, Path outDir, String prefix) {
+    /** The chunks whose pairs, at {@code pairsOf.apply(chunk)}, are not there. */
+    public ChunkList(List<Path> chunks, Function<Path, Path> pairsOf) {
         for (Path chunk : chunks) {
-            if (!Files.exists(MakePairs.pairsOf(chunk, outDir, prefix))) {
+            if (!Files.exists(pairsOf.apply(chunk))) {
                 left.add(chunk);
             }
         }
