@@ -236,6 +236,24 @@ public final class Strategy2 {
     }
 
     /**
+     * Runs step 7 on the training data and the training-loss data that step 6 already wrote under {@code root}:
+     * {@code ROOT/fineweb2/4-dict-fixed-bunsetsu/strategy2-train.tsv} and {@code strategy2-valid.tsv}.
+     *
+     * @param root  the root directory of the data sets
+     * @param testA the benchmark test data of Wikipedia, test-A
+     * @param testB the benchmark test data of FineWeb-2, test-B
+     * @return the context data
+     * @throws IOException if a file cannot be read or written
+     */
+    public static SplitContextDataAB runStep7(Path root, Path testA, Path testB) throws IOException {
+        Strategy2 strategy2 = new Strategy2(new WikipediaDataLayout(root), new Fineweb2DataLayout(root),
+                new DictionaryLayout(root), QWEN_BUNSETSU_DIR, DICT_FIXED_DIR);
+        return strategy2.step7(new SplitDictFixedBunsetsuAB(
+                strategy2.fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.TRAIN),
+                strategy2.fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.VALID), testA, testB));
+    }
+
+    /**
      * Step 2: takes the samples {@link #SAMPLES} of FineWeb-2 as hiragana-kanji pair intermediate data.
      *
      * <p>Each sample is written to its own directory {@code outDir/<sample>/}: the chunks {@code fw_NNNNNNN.tsv},

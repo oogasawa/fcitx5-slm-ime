@@ -3,11 +3,12 @@ package com.github.oogasawa.slmime.dataprocessing.prod.buildcontextdata;
 import com.github.oogasawa.slmime.dataprocessing.prod.PyRandom;
 
 import java.io.BufferedWriter;
+import java.io.Closeable;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
+import java.io.Reader;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -115,56 +116,150 @@ public final class ContextDataBuilder {
 
     /** Reads a file as Python's text mode does: strict UTF-8, and \r\n and \r become \n. */
     static List<String> readLines(Path path) throws IOException {
-        byte[] bytes = Files.readAllBytes(path);
-        String text;
-        try {
-            text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
-        } catch (CharacterCodingException e) {
-            throw new IOException("not valid UTF-8: " + path, e);
-        }
         List<String> lines = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        boolean pending = false;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c == '\r') {
-                if (i + 1 < text.length() && text.charAt(i + 1) == '\n') {
-                    i++;
-                }
-                lines.add(cur.toString());
-                cur.setLength(0);
-                pending = false;
-            } else if (c == '\n') {
-                lines.add(cur.toString());
-                cur.setLength(0);
-                pending = false;
-            } else {
-                cur.append(c);
-                pending = true;
+        try (LineReader in = new LineReader(path)) {
+            for (String line = in.next(); line != null; line = in.next()) {
+                lines.add(line);
             }
-        }
-        if (pending) {
-            lines.add(cur.toString());
         }
         return lines;
     }
 
-    /** {@code rows_of}: (reading with '|', kanji with '|', page, skip) in the order of the file. */
+    /**
+     * Reads the lines of a file one at a time, as Python's text mode does: strict UTF-8, and \r\n, \r and \n end a
+     * line. The last line is returned only if it is not empty. A file of any size can be read.
+     */
+    static final class LineReader implements Closeable {
+        private final Reader reader;
+        private final char[] buffer = new char[1 << 16];
+        private int length;
+        private int position;
+        private final StringBuilder cur = new StringBuilder();
+
+        /**
+         * Opens a file.
+         *
+         * @param path the file
+         * @throws IOException if the file cannot be opened
+         */
+        LineReader(Path path) throws IOException {
+            this.reader = new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT));
+        }
+
+        /** Returns the next char, or -1 at the end of the file. */
+        private int read() throws IOException {
+            if (position == length) {
+                length = reader.read(buffer);
+                position = 0;
+                if (length <= 0) {
+                    length = 0;
+                    return -1;
+                }
+            }
+            return buffer[position++];
+        }
+
+        /** Returns the next char without taking it, or -1 at the end of the file. */
+        private int peek() throws IOException {
+            int c = read();
+            if (c >= 0) {
+                position--;
+            }
+            return c;
+        }
+
+        /**
+         * Returns the next line, without its end.
+         *
+         * @return the line, or null at the end of the file
+         * @throws IOException if the file cannot be read or is not valid UTF-8
+         */
+        String next() throws IOException {
+            cur.setLength(0);
+            while (true) {
+                int c = read();
+                if (c < 0) {
+                    return cur.length() > 0 ? cur.toString() : null;
+                }
+                if (c == '\r') {
+                    if (peek() == '\n') {
+                        read();
+                    }
+                    return cur.toString();
+                }
+                if (c == '\n') {
+                    return cur.toString();
+                }
+                cur.append((char) c);
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            reader.close();
+        }
+    }
+
+    /**
+     * Reads the rows of a file one at a time, as {@link #rowsOf(Path)} reads them: the heading line and the lines that
+     * have no reading or no kanji text are passed over.
+     */
+    static final class RowReader implements Closeable {
+        private final LineReader lines;
+
+        /**
+         * Opens a file.
+         *
+         * @param path the file
+         * @throws IOException if the file cannot be opened
+         */
+        RowReader(Path path) throws IOException {
+            this.lines = new LineReader(path);
+        }
+
+        /**
+         * Returns the next row.
+         *
+         * @return the row, or null at the end of the file
+         * @throws IOException if the file cannot be read or is not valid UTF-8
+         */
+        Row next() throws IOException {
+            for (String line = lines.next(); line != null; line = lines.next()) {
+                List<String> columns = pySplit(line, '\t');
+                if (columns.size() < 2 || columns.get(0).equals("hiragana")) {
+                    continue;
+                }
+                String reading = pyStrip(columns.get(0));
+                String kanji = pyStrip(columns.get(1));
+                if (reading.isEmpty() || kanji.isEmpty()) {
+                    continue;
+                }
+                return new Row(reading, kanji, columns.size() > 2 ? columns.get(2) : "",
+                        columns.size() > 3 ? columns.get(3) : "", columns.size() > 4 && columns.get(4).equals("skip"));
+            }
+            return null;
+        }
+
+        @Override
+        public void close() throws IOException {
+            lines.close();
+        }
+    }
+
+    /**
+     * {@code rows_of}: (reading with '|', kanji with '|', page, skip) in the order of the file.
+     *
+     * @param path the file
+     * @return the rows
+     * @throws IOException if the file cannot be read or is not valid UTF-8
+     */
     public static List<Row> rowsOf(Path path) throws IOException {
         List<Row> rows = new ArrayList<>();
-        for (String line : readLines(path)) {
-            List<String> columns = pySplit(line, '\t');
-            if (columns.size() < 2 || columns.get(0).equals("hiragana")) {
-                continue;
+        try (RowReader in = new RowReader(path)) {
+            for (Row row = in.next(); row != null; row = in.next()) {
+                rows.add(row);
             }
-            String reading = pyStrip(columns.get(0));
-            String kanji = pyStrip(columns.get(1));
-            if (reading.isEmpty() || kanji.isEmpty()) {
-                continue;
-            }
-            rows.add(new Row(reading, kanji, columns.size() > 2 ? columns.get(2) : "",
-                    columns.size() > 3 ? columns.get(3) : "", columns.size() > 4 && columns.get(4).equals("skip")));
         }
         return rows;
     }
@@ -353,23 +448,37 @@ public final class ContextDataBuilder {
             throws IOException {
         int si = indexOfSplit(split);
         Counts counts = new Counts();
-        List<Row> rows = rowsOf(pairsFile);
-        try (BufferedWriter out = new BufferedWriter(new OutputStreamWriter(
-                Files.newOutputStream(outFile), StandardCharsets.UTF_8), 1 << 16)) {
-            int from = 0;
-            while (from < rows.size()) {
-                String source = rows.get(from).source();
+        try (RowReader in = new RowReader(pairsFile);
+                BufferedWriter out = new BufferedWriter(new OutputStreamWriter(
+                        Files.newOutputStream(outFile), StandardCharsets.UTF_8), 1 << 16)) {
+            Row next = in.next();
+            while (next != null) {
+                String source = next.source();
                 if (!isChunkName(source)) {
                     throw new IllegalArgumentException("A row of " + pairsFile + " has no source chunk: " + source);
                 }
-                int to = from + 1;
-                while (to < rows.size() && (rows.get(to).source().equals(source)
-                        || !isChunkName(rows.get(to).source()) && chunkAfter(rows, to).equals(source))) {
-                    to++;
+                List<Row> chunk = new ArrayList<>();
+                List<Row> unnamed = new ArrayList<>();
+                chunk.add(next);
+                next = in.next();
+                while (next != null) {
+                    if (!isChunkName(next.source())) {
+                        unnamed.add(next);
+                    } else if (next.source().equals(source)) {
+                        chunk.addAll(unnamed);
+                        unnamed.clear();
+                        chunk.add(next);
+                    } else {
+                        break;
+                    }
+                    next = in.next();
                 }
                 String name = source.substring(0, source.length() - ".tsv".length()) + "_pairs.tsv";
-                writeChunk(name, rows.subList(from, to), si, o, out, counts);
-                from = to;
+                writeChunk(name, chunk, si, o, out, counts);
+                if (!unnamed.isEmpty()) {
+                    throw new IllegalArgumentException("A row of " + pairsFile + " has no source chunk: "
+                            + unnamed.get(0).source());
+                }
             }
         }
         printCounts(counts, o, stdout);
@@ -383,22 +492,6 @@ public final class ContextDataBuilder {
      */
     static boolean isChunkName(String source) {
         return source.endsWith(".tsv");
-    }
-
-    /**
-     * Returns the chunk name of the first row after {@code index} whose {@code source} column is a chunk name.
-     *
-     * @param rows  the rows of a file
-     * @param index the index of a row
-     * @return the chunk name, or an empty string if no later row has one
-     */
-    static String chunkAfter(List<Row> rows, int index) {
-        for (int i = index + 1; i < rows.size(); i++) {
-            if (isChunkName(rows.get(i).source())) {
-                return rows.get(i).source();
-            }
-        }
-        return "";
     }
 
     /**

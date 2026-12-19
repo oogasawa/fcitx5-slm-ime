@@ -108,4 +108,35 @@ class ContextDataBuilderTest {
         Files.write(p, "a\r\nb\rc\nd".getBytes(StandardCharsets.UTF_8));
         assertEquals(List.of("a", "b", "c", "d"), ContextDataBuilder.readLines(p));
     }
+
+    @Test void readLinesCrLfAcrossBufferEdge() throws IOException {
+        Path p = tmp.resolve("edge.txt");
+        String first = "x".repeat((1 << 16) - 1);
+        Files.write(p, (first + "\r\nb\n\n").getBytes(StandardCharsets.UTF_8));
+        assertEquals(List.of(first, "b", ""), ContextDataBuilder.readLines(p));
+    }
+
+    @Test void buildSplitKeepsUnnamedRowInItsChunk() throws IOException {
+        Path in = tmp.resolve("rows.tsv");
+        Files.write(in, ("hiragana\tkanji\tpage\tsource\n"
+                + "あ\t亜\t1\twiki_0000001.tsv\n"
+                + "い\t伊\t1\tshifted\n"
+                + "う\t宇\t1\twiki_0000001.tsv\n"
+                + "え\t江\t1\twiki_0000002.tsv\n").getBytes(StandardCharsets.UTF_8));
+        ContextDataBuilder.Options o = new ContextDataBuilder.Options();
+        java.io.ByteArrayOutputStream log = new java.io.ByteArrayOutputStream();
+        ContextDataBuilder.buildSplit(in, "valid", tmp.resolve("out.tsv"), o, new java.io.PrintStream(log, true,
+                StandardCharsets.UTF_8));
+        assertEquals(true, log.toString(StandardCharsets.UTF_8).contains("valid: 2 chunks, 4 rows"));
+    }
+
+    @Test void buildSplitRejectsUnnamedRowBetweenChunks() throws IOException {
+        Path in = tmp.resolve("bad.tsv");
+        Files.write(in, ("あ\t亜\t1\twiki_0000001.tsv\n"
+                + "い\t伊\t1\tshifted\n"
+                + "え\t江\t1\twiki_0000002.tsv\n").getBytes(StandardCharsets.UTF_8));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ContextDataBuilder
+                .buildSplit(in, "valid", tmp.resolve("bad-out.tsv"), new ContextDataBuilder.Options(),
+                        new java.io.PrintStream(new java.io.ByteArrayOutputStream(), true, StandardCharsets.UTF_8)));
+    }
 }

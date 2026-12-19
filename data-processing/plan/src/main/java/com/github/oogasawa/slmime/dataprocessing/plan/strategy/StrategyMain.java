@@ -18,6 +18,8 @@ import java.util.stream.Stream;
  * <ul>
  *   <li>{@code strategy2-data ROOT DICT_FIXED_DIR TEST_A TEST_B}: steps 6 and 7 of strategy 2 on the
  *       dictionary-fixed bunsetsu data that is already there ({@link Strategy2#runFromDictFixed}).</li>
+ *   <li>{@code strategy2-context ROOT TEST_A TEST_B}: step 7 of strategy 2 on the training data and the
+ *       training-loss data that step 6 already wrote under {@code ROOT} ({@link Strategy2#runStep7}).</li>
  *   <li>{@code strategy2-train ROOT}: step 8 of strategy 2 on the context data under {@code ROOT}.</li>
  *   <li>{@code strategy1-train ROOT}: step 8 of strategy 1 on the context data under {@code ROOT}.</li>
  *   <li>{@code help}: prints the commands.</li>
@@ -53,9 +55,12 @@ public final class StrategyMain {
      */
     public static int run(String[] args, PrintStream out) throws IOException, InterruptedException {
         String command = args.length == 0 ? "help" : args[0];
-        if (command.equals("strategy2-data") && args.length == 5) {
-            SplitContextDataAB context = Strategy2.runFromDictFixed(Path.of(args[1]), Path.of(args[2]),
-                    Path.of(args[3]), Path.of(args[4]), false);
+        if (command.equals("strategy2-data") && args.length == 5
+                || command.equals("strategy2-context") && args.length == 4) {
+            SplitContextDataAB context = command.equals("strategy2-data")
+                    ? Strategy2.runFromDictFixed(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]),
+                            Path.of(args[4]), false)
+                    : Strategy2.runStep7(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]));
             out.println("training data: " + context.training() + " rows=" + rows(context.training()));
             out.println("training-loss data: " + context.trainingLoss() + " rows=" + rows(context.trainingLoss()));
             out.println("test-B context data: " + context.benchmarkTestB() + " rows="
@@ -79,6 +84,7 @@ public final class StrategyMain {
         }
         out.println("Usage:");
         out.println("  strategy2-data ROOT DICT_FIXED_DIR TEST_A TEST_B   steps 6 and 7 of strategy 2");
+        out.println("  strategy2-context ROOT TEST_A TEST_B              step 7 of strategy 2 on step 6 output");
         out.println("  strategy2-train ROOT                              step 8 of strategy 2 (" + Strategy2.RUN_NAME
                 + ")");
         out.println("  strategy1-train ROOT                              step 8 of strategy 1 (" + Strategy1.RUN_NAME
