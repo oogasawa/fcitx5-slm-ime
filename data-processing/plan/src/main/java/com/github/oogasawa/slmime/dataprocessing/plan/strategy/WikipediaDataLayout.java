@@ -29,18 +29,17 @@ import java.util.Locale;
  *     └── strategy1-train.tsv …              hint.file(STRATEGY1, TRAIN)
  * </pre>
  *
- * <h2>The files of the strategies do not overlap</h2>
- * <p>No row of Wikipedia is kept in the files of two strategies. Where a strategy uses data of another strategy, it
- * reads the files of that strategy, and its own files hold only what it adds.</p>
+ * <h2>The files of a strategy are its own</h2>
+ * <p>Every strategy writes files named with its own name, so that the files of two strategies never meet even where
+ * they hold the same sentences of Wikipedia.</p>
  * <ul>
- * <li>Strategy 3 uses the 1/5 of strategy 1, written by Gemma 4, as it is, and adds the other 4/5. So the files of a
- * purpose of strategy 3 hold only the 4/5 and are named {@code strategy3-increment-train.tsv} and so on. <b>The
- * training data of strategy 3 is {@code strategy1-train.tsv} and {@code strategy3-increment-train.tsv} together</b>;
- * the same holds for valid and all. The chunk files of strategy 3 are the chunks of the 4/5 only, so their names,
- * {@code strategy3-wiki_0000001_pairs.tsv} and so on, never meet those of strategy 1.</li>
+ * <li>Strategy 3 makes all the chunks of Wikipedia again with Gemma 4 (31B), the 5/5, and does not use the files of
+ * strategy 1: its pair intermediate data, bunsetsu data and so on are its own files, named {@code strategy3-train.tsv},
+ * {@code strategy3-valid.tsv} and so on. The chunk files of strategy 3, {@code strategy3-wiki_0000001_pairs.tsv} and
+ * so on, never meet those of strategy 1.</li>
  * <li>Strategy 2 has its own files in every form. Its bunsetsu data is written by Qwen3.8, not by Gemma 4, and its
  * pair intermediate data for training is the whole of Wikipedia without the sentences of the evaluation data of
- * FineWeb-2, which is not strategy 1 and strategy 3 put together.</li>
+ * FineWeb-2.</li>
  * <li><b>Strategies 2 and 3 are evaluated with the evaluation data of strategy 1</b>
  * ({@code file(STRATEGY1, EVAL)} of each form); there is no evaluation file of strategy 2 or 3 of Wikipedia.</li>
  * </ul>
@@ -160,7 +159,7 @@ public final class WikipediaDataLayout {
          * @param strategy the strategy
          * @param purpose  the purpose
          * @return {@code ROOT/wikipedia/2-pair-intermediate/strategy1-train.tsv}; for strategy 3,
-         *         {@code strategy3-increment-train.tsv}
+         *         {@code strategy3-train.tsv} and so on
          * @throws IllegalArgumentException if the strategy is 2 or 3 and the purpose is evaluation
          */
         public Path file(Strategy strategy, Purpose purpose) {
@@ -198,7 +197,7 @@ public final class WikipediaDataLayout {
          * @param strategy the strategy
          * @param purpose  the purpose
          * @return {@code ROOT/wikipedia/3-bunsetsu/strategy1-train.tsv}; for strategy 3,
-         *         {@code strategy3-increment-train.tsv}
+         *         {@code strategy3-train.tsv} and so on
          * @throws IllegalArgumentException if the strategy is 2 or 3 and the purpose is evaluation
          */
         public Path file(Strategy strategy, Purpose purpose) {
@@ -244,7 +243,7 @@ public final class WikipediaDataLayout {
          * @param strategy the strategy
          * @param purpose  the purpose
          * @return {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/strategy1-eval.tsv}; for strategy 3,
-         *         {@code strategy3-increment-train.tsv} and so on
+         *         {@code strategy3-train.tsv} and so on
          * @throws IllegalArgumentException if the strategy is 2 or 3 and the purpose is evaluation
          */
         public Path file(Strategy strategy, Purpose purpose) {
@@ -268,7 +267,7 @@ public final class WikipediaDataLayout {
          * @param strategy the strategy
          * @param purpose  the purpose
          * @return {@code ROOT/wikipedia/5-context/strategy1-train.tsv}; for strategy 3,
-         *         {@code strategy3-increment-train.tsv}
+         *         {@code strategy3-train.tsv} and so on
          * @throws IllegalArgumentException if the strategy is 2 or 3 and the purpose is evaluation
          */
         public Path file(Strategy strategy, Purpose purpose) {
@@ -292,7 +291,7 @@ public final class WikipediaDataLayout {
          * @param strategy the strategy
          * @param purpose  the purpose
          * @return {@code ROOT/wikipedia/6-hint/strategy1-train.tsv}; for strategy 3,
-         *         {@code strategy3-increment-train.tsv}
+         *         {@code strategy3-train.tsv} and so on
          * @throws IllegalArgumentException if the strategy is 2 or 3 and the purpose is evaluation
          */
         public Path file(Strategy strategy, Purpose purpose) {
@@ -313,7 +312,7 @@ public final class WikipediaDataLayout {
             throw new IllegalArgumentException(
                     strategy + " is evaluated with the evaluation data of STRATEGY1; use file(STRATEGY1, EVAL)");
         }
-        String head = strategy == Strategy.STRATEGY3 ? strategy.fileName + "-increment" : strategy.fileName;
+        String head = strategy.fileName;
         return head + "-" + purpose.name().toLowerCase(Locale.ROOT) + ".tsv";
     }
 }

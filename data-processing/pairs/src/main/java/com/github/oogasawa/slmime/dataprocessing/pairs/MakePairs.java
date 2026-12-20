@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
@@ -33,8 +34,17 @@ public final class MakePairs {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length == 3) {
+            List<Endpoint> endpoints = Arrays.stream(args[0].split(",")).map(Endpoint::parse).toList();
+            List<Path> order = Files.readAllLines(Path.of(args[1])).stream()
+                    .filter(line -> !line.isBlank()).map(Path::of).toList();
+            Path dir = Path.of(args[2]);
+            Files.createDirectories(dir);
+            make(endpoints, order, chunk -> pairsOf(chunk, dir));
+            return;
+        }
         if (args.length != 5) {
-            System.err.println("usage: MakePairs URL MODEL WORKERS ORDER_FILE OUT_DIR");
+            System.err.println("usage: MakePairs URL MODEL WORKERS ORDER_FILE OUT_DIR  or  MakePairs URL=MODEL=WORKERS[,URL=MODEL=WORKERS...] ORDER_FILE OUT_DIR");
             System.exit(2);
         }
         String url = args[0];
@@ -64,14 +74,64 @@ public final class MakePairs {
      * whose pairs are not there yet; returns the number of chunks made.
      */
     public static int make(String url, String model, int workers, List<Path> chunks, Function<Path, Path> pairsOf) {
-        ActorSystem system = new ActorSystem("pairs", workers);
+        return make(List.of(new Endpoint(url, model, workers)), chunks, pairsOf);
+    }
+
+    /**
+     * A server that answers chat completions, and how many chunks are sent to it at a time.
+     *
+     * @param url     the chat completions URL of an OpenAI-compatible server
+     * @param model   the model name the server serves
+     * @param workers the number of chunks sent to this server at a time
+     */
+    public record Endpoint(String url, String model, int workers) {
+
+        /**
+         * Reads {@code URL=MODEL=WORKERS}, the form of the command-line argument.
+         *
+         * @param text the argument
+         * @return the endpoint
+         * @throws IllegalArgumentException if the text is not of that form
+         */
+        public static Endpoint parse(String text) {
+            String[] parts = text.split("=");
+            if (parts.length != 3 || parts[0].isBlank() || parts[1].isBlank()) {
+                throw new IllegalArgumentException("not URL=MODEL=WORKERS: " + text);
+            }
+            int workers = Integer.parseInt(parts[2].trim());
+            if (workers < 1) {
+                throw new IllegalArgumentException("WORKERS must be at least 1: " + text);
+            }
+            return new Endpoint(parts[0].trim(), parts[1].trim(), workers);
+        }
+    }
+
+    /**
+     * Makes the pairs of every chunk at {@code pairsOf.apply(chunk)} for the chunks whose pairs are not there yet,
+     * sending chunks to several servers at once: every endpoint has its own makers, and all makers take chunks from
+     * one list. A maker whose server stops answering gives up after three chunks in a row, and the other makers
+     * go on with the rest of the list.
+     *
+     * @param endpoints the servers, with the number of chunks sent to each at a time
+     * @param chunks    the chunks
+     * @param pairsOf   gives the file of the pairs of a chunk
+     * @return the number of chunks made
+     */
+    public static int make(List<Endpoint> endpoints, List<Path> chunks, Function<Path, Path> pairsOf) {
+        int total = endpoints.stream().mapToInt(Endpoint::workers).sum();
+        ActorSystem system = new ActorSystem("pairs", total);
         try {
             ActorRef<ChunkList> list = system.actorOf("chunks", new ChunkList(chunks, pairsOf));
             System.out.println("chunks to make: " + list.ask(ChunkList::size).join() + " of " + chunks.size());
             List<CompletableFuture<Integer>> makers = new ArrayList<>();
-            for (int i = 1; i <= workers; i++) {
-                ActorRef<ChunkMaker> maker = system.actorOf("maker-" + i, new ChunkMaker(url, model, pairsOf, "w" + i));
-                makers.add(maker.ask(m -> m.drain(list)));
+            int number = 0;
+            for (Endpoint endpoint : endpoints) {
+                for (int i = 0; i < endpoint.workers(); i++) {
+                    number++;
+                    ActorRef<ChunkMaker> maker = system.actorOf("maker-" + number,
+                            new ChunkMaker(endpoint.url(), endpoint.model(), pairsOf, "w" + number));
+                    makers.add(maker.ask(m -> m.drain(list)));
+                }
             }
             int made = makers.stream().mapToInt(CompletableFuture::join).sum();
             System.out.println("chunks made: " + made + ", left: " + list.ask(ChunkList::size).join());
