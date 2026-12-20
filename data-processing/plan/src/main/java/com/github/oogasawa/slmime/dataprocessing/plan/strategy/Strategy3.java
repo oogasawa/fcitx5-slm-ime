@@ -205,6 +205,21 @@ public final class Strategy3 {
     }
 
     /**
+     * Runs steps 7 and 8 on the checkpoint that step 6 wrote, {@link #TRAINING_JOB}'s {@code best.pt}: exports the
+     * weights and measures the accuracy on test-A and test-B.
+     *
+     * @param root the root directory
+     * @return the table of the accuracy, {@code ROOT/evaluation/metrics.tsv}
+     * @throws IOException          if a file cannot be read or written
+     * @throws InterruptedException if the export or the evaluation is interrupted
+     */
+    public static AccuracyTable runEvaluate(Path root) throws IOException, InterruptedException {
+        Strategy3 strategy3 = new Strategy3(root, null);
+        WeightFile weights = strategy3.step7(TRAINING_JOB.bestCheckpoint());
+        return strategy3.step8(weights, strategy3.contextFiles());
+    }
+
+    /**
      * Returns the chunks of the bunsetsu data in {@code ROOT/wikipedia/3-bunsetsu/}, named
      * {@code strategy3-wiki_NNNNNNN_pairs.tsv}.
      *
@@ -375,14 +390,24 @@ public final class Strategy3 {
      * @throws IOException if a file cannot be read or written
      */
     public SplitContextDataAB step5(SplitDictFixedBunsetsuAB split) throws IOException {
-        SplitContextDataAB context = new SplitContextDataAB(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
-                wiki.context.file(Strategy.STRATEGY3, Purpose.VALID), benchmarks.contextTestA(),
-                benchmarks.contextTestB());
+        SplitContextDataAB context = contextFiles();
         Files.createDirectories(wiki.context.dir);
         ContextDataBuilder.Options options = Strategy2.contextOptions();
         ContextDataBuilder.buildSplit(split.training(), "train", context.training(), options, System.out);
         ContextDataBuilder.buildSplit(split.trainingLoss(), "valid", context.trainingLoss(), options, System.out);
         return context;
+    }
+
+    /**
+     * Returns the places of the context data of strategy 3: its own training and training-loss files, and the context
+     * data of test-A and test-B.
+     *
+     * @return the context data, which need not exist yet
+     */
+    SplitContextDataAB contextFiles() {
+        return new SplitContextDataAB(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
+                wiki.context.file(Strategy.STRATEGY3, Purpose.VALID), benchmarks.contextTestA(),
+                benchmarks.contextTestB());
     }
 
     /**

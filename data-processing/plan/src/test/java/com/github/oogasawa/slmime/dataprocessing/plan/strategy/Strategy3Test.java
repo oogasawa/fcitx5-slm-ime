@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.oogasawa.slmime.dataprocessing.plan.data.DictFixedBunsetsuChunks;
+import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitContextDataAB;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitDictFixedBunsetsuAB;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Strategy;
@@ -114,8 +115,20 @@ class Strategy3Test {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         assertEquals(0, StrategyMain.run(new String[] {"help"}, new PrintStream(bytes, true, StandardCharsets.UTF_8)));
         String usage = bytes.toString(StandardCharsets.UTF_8);
-        for (String command : List.of("strategy3-pairs", "strategy3-dict", "strategy3-data", "strategy3-train")) {
+        for (String command : List.of("strategy3-pairs", "strategy3-dict", "strategy3-data", "strategy3-train",
+                "strategy3-eval")) {
             assertTrue(usage.contains(command), command);
         }
+    }
+
+    @Test
+    void evaluationUsesTheContextDataOfStep5AndTheCheckpointOfTheTrainingJob() {
+        Strategy3 strategy3 = new Strategy3(Path.of("/tmp/s3root"), null);
+        SplitContextDataAB files = strategy3.contextFiles();
+        WikipediaDataLayout wiki = new WikipediaDataLayout(Path.of("/tmp/s3root"));
+        assertEquals(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN), files.training());
+        assertEquals(wiki.context.file(Strategy.STRATEGY3, Purpose.VALID), files.trainingLoss());
+        assertEquals(new Strategy2DataLayout(Path.of("/tmp/s3root")).contextTestA(), files.benchmarkTestA());
+        assertTrue(Strategy3.TRAINING_JOB.bestCheckpoint().file().endsWith("checkpoints/strategy3-v2/best.pt"));
     }
 }

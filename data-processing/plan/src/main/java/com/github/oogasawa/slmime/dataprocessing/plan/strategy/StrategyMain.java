@@ -29,8 +29,8 @@ import java.util.stream.Stream;
  *       ({@link Strategy2#hintData}).</li>
  *   <li>{@code strategy2-v4-train ROOT}: step 8 of strategy 2 on the hint data under {@code ROOT}.</li>
  *   <li>{@code strategy3-pairs ROOT URL=MODEL=WORKERS[,...]}, {@code strategy3-dict ROOT},
- *       {@code strategy3-data ROOT TEST_A TEST_B}, {@code strategy3-train ROOT}: steps 1 and 2, step 3, steps 4 and 5
- *       and step 6 of strategy 3 ({@link Strategy3}).</li>
+ *       {@code strategy3-data ROOT TEST_A TEST_B}, {@code strategy3-train ROOT}, {@code strategy3-eval ROOT}: steps 1 and 2, step 3,
+ *       steps 4 and 5, step 6 and steps 7 and 8 of strategy 3 ({@link Strategy3}).</li>
  *   <li>{@code strategy1-train ROOT}: step 8 of strategy 1 on the context data under {@code ROOT}.</li>
  *   <li>{@code help}: prints the commands.</li>
  * </ul>
@@ -123,6 +123,10 @@ public final class StrategyMain {
             out.println("best checkpoint: " + Strategy3.runTrain(Path.of(args[1])).file());
             return 0;
         }
+        if (command.equals("strategy3-eval") && args.length == 2) {
+            out.println("accuracy table: " + Strategy3.runEvaluate(Path.of(args[1])).file());
+            return 0;
+        }
         out.println("Usage:");
         out.println("  strategy2-data ROOT TEST_A TEST_B                 steps 6 and 7 of strategy 2");
         out.println("  strategy2-context ROOT TEST_A TEST_B              step 7 of strategy 2 on step 6 output");
@@ -137,6 +141,8 @@ public final class StrategyMain {
         out.println("  strategy3-dict ROOT                               step 3 of strategy 3");
         out.println("  strategy3-data ROOT TEST_A TEST_B                 steps 4 and 5 of strategy 3");
         out.println("  strategy3-train ROOT                              step 6 of strategy 3 (" + Strategy3.RUN_NAME
+                + ")");
+        out.println("  strategy3-eval ROOT                               steps 7 and 8 of strategy 3 (" + Strategy3.RUN_NAME
                 + ")");
         out.println("  help                                              this list");
         return command.equals("help") ? 0 : 2;
