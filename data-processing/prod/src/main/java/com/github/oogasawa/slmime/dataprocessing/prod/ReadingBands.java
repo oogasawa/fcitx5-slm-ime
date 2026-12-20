@@ -6,6 +6,18 @@ import java.math.RoundingMode;
 /**
  * The counting that {@code accuracy-by-length} and {@code score-conversions} share: the bands of reading length,
  * the number of places to correct in one sentence, and the rounding of the printed numbers.
+ *
+ * <p>A band is a range of the reading length, counted in code points of the hiragana reading:
+ * {@code 20-29}, {@code 30-39}, {@code 40-49}, {@code 50-59} and {@code 60+}. A reading under 20 code points
+ * belongs to no band; it is counted only in the band {@code all}. The bands are computed from every row measured
+ * (no sampling per band).
+ *
+ * <p>The number of places in one sentence is the number of non-{@code equal} opcodes of
+ * {@code PySequenceMatcher.ofStrings(reference, output, false)}, i.e. the runs of differing characters, with the
+ * {@code |} marks removed from both strings. A sentence with 0 places is clean.
+ *
+ * <p>Printed numbers are rounded half-even ({@link RoundingMode#HALF_EVEN}) to 2 decimals (error rates and places
+ * per sentence) or 1 decimal (shares).
  */
 public final class ReadingBands {
 

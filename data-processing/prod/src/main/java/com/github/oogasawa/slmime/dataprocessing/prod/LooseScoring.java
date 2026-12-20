@@ -1,0 +1,143 @@
+package com.github.oogasawa.slmime.dataprocessing.prod;
+
+import java.text.Normalizer;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * The loose scoring "P3" of the benchmark: it counts the places to correct in a sentence like
+ * {@link ReadingBands#places(String, String)} (the strict scoring "P0"), but a place whose difference is only one of
+ * notation is not counted. It is a port of {@code score_variants.py} (pattern P3) of the FineWeb-2 comparison.
+ *
+ * <p>The steps are: (1) both texts are folded: NFKC normalisation (full and half width), then 『 and 』 become 「 and
+ * 」, the comma variants become 、, the full stop variants become 。, and 〜 and ～ become ~; (2) the opcodes of
+ * {@code PySequenceMatcher.ofStrings(reference, output, false)} other than {@code equal} are the places; (3) a place
+ * is not counted when its difference is of one of these kinds: width (full or half) of a character, a kanji numeral
+ * against a digit, hiragana against katakana, the long vowel mark present or absent, the long vowel mark against a
+ * vowel kana, punctuation, brackets and symbols, okurigana (a difference of hiragana only, right after a kanji), or a
+ * kana spelling against a kanji spelling. Any other place (different kanji, other characters) is counted.
+ */
+public final class LooseScoring {
+
+    private static final Pattern HIRAGANA = Pattern.compile("^[ぁ-ゖ]+$");
+    private static final Pattern KANJI = Pattern.compile("[一-鿿々〆]");
+    private static final Pattern VOWELS = Pattern.compile("[ーあいうえお]");
+    private static final Set<Integer> NUMERALS = Set.of((int) '〇', (int) '一', (int) '二', (int) '三', (int) '四',
+            (int) '五', (int) '六', (int) '七', (int) '八', (int) '九', (int) '十', (int) '百', (int) '千', (int) '万');
+
+    private LooseScoring() {
+    }
+
+    /** The difference kinds that the loose scoring does not count. */
+    private enum Kind {
+        WIDTH, NUMERAL, HIRA_KATA, LONG_MARK, LONG_VOWEL, SYMBOL, OKURIGANA, KANA_KANJI, KANJI, OTHER
+    }
+
+    /**
+     * The folded text (the {@code fold} function of {@code compare_systems.py}).
+     *
+     * @param text the text
+     * @return the text after NFKC and the replacement of the quotation marks, commas and full stops
+     */
+    public static String fold(String text) {
+        String n = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        StringBuilder sb = new StringBuilder(n.length());
+        n.codePoints().forEach(c -> sb.appendCodePoint(switch (c) {
+            case '『' -> '「';
+            case '』' -> '」';
+            case '，', ',' -> '、';
+            case '．', '.' -> '。';
+            case '〜', '～' -> '~';
+            default -> c;
+        }));
+        return sb.toString();
+    }
+
+    /**
+     * The number of places to correct under the loose scoring.
+     *
+     * @param reference the correct text without the bunsetsu marks
+     * @param output    the converted text without the bunsetsu marks
+     * @return the number of places that remain after the folding and the tolerated kinds
+     */
+    public static int places(String reference, String output) {
+        String ref = fold(reference);
+        String out = fold(output);
+        int[] r = ref.codePoints().toArray();
+        int[] o = out.codePoints().toArray();
+        int n = 0;
+        for (PySequenceMatcher.Opcode op : PySequenceMatcher.ofStrings(ref, out, false).getOpcodes()) {
+            if (op.tag().equals("equal")) {
+                continue;
+            }
+            Kind kind = classify(r, o, op.i1(), op.i2(), op.j1(), op.j2());
+            switch (kind) {
+                case WIDTH, NUMERAL, HIRA_KATA, LONG_MARK, LONG_VOWEL, SYMBOL, OKURIGANA, KANA_KANJI -> { }
+                default -> n++;
+            }
+        }
+        return n;
+    }
+
+    private static String text(int[] cps, int from, int to) {
+        return new String(cps, from, to - from);
+    }
+
+    private static String toKatakana(String s) {
+        StringBuilder sb = new StringBuilder();
+        s.codePoints().forEach(c -> sb.appendCodePoint('ぁ' <= c && c <= 'ゖ' ? c + 96 : c));
+        return sb.toString();
+    }
+
+    private static boolean alnum(int c) {
+        if (Character.isLetter(c) || Character.isDigit(c)) {
+            return true;
+        }
+        int t = Character.getType(c);
+        return t == Character.LETTER_NUMBER || t == Character.OTHER_NUMBER;
+    }
+
+    private static boolean isHiragana(String s) {
+        return HIRAGANA.matcher(s).find();
+    }
+
+    private static Kind classify(int[] r, int[] o, int a, int b, int c, int d) {
+        String x = text(r, a, b);
+        String y = text(o, c, d);
+        String xy = x + y;
+        if (Normalizer.normalize(x, Normalizer.Form.NFKC).equals(Normalizer.normalize(y, Normalizer.Form.NFKC))) {
+            return Kind.WIDTH;
+        }
+        boolean allNumeric = !x.isEmpty() && !y.isEmpty()
+                && xy.codePoints().allMatch(ch -> NUMERALS.contains(ch) || Character.isDigit(ch));
+        boolean hasNumeral = x.codePoints().anyMatch(NUMERALS::contains) || y.codePoints().anyMatch(NUMERALS::contains);
+        if (allNumeric && hasNumeral) {
+            return Kind.NUMERAL;
+        }
+        if (toKatakana(x).equals(toKatakana(y)) && !x.equals(y)) {
+            return Kind.HIRA_KATA;
+        }
+        if (x.replace("ー", "").equals(y.replace("ー", "")) && !x.equals(y)) {
+            return Kind.LONG_MARK;
+        }
+        if (VOWELS.matcher(x).replaceAll("").equals(VOWELS.matcher(y).replaceAll("")) && xy.contains("ー")) {
+            return Kind.LONG_VOWEL;
+        }
+        if (!xy.isEmpty() && xy.codePoints().allMatch(ch -> !alnum(ch) && !('ぁ' <= ch && ch <= 'ヺ')
+                && !KANJI.matcher(new String(Character.toChars(ch))).find())) {
+            return Kind.SYMBOL;
+        }
+        boolean afterKanji = a > 0 && KANJI.matcher(new String(Character.toChars(r[a - 1]))).lookingAt();
+        if ((x.isEmpty() || isHiragana(x)) && (y.isEmpty() || isHiragana(y)) && afterKanji) {
+            return Kind.OKURIGANA;
+        }
+        if ((isHiragana(x) && KANJI.matcher(y).find()) || (isHiragana(y) && KANJI.matcher(x).find())) {
+            return Kind.KANA_KANJI;
+        }
+        if (KANJI.matcher(x).find() && KANJI.matcher(y).find()) {
+            return Kind.KANJI;
+        }
+        return Kind.OTHER;
+    }
+}

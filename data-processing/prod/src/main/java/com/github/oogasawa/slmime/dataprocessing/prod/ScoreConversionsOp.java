@@ -14,27 +14,66 @@ import java.util.List;
 import java.util.logging.Logger;
 
 /**
- * Scores the output of one system on the rows of a benchmark and writes the metrics table: one line for all rows
- * ({@code band} = {@code all}) and one for each band of reading length (the bands of {@code accuracy-by-length}).
+ * Scores the output of one system on the rows of a benchmark and writes the metrics table.
  *
  * <p>Arguments: {@code --system NAME --benchmark NAME --reference SELECTED.tsv (--answers ANSWERS.jsonl |
- * --hypotheses HYP.tsv) --output METRICS.tsv [--no-boundary] [--hypotheses-out FILE]}. The reference is the
+ * --hypotheses HYP.tsv) --output METRICS.tsv [--no-boundary] [--hypotheses-out FILE] [--places-out FILE]}.
+ * The reference is the
  * {@code source TAB target} file written by {@code engine-requests} (or a plain {@code reading TAB target} file).
  * The answers are the lines of {@code conversion-dump} in the order of the requests; the output of a row is the
  * first candidate of every segment joined with {@code |}. A hypotheses file has {@code source TAB output} lines
  * (the dump of {@code greedy_check.py}) or the four columns {@code kana ref hyp cer} that {@code compare-systems}
  * writes; its rows are in the order of the reference. {@code --no-boundary} leaves the boundary column empty (for
- * systems that write no bunsetsu marks).
+ * systems that write no bunsetsu marks). {@code --places-out} writes, for every row, the strict and the loose
+ * number of places to correct ({@code strict TAB loose}), for checking against {@code score_variants.py}.
  *
- * <p>The table has the columns {@code system benchmark rows chars conversion_cer_percent exact_match_percent
- * boundary_cer_percent ms_per_row band errors_per_sentence clean_share_percent}.
+ * <h2>The table</h2>
+ * One line is written for every pair of a scoring and a band: the scorings are {@code strict} and {@code loose},
+ * the bands are {@code all} and the five bands of reading length of {@link ReadingBands}. A sentence is one row of
+ * the benchmark: its reading (the input), its reference (the correct conversion, bunsetsu marks {@code |} between
+ * the bunsetsu) and the output of the system. "Without marks" means the text with every {@code |} removed.
+ * The columns are:
+ * <ul>
+ * <li>{@code system}, {@code benchmark}: the names given by {@code --system} and {@code --benchmark}.</li>
+ * <li>{@code scoring}: {@code strict} counts every difference of characters ("P0" of the FineWeb-2 comparison).
+ *     {@code loose} does not count a difference of notation only ("P3", see {@link LooseScoring}); on {@code loose}
+ *     lines {@code conversion_cer_percent} and {@code boundary_cer_percent} are empty, because the loose scoring
+ *     counts places, not characters.</li>
+ * <li>{@code rows}: the number of sentences of the line. {@code chars}: the sum, over these sentences, of the
+ *     number of code points of the reference without marks.</li>
+ * <li>{@code conversion_cer_percent}: 100 times the sum of the edit distances (Levenshtein, one insertion,
+ *     deletion or substitution of a code point costs 1) between the output and the reference, both without marks,
+ *     divided by {@code chars}. It is pooled over the sentences, not the mean of per-sentence rates.</li>
+ * <li>{@code exact_match_percent}: 100 times the number of sentences whose output without marks equals the
+ *     reference without marks, divided by {@code rows}.</li>
+ * <li>{@code boundary_cer_percent}: the bunsetsu boundaries only. Every character of the output and of the
+ *     reference is replaced by one symbol and {@code |} stays; 100 times the sum of the edit distances between
+ *     these two strings, divided by the sum of the code points of the reference with marks. It is empty for Mozc
+ *     and Anthy (they write no bunsetsu marks, {@code --no-boundary}).</li>
+ * <li>{@code ms_per_row}: the mean time in milliseconds that the engine reports for one sentence (the {@code ms}
+ *     of {@code conversion-dump}, measured while several processes run at the same time); empty for Mozc and
+ *     Anthy.</li>
+ * <li>{@code band}: {@code all}, or the reading length in code points of the hiragana reading: {@code 20-29},
+ *     {@code 30-39}, {@code 40-49}, {@code 50-59}, {@code 60+}. A reading under 20 code points belongs to no
+ *     band; it is counted only in {@code all}.</li>
+ * <li>{@code errors_per_sentence}: the mean number of places to correct: the number of opcodes other than
+ *     {@code equal} of {@code PySequenceMatcher.ofStrings(reference, output, false)} (Python {@code difflib}),
+ *     that is the runs of differing characters, with the marks removed from both; under {@code loose} the places
+ *     of a tolerated notation difference are not counted.</li>
+ * <li>{@code clean_share_percent}: 100 times the share of sentences with no place to correct. Under {@code strict}
+ *     it equals {@code exact_match_percent}; under {@code loose} it is the share of sentences that are correct
+ *     except for notation, and {@code exact_match_percent} on a loose line has the same value.</li>
+ * </ul>
+ * The rates are rounded half to even to 2 decimals ({@code errors_per_sentence} and the CERs) or 1 decimal (the
+ * shares). The rows are chosen by {@link EngineRequestsOp}: every row, evenly spaced rows ({@code sampleN}), or up
+ * to N rows per band ({@code bandN}); the table does not say which, the file name does.
  */
 public final class ScoreConversionsOp implements Operation {
 
     private static final Logger LOG = Logger.getLogger(ScoreConversionsOp.class.getName());
 
     /** The header of the metrics table. */
-    public static final String HEADER = "system\tbenchmark\trows\tchars\tconversion_cer_percent\texact_match_percent"
+    public static final String HEADER = "system\tbenchmark\tscoring\trows\tchars\tconversion_cer_percent\texact_match_percent"
             + "\tboundary_cer_percent\tms_per_row\tband\terrors_per_sentence\tclean_share_percent";
 
     /** One scored sentence. {@code ms} is negative when the time is not known. */
@@ -48,7 +87,8 @@ public final class ScoreConversionsOp implements Operation {
     @Override
     public String usage() {
         return "--system NAME --benchmark NAME --reference SELECTED.tsv (--answers A.jsonl | --hypotheses H.tsv)"
-                + " --output METRICS.tsv [--no-boundary] [--hypotheses-out FILE]  writes the metrics table";
+                + " --output METRICS.tsv [--no-boundary] [--hypotheses-out FILE] [--places-out FILE]"
+                + "  writes the metrics table";
     }
 
     @Override
@@ -60,6 +100,7 @@ public final class ScoreConversionsOp implements Operation {
         Path hypotheses = null;
         Path output = null;
         Path hypothesesOut = null;
+        Path placesOut = null;
         boolean boundary = true;
         for (int i = 0; i < args.length; i++) {
             if (args[i].equals("--no-boundary")) {
@@ -76,6 +117,8 @@ public final class ScoreConversionsOp implements Operation {
                 answers = Path.of(args[++i]);
             } else if (args[i].equals("--hypotheses")) {
                 hypotheses = Path.of(args[++i]);
+            } else if (args[i].equals("--places-out")) {
+                placesOut = Path.of(args[++i]);
             } else if (args[i].equals("--output")) {
                 output = Path.of(args[++i]);
             } else if (args[i].equals("--hypotheses-out")) {
@@ -111,6 +154,16 @@ public final class ScoreConversionsOp implements Operation {
         if (hypothesesOut != null) {
             Files.writeString(hypothesesOut, dump, StandardCharsets.UTF_8);
         }
+        if (placesOut != null) {
+            StringBuilder places = new StringBuilder();
+            for (Row row : rows) {
+                String target = row.target().replace("|", "");
+                String out = row.output().replace("|", "");
+                places.append(ReadingBands.places(target, out)).append('\t').append(LooseScoring.places(target, out))
+                        .append('\n');
+            }
+            Files.writeString(placesOut, places, StandardCharsets.UTF_8);
+        }
         Files.writeString(output, table(system, benchmark, rows, boundary), StandardCharsets.UTF_8);
         LOG.info("scored " + rows.size() + " rows of " + system + " on " + benchmark);
         return 0;
@@ -119,6 +172,14 @@ public final class ScoreConversionsOp implements Operation {
     /** The metrics table: the header, the line for all rows, and a line for each band of reading length. */
     static String table(String system, String benchmark, List<Row> rows, boolean boundary) {
         StringBuilder sb = new StringBuilder(HEADER).append('\n');
+        for (String scoring : new String[] {"strict", "loose"}) {
+            appendGroups(sb, system, benchmark, scoring, rows, boundary);
+        }
+        return sb.toString();
+    }
+
+    private static void appendGroups(StringBuilder sb, String system, String benchmark, String scoring,
+            List<Row> rows, boolean boundary) {
         List<List<Row>> groups = new ArrayList<>();
         groups.add(rows);
         for (int b = 0; b < ReadingBands.count(); b++) {
@@ -132,12 +193,13 @@ public final class ScoreConversionsOp implements Operation {
         }
         for (int g = 0; g < groups.size(); g++) {
             String band = g == 0 ? "all" : ReadingBands.label(g - 1);
-            sb.append(line(system, benchmark, band, groups.get(g), boundary)).append('\n');
+            sb.append(line(system, benchmark, scoring, band, groups.get(g), boundary)).append('\n');
         }
-        return sb.toString();
     }
 
-    private static String line(String system, String benchmark, String band, List<Row> rows, boolean boundary) {
+    private static String line(String system, String benchmark, String scoring, String band, List<Row> rows,
+            boolean boundary) {
+        boolean loose = scoring.equals("loose");
         long chars = 0;
         long errors = 0;
         long exact = 0;
@@ -151,23 +213,24 @@ public final class ScoreConversionsOp implements Operation {
             String plainOutput = row.output().replace("|", "");
             errors += Py.editDistance(plainOutput, plainTarget);
             chars += plainTarget.codePointCount(0, plainTarget.length());
-            exact += plainOutput.equals(plainTarget) ? 1 : 0;
             boundaryErrors += Py.editDistance(marks(row.output()), marks(row.target()));
             boundaryChars += row.target().codePointCount(0, row.target().length());
-            int n = ReadingBands.places(plainTarget, plainOutput);
+            int n = loose ? LooseScoring.places(plainTarget, plainOutput)
+                    : ReadingBands.places(plainTarget, plainOutput);
             places += n;
             clean += n == 0 ? 1 : 0;
+            exact += (loose ? n == 0 : plainOutput.equals(plainTarget)) ? 1 : 0;
             ms += Math.max(row.ms(), 0);
         }
         boolean timed = !rows.isEmpty() && rows.get(0).ms() >= 0;
-        String conversion = chars == 0 ? "" : ReadingBands.fixed((double) errors / chars * 100, 2);
+        String conversion = loose || chars == 0 ? "" : ReadingBands.fixed((double) errors / chars * 100, 2);
         String exactMatch = rows.isEmpty() ? "" : ReadingBands.fixed((double) exact / rows.size() * 100, 1);
-        String boundaryCer = !boundary || boundaryChars == 0 ? ""
+        String boundaryCer = loose || !boundary || boundaryChars == 0 ? ""
                 : ReadingBands.fixed((double) boundaryErrors / boundaryChars * 100, 2);
         String perRow = !timed ? "" : ReadingBands.fixed(ms / rows.size(), 2);
         String perSentence = rows.isEmpty() ? "" : ReadingBands.fixed((double) places / rows.size(), 2);
         String cleanShare = rows.isEmpty() ? "" : ReadingBands.fixed((double) clean / rows.size() * 100, 1);
-        return String.join("\t", system, benchmark, String.valueOf(rows.size()), String.valueOf(chars), conversion,
+        return String.join("\t", system, benchmark, scoring, String.valueOf(rows.size()), String.valueOf(chars), conversion,
                 exactMatch, boundaryCer, perRow, band, perSentence, cleanShare);
     }
 

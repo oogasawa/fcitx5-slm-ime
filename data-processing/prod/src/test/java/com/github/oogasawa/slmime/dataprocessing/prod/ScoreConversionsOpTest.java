@@ -33,20 +33,20 @@ class ScoreConversionsOpTest {
         String[] lines = table.split("\n", -1);
         assertEquals(ScoreConversionsOp.HEADER, lines[0]);
         // all: 4 rows, 12 characters, 2 errors; 1 boundary error in 14 characters; 2 places, 2 clean sentences
-        assertEquals("s\ttest-A\t4\t12\t16.67\t50.0\t7.14\t\tall\t0.50\t50.0", lines[1]);
+        assertEquals("s\ttest-A\tstrict\t4\t12\t16.67\t50.0\t7.14\t\tall\t0.50\t50.0", lines[1]);
         // 20-29: ab|cd/ab|ce (1 error in 4) and abc/abcd (1 error in 3); 1 boundary error in 8; 1 place each
-        assertEquals("s\ttest-A\t2\t7\t28.57\t0.0\t12.50\t\t20-29\t1.00\t0.0", lines[2]);
-        assertEquals("s\ttest-A\t1\t2\t0.00\t100.0\t0.00\t\t30-39\t0.00\t100.0", lines[3]);
-        assertEquals("s\ttest-A\t0\t0\t\t\t\t\t40-49\t\t", lines[4]);
-        assertEquals("s\ttest-A\t0\t0\t\t\t\t\t50-59\t\t", lines[5]);
-        assertEquals("s\ttest-A\t0\t0\t\t\t\t\t60+\t\t", lines[6]);
-        assertEquals(8, lines.length);
+        assertEquals("s\ttest-A\tstrict\t2\t7\t28.57\t0.0\t12.50\t\t20-29\t1.00\t0.0", lines[2]);
+        assertEquals("s\ttest-A\tstrict\t1\t2\t0.00\t100.0\t0.00\t\t30-39\t0.00\t100.0", lines[3]);
+        assertEquals("s\ttest-A\tstrict\t0\t0\t\t\t\t\t40-49\t\t", lines[4]);
+        assertEquals("s\ttest-A\tstrict\t0\t0\t\t\t\t\t50-59\t\t", lines[5]);
+        assertEquals("s\ttest-A\tstrict\t0\t0\t\t\t\t\t60+\t\t", lines[6]);
+        assertEquals(14, lines.length);
     }
 
     @Test
     void noBoundaryLeavesTheColumnEmpty() {
         String table = ScoreConversionsOp.table("mozc", "test-B", List.of(row(20, "abc", "abd")), false);
-        assertEquals("mozc\ttest-B\t1\t3\t33.33\t0.0\t\t\tall\t1.00\t0.0", table.split("\n")[1]);
+        assertEquals("mozc\ttest-B\tstrict\t1\t3\t33.33\t0.0\t\t\tall\t1.00\t0.0", table.split("\n")[1]);
     }
 
     @Test
@@ -61,7 +61,7 @@ class ScoreConversionsOpTest {
         new ScoreConversionsOp().run(new String[] {"--system", "s", "--benchmark", "test-A", "--reference",
             reference.toString(), "--answers", answers.toString(), "--output", metrics.toString(),
             "--hypotheses-out", dump.toString()});
-        assertEquals("s\ttest-A\t1\t3\t0.00\t100.0\t0.00\t4.50\tall\t0.00\t100.0",
+        assertEquals("s\ttest-A\tstrict\t1\t3\t0.00\t100.0\t0.00\t4.50\tall\t0.00\t100.0",
                 Files.readAllLines(metrics).get(1));
         assertEquals("文脈\u001fきょうは\t今日|は\n", Files.readString(dump));
     }
@@ -75,7 +75,7 @@ class ScoreConversionsOpTest {
         Files.writeString(hyp, "kana\tref\thyp\tcer\nきょうは\t今日は\t京は\t0.333333\n", StandardCharsets.UTF_8);
         new ScoreConversionsOp().run(new String[] {"--system", "mozc", "--benchmark", "test-A", "--reference",
             reference.toString(), "--hypotheses", hyp.toString(), "--output", metrics.toString(), "--no-boundary"});
-        assertEquals("mozc\ttest-A\t1\t3\t66.67\t0.0\t\t\tall\t1.00\t0.0", Files.readAllLines(metrics).get(1));
+        assertEquals("mozc\ttest-A\tstrict\t1\t3\t66.67\t0.0\t\t\tall\t1.00\t0.0", Files.readAllLines(metrics).get(1));
     }
 
     @Test
@@ -87,6 +87,18 @@ class ScoreConversionsOpTest {
         Files.writeString(hyp, "kana\tref\thyp\tcer\nあい\t愛\t愛\t0.000000\n", StandardCharsets.UTF_8);
         new ScoreConversionsOp().run(new String[] {"--system", "anthy", "--benchmark", "test-A", "--reference",
             reference.toString(), "--hypotheses", hyp.toString(), "--output", metrics.toString(), "--no-boundary"});
-        assertEquals("anthy\ttest-A\t1\t1\t0.00\t100.0\t\t\tall\t0.00\t100.0", Files.readAllLines(metrics).get(1));
+        assertEquals("anthy\ttest-A\tstrict\t1\t1\t0.00\t100.0\t\t\tall\t0.00\t100.0", Files.readAllLines(metrics).get(1));
+    }
+
+    @Test
+    void looseScoringDoesNotCountNotationDifferences() {
+        // 今日は / 今日わ: one place for the strict scoring; the hiragana-only difference after a kanji is okurigana-like
+        List<ScoreConversionsOp.Row> rows = List.of(row(20, "今日|は", "今日|わ"), row(20, "漢字|を", "かんじ|を"),
+                row(20, "3|個", "三|個"), row(20, "猫|が", "犬|が"));
+        String[] lines = ScoreConversionsOp.table("s", "test-A", rows, true).split("\n", -1);
+        assertEquals("s\ttest-A\tstrict\t4\t10\t60.00\t0.0\t7.14\t\tall\t1.00\t0.0", lines[1]);
+        // loose: only 猫 / 犬 (different kanji) remains; the character rates are empty
+        assertEquals("s\ttest-A\tloose\t4\t10\t\t75.0\t\t\tall\t0.25\t75.0", lines[7]);
+        assertEquals("s\ttest-A\tloose\t4\t10\t\t75.0\t\t\t20-29\t0.25\t75.0", lines[8]);
     }
 }
