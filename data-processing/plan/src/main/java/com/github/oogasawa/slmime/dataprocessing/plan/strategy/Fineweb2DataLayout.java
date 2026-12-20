@@ -14,22 +14,22 @@ import java.util.Locale;
  * ├── 1-original/                            original
  * │   └── all.parquet                        original.allParquet()
  * ├── 2-pair-intermediate/                   pairIntermediate
- * │   ├── fw_0000000.tsv …                   pairIntermediate.chunk(0)
- * │   └── strategy2-train.tsv …              pairIntermediate.file(STRATEGY2, TRAIN)
+ * │   └── fw_0000000.tsv …                   pairIntermediate.chunk(0)
  * ├── 3-bunsetsu/                            bunsetsu
- * │   ├── strategy2-fw_0000000_pairs.tsv …   bunsetsu.chunk(STRATEGY2, 0)
- * │   └── strategy2-train.tsv …              bunsetsu.file(STRATEGY2, TRAIN)
+ * │   └── strategy2-fw_0000000_pairs.tsv …   bunsetsu.chunk(STRATEGY2, 0)
  * ├── 4-dict-fixed-bunsetsu/                 dictFixedBunsetsu
  * │   ├── strategy2-fw_0000000_pairs.tsv …   dictFixedBunsetsu.chunk(STRATEGY2, 0)
  * │   ├── strategy2-changes.tsv              dictFixedBunsetsu.changes(STRATEGY2)
- * │   └── strategy2-train.tsv …              dictFixedBunsetsu.file(STRATEGY2, TRAIN)
+ * │   └── strategy2-eval.tsv                 dictFixedBunsetsu.file(STRATEGY2, EVAL), test-B
  * ├── 5-context/                             context
- * │   └── strategy2-train.tsv …              context.file(STRATEGY2, TRAIN)
+ * │   └── strategy2-eval.tsv                 context.file(STRATEGY2, EVAL), test-B
  * └── 6-hint/                                hint
- *     └── strategy2-train.tsv …              hint.file(STRATEGY2, TRAIN)
+ *     └── strategy2-eval.tsv                 hint.file(STRATEGY2, EVAL), test-B
  * </pre>
  *
- * <p>Only strategy 2 uses FineWeb-2, so only strategy 2 has files here.</p>
+ * <p>Only strategy 2 uses FineWeb-2, so only strategy 2 has files here. The training data and the training-loss
+ * data of strategy 2 are made from Wikipedia and FineWeb-2 together, so they are not here: {@link Strategy2DataLayout}
+ * places them in {@code ROOT/strategy2/}.</p>
  */
 public final class Fineweb2DataLayout {
 

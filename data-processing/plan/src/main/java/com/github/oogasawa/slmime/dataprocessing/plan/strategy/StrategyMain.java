@@ -16,8 +16,8 @@ import java.util.stream.Stream;
  *
  * <p>Commands:</p>
  * <ul>
- *   <li>{@code strategy2-data ROOT DICT_FIXED_DIR TEST_A TEST_B}: steps 6 and 7 of strategy 2 on the
- *       dictionary-fixed bunsetsu data that is already there ({@link Strategy2#runFromDictFixed}).</li>
+ *   <li>{@code strategy2-data ROOT TEST_A TEST_B}: steps 6 and 7 of strategy 2 on the dictionary-fixed bunsetsu
+ *       data that is already under {@code ROOT} ({@link Strategy2#runFromDictFixed}).</li>
  *   <li>{@code strategy2-context ROOT TEST_A TEST_B}: step 7 of strategy 2 on the training data and the
  *       training-loss data that step 6 already wrote under {@code ROOT} ({@link Strategy2#runStep7}).</li>
  *   <li>{@code strategy2-train ROOT}: step 8 of strategy 2 on the context data under {@code ROOT}.</li>
@@ -55,11 +55,9 @@ public final class StrategyMain {
      */
     public static int run(String[] args, PrintStream out) throws IOException, InterruptedException {
         String command = args.length == 0 ? "help" : args[0];
-        if (command.equals("strategy2-data") && args.length == 5
-                || command.equals("strategy2-context") && args.length == 4) {
+        if ((command.equals("strategy2-data") || command.equals("strategy2-context")) && args.length == 4) {
             SplitContextDataAB context = command.equals("strategy2-data")
-                    ? Strategy2.runFromDictFixed(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]),
-                            Path.of(args[4]), false)
+                    ? Strategy2.runFromDictFixed(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]), false)
                     : Strategy2.runStep7(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]));
             out.println("training data: " + context.training() + " rows=" + rows(context.training()));
             out.println("training-loss data: " + context.trainingLoss() + " rows=" + rows(context.trainingLoss()));
@@ -68,10 +66,9 @@ public final class StrategyMain {
             return 0;
         }
         if (command.equals("strategy2-train") && args.length == 2) {
-            Fineweb2DataLayout fineweb2 = new Fineweb2DataLayout(Path.of(args[1]));
-            Checkpoint best = Strategy2.TRAINING_JOB.submitAndWait(
-                    fineweb2.context.file(Strategy.STRATEGY2, Purpose.TRAIN),
-                    fineweb2.context.file(Strategy.STRATEGY2, Purpose.VALID));
+            Strategy2DataLayout layout = new Strategy2DataLayout(Path.of(args[1]));
+            Checkpoint best = Strategy2.TRAINING_JOB.submitAndWait(layout.context(Purpose.TRAIN),
+                    layout.context(Purpose.VALID));
             out.println("best checkpoint: " + best.file());
             return 0;
         }
@@ -83,7 +80,7 @@ public final class StrategyMain {
             return 0;
         }
         out.println("Usage:");
-        out.println("  strategy2-data ROOT DICT_FIXED_DIR TEST_A TEST_B   steps 6 and 7 of strategy 2");
+        out.println("  strategy2-data ROOT TEST_A TEST_B                 steps 6 and 7 of strategy 2");
         out.println("  strategy2-context ROOT TEST_A TEST_B              step 7 of strategy 2 on step 6 output");
         out.println("  strategy2-train ROOT                              step 8 of strategy 2 (" + Strategy2.RUN_NAME
                 + ")");

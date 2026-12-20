@@ -14,7 +14,6 @@ import com.github.oogasawa.slmime.dataprocessing.plan.ops.BunsetsuRows;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.B200TrainingJob;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.TrainingSettings;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
-import com.github.oogasawa.slmime.dataprocessing.plan.type.Strategy;
 import com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.SampleByLengthOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.SelectPagesOp;
@@ -29,9 +28,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -44,8 +46,11 @@ import java.util.stream.Stream;
  * row groups it needs from Hugging Face, at the fixed revision {@value #FINEWEB2_REVISION}, with HTTP range requests.
  * The document has no step 3. Steps 9 and 10 are mocks and do nothing yet.</p>
  *
- * <p>The readings that Qwen3.8 wrote (step 4) are not made again: step 4 takes them from the directory where the
- * Qwen3.8 job wrote them. Step 5 fixes only the chunks whose dictionary-fixed bunsetsu data is not there yet.</p>
+ * <p>The readings that Qwen3.8 wrote (step 4) are not made again: step 4 takes them from where
+ * {@link Strategy2DataLayout} places them. Step 5 fixes only the chunks whose dictionary-fixed bunsetsu data is not
+ * there yet.</p>
+ *
+ * <p>All data is placed by {@link Strategy2DataLayout}; this class asks it and nothing else.</p>
  *
  * <p>The first model of strategy 2 is version 2: it learns the context data, without dictionary hints.</p>
  */
@@ -59,13 +64,6 @@ public final class Strategy2 {
 
     /** The revision of FineWeb-2 on Hugging Face that every sample was taken from; it has been {@code main} since 2025-10-27. */
     public static final String FINEWEB2_REVISION = "af9c13333eb981300149d5ca60a8e9d659b276b9";
-
-    /** The directory, on at022vm02, where the Qwen3.8 job wrote the bunsetsu data of 176,417 chunks. */
-    public static final Path QWEN_BUNSETSU_DIR = Path.of(System.getProperty("user.home"), "kkime-b200", "wiki",
-            "wiki_pairs");
-
-    /** The directory, on at022vm02, of the dictionary-fixed bunsetsu data of the 176,417 chunks. */
-    public static final Path DICT_FIXED_DIR = Path.of(System.getProperty("user.home"), "slm-ime-prep", "clean");
 
     /** The number of threads of {@code clean-readings}, few enough not to take all the cores of the computer. */
     public static final int CLEAN_READINGS_WORKERS = 8;
@@ -133,79 +131,49 @@ public final class Strategy2 {
     /** The name of a chunk of the hiragana-kanji pair intermediate data. */
     private static final Pattern CHUNK_NAME = Pattern.compile("(wiki|fw)_\\d{7}\\.tsv");
 
-    /** The name of a chunk of the bunsetsu data and the dictionary-fixed bunsetsu data. */
-    private static final Pattern PAIRS_NAME = Pattern.compile("(wiki|fw)_\\d{7}_pairs\\.tsv");
-
     /** The logger of strategy 2. */
     private static final Logger logger = Logger.getLogger(Strategy2.class.getName());
 
-    /** The names and places of the data sets of Wikipedia. */
-    private final WikipediaDataLayout wiki;
-
-    /** The names and places of the data sets of FineWeb-2, and of the data of strategy 2 that mixes the two. */
-    private final Fineweb2DataLayout fineweb2;
-
-    /** The dictionaries that step 5 uses, which are downloaded only when step 5 has a chunk to fix. */
-    private final DictionaryLayout dictionaries;
-
-    /** The bunsetsu data that the Qwen3.8 job wrote, {@code <chunk>_pairs.tsv}. */
-    private final Path qwenBunsetsuDir;
-
-    /** The dictionary-fixed bunsetsu data, {@code <chunk>_pairs.tsv}. */
-    private final Path dictFixedDir;
+    /** The places of all data of strategy 2. */
+    private final Strategy2DataLayout layout;
 
     /**
      * Creates strategy 2.
      *
-     * @param wiki            the names and places of the data sets of Wikipedia
-     * @param fineweb2        the names and places of the data sets of FineWeb-2
-     * @param dictionaries    the place of the dictionaries that step 5 uses
-     * @param qwenBunsetsuDir the bunsetsu data that the Qwen3.8 job wrote
-     * @param dictFixedDir    the dictionary-fixed bunsetsu data, which step 5 adds to
+     * @param layout the places of all data of strategy 2
      */
-    public Strategy2(WikipediaDataLayout wiki, Fineweb2DataLayout fineweb2, DictionaryLayout dictionaries,
-            Path qwenBunsetsuDir, Path dictFixedDir) {
-        this.wiki = wiki;
-        this.fineweb2 = fineweb2;
-        this.dictionaries = dictionaries;
-        this.qwenBunsetsuDir = qwenBunsetsuDir;
-        this.dictFixedDir = dictFixedDir;
+    public Strategy2(Strategy2DataLayout layout) {
+        this.layout = layout;
     }
 
     /**
-     * Runs the steps of strategy 2 in order with the data sets under {@link Fineweb2DataLayout#DEFAULT_ROOT} and the
-     * bunsetsu data of {@link #QWEN_BUNSETSU_DIR} and {@link #DICT_FIXED_DIR}.
+     * Runs the steps of strategy 2 in order with the data sets under {@link Fineweb2DataLayout#DEFAULT_ROOT}.
      *
      * @throws IOException          if a step fails to read or write its data
      * @throws InterruptedException if a step is interrupted
      */
     public static void run() throws IOException, InterruptedException {
-        run(Fineweb2DataLayout.DEFAULT_ROOT, QWEN_BUNSETSU_DIR, DICT_FIXED_DIR);
+        run(Fineweb2DataLayout.DEFAULT_ROOT);
     }
 
     /**
      * Runs the steps of strategy 2 in order. The Wikipedia chunks are those of step 2 of strategy 1, all of them; the
      * benchmark test data test-A is the one of step 6 of strategy 1, and test-B is
-     * {@code ROOT/fineweb2/4-dict-fixed-bunsetsu/strategy2-eval.tsv}, made by
-     * {@link #writeTestB(Path, Path, Path, PrintStream)}.
+     * {@link Strategy2DataLayout#dictFixedBunsetsuTestB()}, made by {@link #writeTestB(Path, Path, Path, PrintStream)}.
      *
-     * @param root            the root directory, such as {@code ~/tmp/strategy2} for a test
-     * @param qwenBunsetsuDir the bunsetsu data that the Qwen3.8 job wrote
-     * @param dictFixedDir    the dictionary-fixed bunsetsu data
+     * @param root the root directory, such as {@code ~/tmp/strategy2} for a test
      * @throws IOException          if a step fails to read or write its data
      * @throws InterruptedException if a step is interrupted
      */
-    public static void run(Path root, Path qwenBunsetsuDir, Path dictFixedDir)
-            throws IOException, InterruptedException {
-        Strategy2 strategy2 = new Strategy2(new WikipediaDataLayout(root), new Fineweb2DataLayout(root),
-                new DictionaryLayout(root), qwenBunsetsuDir, dictFixedDir);
-        PairIntermediateChunks fineweb2 = strategy2.step2(strategy2.fineweb2.pairIntermediate.dir);
+    public static void run(Path root) throws IOException, InterruptedException {
+        Strategy2DataLayout layout = new Strategy2DataLayout(root);
+        Strategy2 strategy2 = new Strategy2(layout);
+        PairIntermediateChunks fineweb2 = strategy2.step2(layout.fineweb2PairIntermediateDir());
         PairIntermediateChunks wikipedia = strategy2.wikipediaChunks();
         BunsetsuChunks bunsetsu = strategy2.step4(wikipedia, fineweb2);
         DictFixedBunsetsuChunks fixed = strategy2.step5(bunsetsu);
-        SplitDictFixedBunsetsuAB split = strategy2.step6(fixed,
-                strategy2.wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.EVAL),
-                strategy2.fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.EVAL));
+        SplitDictFixedBunsetsuAB split = strategy2.step6(fixed, layout.dictFixedBunsetsuTestA(),
+                layout.dictFixedBunsetsuTestB());
         SplitContextDataAB context = strategy2.step7(split);
         Checkpoint checkpoint = strategy2.step8(context);
         WeightFile weights = strategy2.step9(checkpoint);
@@ -213,23 +181,23 @@ public final class Strategy2 {
     }
 
     /**
-     * Runs steps 6 to 8 on the dictionary-fixed bunsetsu data that is already there, all chunks of {@code dictFixedDir}:
-     * the readings of Qwen3.8 and their fixing are not made again.
+     * Runs steps 6 to 8 on the dictionary-fixed bunsetsu data that is already there, all chunks that
+     * {@link Strategy2DataLayout#dictFixedBunsetsuChunks()} finds: the readings of Qwen3.8 and their fixing are not
+     * made again.
      *
-     * @param root         the root directory of the data sets that steps 6 and 7 write
-     * @param dictFixedDir the dictionary-fixed bunsetsu data, such as {@link #DICT_FIXED_DIR}
-     * @param testA        the benchmark test data of Wikipedia, test-A
-     * @param testB        the benchmark test data of FineWeb-2, test-B
-     * @param train        whether to submit the training job after step 7
+     * @param root  the root directory of the data sets
+     * @param testA the benchmark test data of Wikipedia, test-A
+     * @param testB the benchmark test data of FineWeb-2, test-B
+     * @param train whether to submit the training job after step 7
      * @return the context data
      * @throws IOException          if a step fails to read or write its data
      * @throws InterruptedException if the training is interrupted
      */
-    public static SplitContextDataAB runFromDictFixed(Path root, Path dictFixedDir, Path testA, Path testB,
-            boolean train) throws IOException, InterruptedException {
-        Strategy2 strategy2 = new Strategy2(new WikipediaDataLayout(root), new Fineweb2DataLayout(root),
-                new DictionaryLayout(root), QWEN_BUNSETSU_DIR, dictFixedDir);
-        DictFixedBunsetsuChunks fixed = new DictFixedBunsetsuChunks(list(dictFixedDir, PAIRS_NAME));
+    public static SplitContextDataAB runFromDictFixed(Path root, Path testA, Path testB, boolean train)
+            throws IOException, InterruptedException {
+        Strategy2DataLayout layout = new Strategy2DataLayout(root);
+        Strategy2 strategy2 = new Strategy2(layout);
+        DictFixedBunsetsuChunks fixed = new DictFixedBunsetsuChunks(layout.dictFixedBunsetsuChunks());
         SplitContextDataAB context = strategy2.step7(strategy2.step6(fixed, testA, testB));
         if (train) {
             strategy2.step8(context);
@@ -239,7 +207,7 @@ public final class Strategy2 {
 
     /**
      * Runs step 7 on the training data and the training-loss data that step 6 already wrote under {@code root}:
-     * {@code ROOT/fineweb2/4-dict-fixed-bunsetsu/strategy2-train.tsv} and {@code strategy2-valid.tsv}.
+     * {@code ROOT/strategy2/4-dict-fixed-bunsetsu/strategy2-train.tsv} and {@code strategy2-valid.tsv}.
      *
      * @param root  the root directory of the data sets
      * @param testA the benchmark test data of Wikipedia, test-A
@@ -248,11 +216,9 @@ public final class Strategy2 {
      * @throws IOException if a file cannot be read or written
      */
     public static SplitContextDataAB runStep7(Path root, Path testA, Path testB) throws IOException {
-        Strategy2 strategy2 = new Strategy2(new WikipediaDataLayout(root), new Fineweb2DataLayout(root),
-                new DictionaryLayout(root), QWEN_BUNSETSU_DIR, DICT_FIXED_DIR);
-        return strategy2.step7(new SplitDictFixedBunsetsuAB(
-                strategy2.fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.TRAIN),
-                strategy2.fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.VALID), testA, testB));
+        Strategy2DataLayout layout = new Strategy2DataLayout(root);
+        return new Strategy2(layout).step7(new SplitDictFixedBunsetsuAB(layout.dictFixedBunsetsu(Purpose.TRAIN),
+                layout.dictFixedBunsetsu(Purpose.VALID), testA, testB));
     }
 
     /**
@@ -344,9 +310,10 @@ public final class Strategy2 {
      * @throws IOException if there is no chunk; run step 2 of strategy 1 first
      */
     public PairIntermediateChunks wikipediaChunks() throws IOException {
-        List<Path> chunks = list(wiki.pairIntermediate.dir, CHUNK_NAME);
+        Path dir = layout.wikipediaPairIntermediateDir();
+        List<Path> chunks = list(dir, CHUNK_NAME);
         if (chunks.isEmpty()) {
-            throw new IOException("No Wikipedia chunk in " + wiki.pairIntermediate.dir + "; run step 2 of strategy 1");
+            throw new IOException("No Wikipedia chunk in " + dir + "; run step 2 of strategy 1");
         }
         return new PairIntermediateChunks(chunks);
     }
@@ -354,9 +321,10 @@ public final class Strategy2 {
     /**
      * Step 4: takes the bunsetsu data that Qwen3.8 wrote on B200 for the chunks of Wikipedia and FineWeb-2.
      *
-     * <p>Qwen3.8 is not run here: its readings were written by the Qwen3.8 job into {@code qwenBunsetsuDir}, as
-     * {@code wiki_0000010_pairs.tsv} for the chunk {@code wiki_0000010.tsv}. This step checks that every chunk has
-     * its bunsetsu data there.</p>
+     * <p>Qwen3.8 is not run here: the readings that the Qwen3.8 job wrote are where
+     * {@link Strategy2DataLayout#bunsetsuChunk(Path)} places them, such as
+     * {@code ROOT/wikipedia/3-bunsetsu/strategy2-wiki_0000010_pairs.tsv} for the chunk {@code wiki_0000010.tsv}. This
+     * step checks that every chunk has its bunsetsu data there.</p>
      *
      * @param wikipedia the chunks of Wikipedia, from {@link #wikipediaChunks()}
      * @param fineweb2  the chunks of FineWeb-2, from {@link #step2(Path)}
@@ -368,7 +336,7 @@ public final class Strategy2 {
         int missing = 0;
         for (List<Path> chunks : List.of(wikipedia.chunks(), fineweb2.chunks())) {
             for (Path chunk : chunks) {
-                Path file = qwenBunsetsuDir.resolve(pairsName(chunk));
+                Path file = layout.bunsetsuChunk(chunk);
                 if (Files.exists(file)) {
                     bunsetsu.add(file);
                 } else {
@@ -377,18 +345,19 @@ public final class Strategy2 {
             }
         }
         if (missing > 0) {
-            throw new IOException("The Qwen3.8 job has not written the bunsetsu data of " + missing + " chunks into "
-                    + qwenBunsetsuDir);
+            throw new IOException("The bunsetsu data of " + missing + " chunks is not in 3-bunsetsu/");
         }
-        logger.info("Step 4 has the bunsetsu data of " + bunsetsu.size() + " chunks in " + qwenBunsetsuDir);
+        logger.info("Step 4 has the bunsetsu data of " + bunsetsu.size() + " chunks");
         return new BunsetsuChunks(List.copyOf(bunsetsu));
     }
 
     /**
      * Step 5: makes the dictionary-fixed bunsetsu data, as step 5 of strategy 1 does, for the chunks that do not have
-     * it in {@code dictFixedDir} yet. The chunks that have it are not fixed again.
+     * it yet where {@link Strategy2DataLayout#dictFixedBunsetsuChunk(Path)} places it. The chunks that have it are
+     * not fixed again.
      *
-     * <p>The changed readings are written to {@code dictFixedDir/changes-strategy2.tsv}.</p>
+     * <p>The chunks of each origin are fixed together, and the changed readings of each origin are written to
+     * {@link Strategy2DataLayout#changes(Path)}, {@code strategy2-changes.tsv} next to the chunks.</p>
      *
      * @param bunsetsu the bunsetsu data, from {@link #step4(PairIntermediateChunks, PairIntermediateChunks)}
      * @return the dictionary-fixed bunsetsu data of all chunks
@@ -397,22 +366,26 @@ public final class Strategy2 {
      */
     public DictFixedBunsetsuChunks step5(BunsetsuChunks bunsetsu) throws IOException, InterruptedException {
         List<Path> fixed = new ArrayList<>();
-        List<Path> toFix = new ArrayList<>();
+        Map<Path, List<Path>> toFix = new TreeMap<>();
+        int toFixCount = 0;
         for (Path chunk : bunsetsu.chunks()) {
-            Path file = dictFixedDir.resolve(chunk.getFileName());
+            Path file = layout.dictFixedBunsetsuChunk(chunk);
             fixed.add(file);
             if (!Files.exists(file)) {
-                toFix.add(chunk);
+                toFix.computeIfAbsent(file.getParent(), dir -> new ArrayList<>()).add(chunk);
+                toFixCount++;
             }
         }
-        logger.info("Step 5: " + (fixed.size() - toFix.size()) + " chunks are fixed already, " + toFix.size()
+        logger.info("Step 5: " + (fixed.size() - toFixCount) + " chunks are fixed already, " + toFixCount
                 + " to fix");
         if (!toFix.isEmpty()) {
-            ReadingDictionaries dicts = dictionaries.ensureReadingDictionaries();
+            ReadingDictionaries dicts = layout.ensureReadingDictionaries();
             try (SudachiSegmenter.Loaded sudachi = new SudachiSegmenter.Loaded(dicts.sudachiDict())) {
-                CleanReadingsOp.execute(toFix, dictFixedDir, dictFixedDir.resolve("changes-strategy2.tsv"),
-                        dicts.kanjidic(), dicts.jmdict(), CLEAN_READINGS_WORKERS, 0, sudachi::newSegmenter,
-                        System.out);
+                for (Map.Entry<Path, List<Path>> origin : toFix.entrySet()) {
+                    CleanReadingsOp.execute(origin.getValue(), origin.getKey(),
+                            layout.changes(origin.getValue().get(0)), dicts.kanjidic(), dicts.jmdict(),
+                            CLEAN_READINGS_WORKERS, 0, sudachi::newSegmenter, System.out);
+                }
             } catch (IOException | RuntimeException e) {
                 throw e;
             } catch (Exception e) {
@@ -428,14 +401,14 @@ public final class Strategy2 {
      *
      * <p>The chunks of test-A and test-B (the {@code source} column of their rows) are left out by name: the 83
      * Wikipedia chunks of test-A are in the dictionary-fixed bunsetsu data, the chunks of test-B are not. Of the other
-     * chunks, those whose name {@code <chunk>_pairs.tsv} has a CRC32 of 0 modulo 100 are the training-loss data and
-     * the rest are the training data; the training-loss data of strategy 1 is therefore in that of strategy 2. The
+     * chunks, those whose name without {@code strategy2-}, {@code <chunk>_pairs.tsv}, has a CRC32 of 0 modulo 100 are
+     * the training-loss data and the rest are the training data; the training-loss data of strategy 1 is therefore in that of strategy 2. The
      * rows whose sentence is a sentence of test-A or test-B are removed from both, so that a benchmark sentence is
      * never learned.</p>
      *
-     * <p>The training data is {@code ROOT/fineweb2/4-dict-fixed-bunsetsu/strategy2-train.tsv} and the training-loss
+     * <p>The training data is {@code ROOT/strategy2/4-dict-fixed-bunsetsu/strategy2-train.tsv} and the training-loss
      * data {@code strategy2-valid.tsv} next to it: the heading line and then the rows of the chunks, in the order of
-     * the chunk names. They have the rows of both Wikipedia and FineWeb-2.</p>
+     * the chunk file names. They have the rows of both Wikipedia and FineWeb-2.</p>
      *
      * @param fixed the dictionary-fixed bunsetsu data, from {@link #step5(BunsetsuChunks)}
      * @param testA the benchmark test data of Wikipedia, test-A
@@ -450,13 +423,14 @@ public final class Strategy2 {
         benchmarkChunks.addAll(chunksOf(testB));
         Set<String> benchmarkSentences = BunsetsuRows.sentencesOf(testA);
         benchmarkSentences.addAll(BunsetsuRows.sentencesOf(testB));
-        ChunksByPurpose chunks = ChunksByPurpose.of(fixed.chunks(), chunk -> purposeOf(chunk, benchmarkChunks));
+        List<Path> sorted = new ArrayList<>(fixed.chunks());
+        sorted.sort(Comparator.comparing(chunk -> chunk.getFileName().toString()));
+        ChunksByPurpose chunks = ChunksByPurpose.of(sorted, chunk -> purposeOf(chunk, benchmarkChunks));
         logger.info("Step 6: " + chunks.training().size() + " training chunks, " + chunks.trainingLoss().size()
                 + " training-loss chunks, " + chunks.benchmarkTest().size() + " chunks of test-A and test-B left out");
-        SplitDictFixedBunsetsuAB split = new SplitDictFixedBunsetsuAB(
-                fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.TRAIN),
-                fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.VALID), testA, testB);
-        Files.createDirectories(fineweb2.dictFixedBunsetsu.dir);
+        SplitDictFixedBunsetsuAB split = new SplitDictFixedBunsetsuAB(layout.dictFixedBunsetsu(Purpose.TRAIN),
+                layout.dictFixedBunsetsu(Purpose.VALID), testA, testB);
+        Files.createDirectories(split.training().getParent());
         BunsetsuRows.concatenate(chunks.training(), split.training(), benchmarkSentences);
         BunsetsuRows.concatenate(chunks.trainingLoss(), split.trainingLoss(), benchmarkSentences);
         return split;
@@ -467,16 +441,14 @@ public final class Strategy2 {
      * chunk of test-A or test-B, {@link Purpose#VALID} when the CRC32 of its name modulo 100 is 0, and
      * {@link Purpose#TRAIN} otherwise.
      *
-     * @param chunk           a chunk named {@code wiki_NNNNNNN_pairs.tsv} or {@code fw_NNNNNNN_pairs.tsv}
+     * @param chunk           a chunk named {@code strategy2-wiki_NNNNNNN_pairs.tsv} or
+     *                        {@code strategy2-fw_NNNNNNN_pairs.tsv}
      * @param benchmarkChunks the chunks of test-A and test-B, as {@code wiki_NNNNNNN.tsv}
      * @return the purpose of the chunk
-     * @throws IllegalArgumentException if the file name is not the name of a chunk
+     * @throws IllegalArgumentException if the file name is not the name of a chunk of strategy 2
      */
     static Purpose purposeOf(Path chunk, Set<String> benchmarkChunks) {
-        String name = chunk.getFileName().toString();
-        if (!PAIRS_NAME.matcher(name).matches()) {
-            throw new IllegalArgumentException("Not a chunk of bunsetsu data: " + chunk);
-        }
+        String name = Strategy2DataLayout.chunkName(chunk);
         if (benchmarkChunks.contains(name.replace("_pairs.tsv", ".tsv"))) {
             return Purpose.EVAL;
         }
@@ -502,14 +474,14 @@ public final class Strategy2 {
 
     /**
      * Step 7: makes the context data of the training data, the training-loss data and test-B. The context data of
-     * test-A is the one made by step 7 of strategy 1, {@code ROOT/wikipedia/5-context/strategy1-eval.tsv}: it is not
-     * made again.
+     * test-A is the one made by step 7 of strategy 1, {@link Strategy2DataLayout#contextTestA()}: it is not made
+     * again.
      *
      * <p>The options are those of the earlier trainings on B200 ({@code train_units.sbatch}): 100 characters of
      * context, 20 percent of the rows with no context, and 20 percent of the training rows with a twin that stops
      * inside the kana tail of the last bunsetsu and 20 percent with one that starts inside it. The readings are made
      * hiragana. The training data and the training-loss data are written to
-     * {@code ROOT/fineweb2/5-context/strategy2-train.tsv} and {@code strategy2-valid.tsv}, and test-B to
+     * {@code ROOT/strategy2/5-context/strategy2-train.tsv} and {@code strategy2-valid.tsv}, and test-B to
      * {@code ROOT/fineweb2/5-context/strategy2-eval.tsv}.</p>
      *
      * @param split the dictionary-fixed bunsetsu data, from {@link #step6(DictFixedBunsetsuChunks, Path, Path)}
@@ -517,12 +489,10 @@ public final class Strategy2 {
      * @throws IOException if a file cannot be read or written
      */
     public SplitContextDataAB step7(SplitDictFixedBunsetsuAB split) throws IOException {
-        SplitContextDataAB context = new SplitContextDataAB(
-                fineweb2.context.file(Strategy.STRATEGY2, Purpose.TRAIN),
-                fineweb2.context.file(Strategy.STRATEGY2, Purpose.VALID),
-                wiki.context.file(Strategy.STRATEGY1, Purpose.EVAL),
-                fineweb2.context.file(Strategy.STRATEGY2, Purpose.EVAL));
-        Files.createDirectories(fineweb2.context.dir);
+        SplitContextDataAB context = new SplitContextDataAB(layout.context(Purpose.TRAIN),
+                layout.context(Purpose.VALID), layout.contextTestA(), layout.contextTestB());
+        Files.createDirectories(context.training().getParent());
+        Files.createDirectories(context.benchmarkTestB().getParent());
         ContextDataBuilder.Options options = contextOptions();
         ContextDataBuilder.buildSplit(split.training(), "train", context.training(), options, System.out);
         ContextDataBuilder.buildSplit(split.trainingLoss(), "valid", context.trainingLoss(), options, System.out);
@@ -607,17 +577,6 @@ public final class Strategy2 {
         }
         BunsetsuRows.logIfSame(out, WikipediaDataLayout.TEST_B, WikipediaDataLayout.TEST_B_SHA256);
         return out;
-    }
-
-    /**
-     * Returns the name of the bunsetsu data of a chunk.
-     *
-     * @param chunk a chunk, such as {@code wiki_0000010.tsv}
-     * @return the name of its bunsetsu data, such as {@code wiki_0000010_pairs.tsv}
-     */
-    private static String pairsName(Path chunk) {
-        String name = chunk.getFileName().toString();
-        return name.substring(0, name.length() - ".tsv".length()) + "_pairs.tsv";
     }
 
     /**
