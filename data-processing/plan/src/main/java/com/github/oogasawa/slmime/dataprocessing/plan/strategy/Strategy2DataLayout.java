@@ -275,6 +275,16 @@ public final class Strategy2DataLayout {
     }
 
     /**
+     * Returns the directory of the evaluation of the engine: the weight files' measurements, the engine program
+     * {@code bin/conversion-dump} and the tables of the earlier runs.
+     *
+     * @return {@code ROOT/evaluation}
+     */
+    public Path evaluationDir() {
+        return dir.getParent().resolve("evaluation");
+    }
+
+    /**
      * Returns the place of the context data of test-B, made by step 7 of strategy 2.
      *
      * @return {@code ROOT/fineweb2/5-context/strategy2-eval.tsv}

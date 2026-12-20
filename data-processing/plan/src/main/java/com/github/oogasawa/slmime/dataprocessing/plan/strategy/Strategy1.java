@@ -67,8 +67,11 @@ public final class Strategy1 {
     /** The characters of context in the context data; the weight file of the model carries it to the engine. */
     public static final int CONTEXT_CHARS = 100;
 
-    /** The number of {@code conversion-dump} processes of step 10, few enough not to take all the cores. */
-    public static final int EVALUATION_PROCESSES = 8;
+    /**
+     * The number of {@code conversion-dump} processes of step 10. It is 1, as Mozc and Anthy convert the sentences
+     * one after another in one process, so that the times of the three systems are measured in the same way.
+     */
+    public static final int EVALUATION_PROCESSES = 1;
 
     /** The name of the model of strategy 1. */
     public static final String RUN_NAME = "strategy1-v2";
