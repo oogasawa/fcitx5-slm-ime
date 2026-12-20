@@ -79,6 +79,23 @@ class ScoreConversionsOpTest {
     }
 
     @Test
+    void fillsMsPerRowOfAnExternalSystemFromItsTimes() throws Exception {
+        Path reference = dir.resolve("plain2.tsv");
+        Path hyp = dir.resolve("anthy2.tsv");
+        Path times = dir.resolve("times.txt");
+        Path metrics = dir.resolve("metrics2.tsv");
+        Files.writeString(reference, "きょうは\t今日は\nあした\t明日\n", StandardCharsets.UTF_8);
+        Files.writeString(hyp, "kana\tref\thyp\tcer\nきょうは\t今日は\t今日は\t0.0\nあした\t明日\t明日\t0.0\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(times, "1.500\n2.500\n", StandardCharsets.UTF_8);
+        new ScoreConversionsOp().run(new String[] {"--system", "anthy", "--benchmark", "test-A", "--reference",
+            reference.toString(), "--hypotheses", hyp.toString(), "--output", metrics.toString(), "--no-boundary",
+            "--times", times.toString()});
+        assertEquals("anthy\ttest-A\tstrict\t2\t5\t0.00\t100.0\t\t2.00\tall\t0.00\t100.0",
+                Files.readAllLines(metrics).get(1));
+    }
+
+    @Test
     void acceptsAReadingThatCompareSystemsStripped() throws Exception {
         Path reference = dir.resolve("plain.tsv");
         Path hyp = dir.resolve("anthy.tsv");

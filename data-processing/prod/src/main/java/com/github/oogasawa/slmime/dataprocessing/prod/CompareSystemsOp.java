@@ -19,7 +19,9 @@ import java.util.Arrays;
  *   <li>{@code mozc}: eval/eval_mozc.py</li>
  *   <li>{@code anthy}: eval/eval_anthy.py</li>
  * </ul>
- * The remaining arguments are the ones of that Python program.
+ * The remaining arguments are the ones of that Python program. {@code mozc} and {@code anthy} also take
+ * {@code --ms-out FILE}, which writes the wall-clock milliseconds of every conversion call (one line per sample;
+ * for Mozc including the session reset), so that {@code score-conversions --times} can fill {@code ms_per_row}.
  */
 public final class CompareSystemsOp implements Operation {
     @Override public String name() { return "compare-systems"; }
@@ -27,8 +29,8 @@ public final class CompareSystemsOp implements Operation {
     @Override public String usage() {
         return "systems <test.tsv> <model-hypotheses.tsv> [per-sentence-output.tsv] | "
                 + "cut <with_context.tsv> <per-sentence-output.tsv> <name>=<hypotheses.tsv>[:reading|:empty] ... | "
-                + "mozc <tsv> [--limit N] [--socket PATH] [--output FILE] | "
-                + "anthy <tsv> [--limit N] [--output FILE]";
+                + "mozc <tsv> [--limit N] [--socket PATH] [--output FILE] [--ms-out FILE] | "
+                + "anthy <tsv> [--limit N] [--output FILE] [--ms-out FILE]";
     }
 
     @Override public int run(String[] args) throws Exception {

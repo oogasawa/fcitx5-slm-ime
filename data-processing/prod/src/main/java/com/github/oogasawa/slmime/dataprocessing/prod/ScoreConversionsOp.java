@@ -50,9 +50,11 @@ import java.util.logging.Logger;
  *     reference is replaced by one symbol and {@code |} stays; 100 times the sum of the edit distances between
  *     these two strings, divided by the sum of the code points of the reference with marks. It is empty for Mozc
  *     and Anthy (they write no bunsetsu marks, {@code --no-boundary}).</li>
- * <li>{@code ms_per_row}: the mean time in milliseconds that the engine reports for one sentence (the {@code ms}
- *     of {@code conversion-dump}, measured while several processes run at the same time); empty for Mozc and
- *     Anthy.</li>
+ * <li>{@code ms_per_row}: the mean time in milliseconds for one sentence. For the engine it is the {@code ms} that
+ *     {@code conversion-dump} reports (measured while several processes run at the same time). For Mozc and Anthy
+ *     it is the wall-clock time of the conversion call of one sentence ({@code compare-systems mozc|anthy
+ *     --ms-out}, read with {@code --times}; for Mozc it includes the session reset). It is empty when no times
+ *     are given.</li>
  * <li>{@code band}: {@code all}, or the reading length in code points of the hiragana reading: {@code 20-29},
  *     {@code 30-39}, {@code 40-49}, {@code 50-59}, {@code 60+}. A reading under 20 code points belongs to no
  *     band; it is counted only in {@code all}.</li>
@@ -87,7 +89,7 @@ public final class ScoreConversionsOp implements Operation {
     @Override
     public String usage() {
         return "--system NAME --benchmark NAME --reference SELECTED.tsv (--answers A.jsonl | --hypotheses H.tsv)"
-                + " --output METRICS.tsv [--no-boundary] [--hypotheses-out FILE] [--places-out FILE]"
+                + " --output METRICS.tsv [--no-boundary] [--times FILE] [--hypotheses-out FILE] [--places-out FILE]"
                 + "  writes the metrics table";
     }
 
@@ -101,6 +103,7 @@ public final class ScoreConversionsOp implements Operation {
         Path output = null;
         Path hypothesesOut = null;
         Path placesOut = null;
+        Path timesFile = null;
         boolean boundary = true;
         for (int i = 0; i < args.length; i++) {
             if (args[i].equals("--no-boundary")) {
@@ -117,6 +120,8 @@ public final class ScoreConversionsOp implements Operation {
                 answers = Path.of(args[++i]);
             } else if (args[i].equals("--hypotheses")) {
                 hypotheses = Path.of(args[++i]);
+            } else if (args[i].equals("--times")) {
+                timesFile = Path.of(args[++i]);
             } else if (args[i].equals("--places-out")) {
                 placesOut = Path.of(args[++i]);
             } else if (args[i].equals("--output")) {
@@ -138,6 +143,11 @@ public final class ScoreConversionsOp implements Operation {
             readAnswers(answers, outputs, times);
         } else {
             readHypotheses(hypotheses, refs, outputs);
+            if (timesFile != null) {
+                for (String line : Files.readAllLines(timesFile, StandardCharsets.UTF_8)) {
+                    times.add(Double.parseDouble(line.strip()));
+                }
+            }
         }
         if (outputs.size() != refs.size()) {
             throw new IllegalStateException("the reference has " + refs.size() + " rows but the output has "

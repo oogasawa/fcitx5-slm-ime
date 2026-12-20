@@ -8,7 +8,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Ports of the main() of eval_mozc.py and eval_anthy.py: convert a kana/kanji TSV and report CER and exact match. */
+/**
+ * Ports of the main() of eval_mozc.py and eval_anthy.py: convert a kana/kanji TSV and report CER and exact match.
+ *
+ * <p>With {@code --ms-out FILE} the wall-clock time of every conversion call (from before the call to after it, in
+ * milliseconds with 3 decimals, one line per sample in the order of the samples) is written to FILE. For Mozc the
+ * call includes the reset of the session; for Anthy it is the conversion of one sentence in the same process.
+ */
 public final class EvalTsv {
     private EvalTsv() {}
 
@@ -18,11 +24,13 @@ public final class EvalTsv {
         public Integer limit;
         public String socket;
         public String output;
+        /** File that gets the wall-clock milliseconds of every conversion, one line per sample (optional). */
+        public String msOut;
     }
 
     /** Parses {@code tsv [--limit N] [--output F] [--socket S]} like argparse (also {@code --opt=value}, unique prefixes). */
     public static Options parse(String[] args, boolean withSocket) {
-        List<String> longs = new ArrayList<>(List.of("--limit", "--output"));
+        List<String> longs = new ArrayList<>(List.of("--limit", "--output", "--ms-out"));
         if (withSocket) {
             longs.add("--socket");
         }
@@ -66,6 +74,7 @@ public final class EvalTsv {
                 switch (full) {
                     case "--limit" -> o.limit = Integer.parseInt(Py.strip(value));
                     case "--output" -> o.output = value;
+                    case "--ms-out" -> o.msOut = value;
                     default -> o.socket = value;
                 }
             } else if (o.tsv == null) {
@@ -101,6 +110,7 @@ public final class EvalTsv {
         int exact = 0;
         int n = 0;
         List<Sample> rows = new ArrayList<>();
+        StringBuilder times = new StringBuilder();
         for (String line : Py.readLines(o.tsv)) {
             int tab = line.indexOf('\t');
             if (tab < 0) {
@@ -111,7 +121,9 @@ public final class EvalTsv {
             if (kana.isEmpty() || expected.isEmpty()) {
                 continue;
             }
+            long started = System.nanoTime();
             String hypothesis = converter.convert(kana);
+            times.append(Py.fixed((System.nanoTime() - started) / 1.0e6, 3)).append('\n');
             double c = Py.cer(hypothesis, expected);
             totalCer += c;
             if (hypothesis.equals(expected)) {
@@ -124,6 +136,9 @@ public final class EvalTsv {
             }
         }
         after.run();
+        if (o.msOut != null) {
+            Files.write(Path.of(o.msOut), times.toString().getBytes(StandardCharsets.UTF_8));
+        }
         return report(o, totalCer, exact, n, rows, out, err);
     }
 

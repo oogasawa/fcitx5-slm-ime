@@ -120,14 +120,16 @@ public final class EngineEvaluation {
         Path plain = file(system, benchmark, count, "plain.tsv");
         Path hypotheses = file(system, benchmark, count, "hypotheses.tsv");
         Path metrics = file(system, benchmark, count, "metrics.tsv");
+        Path times = file(system, benchmark, count, "times.txt");
         run(new EngineRequestsOp(), concat(new String[] {source.toString(), requests.toString(), selected.toString()},
                 selection(count), new String[] {"--max-source-len", Long.toString(maxSourceLen), "--plain-out",
                     plain.toString()}));
         Files.deleteIfExists(requests);
-        run(new CompareSystemsOp(), system, plain.toString(), "--output", hypotheses.toString());
+        run(new CompareSystemsOp(), system, plain.toString(), "--output", hypotheses.toString(),
+                "--ms-out", times.toString());
         run(new ScoreConversionsOp(), "--system", system, "--benchmark", benchmark, "--reference",
                 plain.toString(), "--hypotheses", hypotheses.toString(), "--output", metrics.toString(),
-                "--no-boundary");
+                "--no-boundary", "--times", times.toString());
         return metrics;
     }
 
