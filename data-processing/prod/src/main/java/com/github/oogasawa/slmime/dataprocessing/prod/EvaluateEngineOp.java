@@ -10,8 +10,8 @@ import java.util.List;
  * Runs {@link EngineEvaluation} from the command line. Two forms:
  * <ul>
  * <li>{@code engine --system NAME --weights W --tokenizer T --conversion-dump BIN --benchmark NAME --source FILE
- * --out-dir DIR [--count N] [--max-source-len N] [--shards K]}</li>
- * <li>{@code external --system mozc|anthy --benchmark NAME --source FILE --out-dir DIR [--count N]
+ * --out-dir DIR [--count N | --per-band N] [--max-source-len N] [--shards K]}</li>
+ * <li>{@code external --system mozc|anthy --benchmark NAME --source FILE --out-dir DIR [--count N | --per-band N]
  * [--max-source-len N]}</li>
  * <li>{@code combine OUT.tsv TABLE.tsv...} writes the tables one under the other with one header</li>
  * </ul>
@@ -53,6 +53,7 @@ public final class EvaluateEngineOp implements Operation {
         int count = 300;
         long maxSourceLen = -1;
         int shards = 8;
+        int perBand = 0;
         for (int i = 1; i + 1 < args.length; i += 2) {
             String value = args[i + 1];
             switch (args[i]) {
@@ -65,6 +66,7 @@ public final class EvaluateEngineOp implements Operation {
                 case "--out-dir" -> outDir = value;
                 case "--count" -> count = Integer.parseInt(value);
                 case "--max-source-len" -> maxSourceLen = Long.parseLong(value);
+                case "--per-band" -> perBand = Integer.parseInt(value);
                 case "--shards" -> shards = Integer.parseInt(value);
                 default -> throw new IllegalArgumentException("unrecognized argument: " + args[i]);
             }
@@ -76,11 +78,14 @@ public final class EvaluateEngineOp implements Operation {
             if (weights == null || tokenizer == null || dump == null) {
                 throw new IllegalArgumentException("usage: " + usage());
             }
-            new EngineEvaluation(Path.of(outDir), Path.of(dump), shards).evaluateEngine(system, Path.of(weights),
+            EngineEvaluation evaluation = new EngineEvaluation(Path.of(outDir), Path.of(dump), shards);
+            evaluation.setPerBand(perBand);
+            evaluation.evaluateEngine(system, Path.of(weights),
                     Path.of(tokenizer), benchmark, Path.of(source), count, maxSourceLen);
         } else if (args[0].equals("external")) {
-            new EngineEvaluation(Path.of(outDir), Path.of("-"), shards).evaluateExternal(system, benchmark,
-                    Path.of(source), count, maxSourceLen);
+            EngineEvaluation evaluation = new EngineEvaluation(Path.of(outDir), Path.of("-"), shards);
+            evaluation.setPerBand(perBand);
+            evaluation.evaluateExternal(system, benchmark, Path.of(source), count, maxSourceLen);
         } else {
             throw new IllegalArgumentException("usage: " + usage());
         }

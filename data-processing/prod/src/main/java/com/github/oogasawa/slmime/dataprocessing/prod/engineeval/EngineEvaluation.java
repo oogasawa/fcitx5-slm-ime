@@ -27,6 +27,7 @@ public final class EngineEvaluation {
     private final Path outDir;
     private final Path conversionDump;
     private final int shards;
+    private int perBand;
 
     /**
      * Creates an evaluation.
@@ -42,13 +43,33 @@ public final class EngineEvaluation {
         this.shards = shards;
     }
 
+    /**
+     * Chooses the rows per band of reading length instead of by a row count: up to {@code perBand} rows from each
+     * band (see {@link EngineRequestsOp}). The {@code count} arguments of the evaluate methods are ignored then and
+     * the scope of the file names is {@code bandN}.
+     *
+     * @param perBand the rows per band, 0 for the choice by row count
+     */
+    public void setPerBand(int perBand) {
+        this.perBand = perBand;
+    }
+
     /** The scope name of a row count: {@code full} for 0, else {@code sampleN}. */
     static String scope(int count) {
         return count == 0 ? "full" : "sample" + count;
     }
 
+    private String scopeName(int count) {
+        return perBand > 0 ? "band" + perBand : scope(count);
+    }
+
+    private String[] selection(int count) {
+        return perBand > 0 ? new String[] {"--per-band", Integer.toString(perBand)}
+                : new String[] {"--count", Integer.toString(count)};
+    }
+
     private Path file(String system, String benchmark, int count, String kind) {
-        return outDir.resolve(system + "__" + benchmark + "." + scope(count) + "." + kind);
+        return outDir.resolve(system + "__" + benchmark + "." + scopeName(count) + "." + kind);
     }
 
     /**
@@ -71,8 +92,8 @@ public final class EngineEvaluation {
         Path selected = file(system, benchmark, count, "selected.tsv");
         Path answers = file(system, benchmark, count, "answers.jsonl");
         Path metrics = file(system, benchmark, count, "metrics.tsv");
-        run(new EngineRequestsOp(), source.toString(), requests.toString(), selected.toString(), "--count",
-                Integer.toString(count), "--max-source-len", Long.toString(maxSourceLen));
+        run(new EngineRequestsOp(), concat(new String[] {source.toString(), requests.toString(), selected.toString()},
+                selection(count), new String[] {"--max-source-len", Long.toString(maxSourceLen)}));
         converse(weights, tokenizer, requests, answers);
         run(new ScoreConversionsOp(), "--system", system, "--benchmark", benchmark, "--reference",
                 selected.toString(), "--answers", answers.toString(), "--output", metrics.toString(),
@@ -99,9 +120,9 @@ public final class EngineEvaluation {
         Path plain = file(system, benchmark, count, "plain.tsv");
         Path hypotheses = file(system, benchmark, count, "hypotheses.tsv");
         Path metrics = file(system, benchmark, count, "metrics.tsv");
-        run(new EngineRequestsOp(), source.toString(), requests.toString(), selected.toString(), "--count",
-                Integer.toString(count), "--max-source-len", Long.toString(maxSourceLen), "--plain-out",
-                plain.toString());
+        run(new EngineRequestsOp(), concat(new String[] {source.toString(), requests.toString(), selected.toString()},
+                selection(count), new String[] {"--max-source-len", Long.toString(maxSourceLen), "--plain-out",
+                    plain.toString()}));
         Files.deleteIfExists(requests);
         run(new CompareSystemsOp(), system, plain.toString(), "--output", hypotheses.toString());
         run(new ScoreConversionsOp(), "--system", system, "--benchmark", benchmark, "--reference",
@@ -129,6 +150,14 @@ public final class EngineEvaluation {
             }
         }
         Files.writeString(out, sb, StandardCharsets.UTF_8);
+    }
+
+    private static String[] concat(String[]... parts) {
+        List<String> all = new ArrayList<>();
+        for (String[] part : parts) {
+            all.addAll(List.of(part));
+        }
+        return all.toArray(new String[0]);
     }
 
     private static void run(Operation operation, String... args) throws IOException {
