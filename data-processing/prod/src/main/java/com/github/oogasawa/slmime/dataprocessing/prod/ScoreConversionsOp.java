@@ -39,7 +39,7 @@ import java.util.logging.Logger;
  *     {@code loose} does not count a difference of notation only ("P3", see {@link LooseScoring}); on {@code loose}
  *     lines {@code conversion_cer_percent} and {@code boundary_cer_percent} are empty, because the loose scoring
  *     counts places, not characters.</li>
- * <li>{@code rows}: the number of sentences of the line. {@code chars}: the sum, over these sentences, of the
+ * <li>{@code rows}: the number of sentences of the line (a row with an empty reading or an empty target is left out for every system). {@code chars}: the sum, over these sentences, of the
  *     number of code points of the reference without marks.</li>
  * <li>{@code conversion_cer_percent}: 100 times the sum of the edit distances (Levenshtein, one insertion,
  *     deletion or substitution of a code point costs 1) between the output and the reference, both without marks,
@@ -136,11 +136,34 @@ public final class ScoreConversionsOp implements Operation {
                 || (answers == null) == (hypotheses == null)) {
             throw new IllegalArgumentException("usage: " + usage());
         }
-        List<String[]> refs = readReference(reference);
+        List<String[]> allRefs = readReference(reference);
+        // A row with an empty reading or an empty target has nothing to convert or to score; it is left out for every
+        // system (compare-systems skips it as well), so that all systems are scored on the same rows
+        boolean[] keep = new boolean[allRefs.size()];
+        List<String[]> refs = new ArrayList<>();
+        for (int i = 0; i < keep.length; i++) {
+            String[] ref = allRefs.get(i);
+            keep[i] = !EngineRequestsOp.reading(ref[0]).strip().isEmpty() && !ref[1].strip().isEmpty();
+            if (keep[i]) {
+                refs.add(ref);
+            }
+        }
         List<String> outputs = new ArrayList<>();
         List<Double> times = new ArrayList<>();
         if (answers != null) {
-            readAnswers(answers, outputs, times);
+            List<String> allOutputs = new ArrayList<>();
+            List<Double> allTimes = new ArrayList<>();
+            readAnswers(answers, allOutputs, allTimes);
+            if (allOutputs.size() != allRefs.size()) {
+                throw new IllegalStateException("the reference has " + allRefs.size() + " rows but the output has "
+                        + allOutputs.size());
+            }
+            for (int i = 0; i < keep.length; i++) {
+                if (keep[i]) {
+                    outputs.add(allOutputs.get(i));
+                    times.add(allTimes.get(i));
+                }
+            }
         } else {
             readHypotheses(hypotheses, refs, outputs);
             if (timesFile != null) {
