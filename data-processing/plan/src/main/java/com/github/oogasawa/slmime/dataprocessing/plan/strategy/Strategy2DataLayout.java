@@ -28,7 +28,7 @@ import java.util.stream.Stream;
  * │   └── strategy2-train.tsv …
  * ├── 5-context/                             context(TRAIN), context(VALID)
  * │   └── strategy2-train.tsv …
- * └── 6-hint/                                hint(TRAIN), hint(VALID)
+ * └── 6-hint/                                hint(TRAIN), hint(VALID), hintTestA(), hintTestB()
  *     └── strategy2-train.tsv …
  * </pre>
  *
@@ -209,6 +209,42 @@ public final class Strategy2DataLayout {
      */
     public Path hint(Purpose purpose) {
         return merged("6-hint", purpose);
+    }
+
+    /**
+     * Returns the place of the context data of test-A with hints, made from {@link #contextTestA()}.
+     *
+     * @return {@code ROOT/strategy2/6-hint/strategy2-test-A.tsv}
+     */
+    public Path hintTestA() {
+        return dir.resolve("6-hint").resolve("strategy2-test-A.tsv");
+    }
+
+    /**
+     * Returns the place of the context data of test-B with hints, made from {@link #contextTestB()}.
+     *
+     * @return {@code ROOT/strategy2/6-hint/strategy2-test-B.tsv}
+     */
+    public Path hintTestB() {
+        return dir.resolve("6-hint").resolve("strategy2-test-B.tsv");
+    }
+
+    /**
+     * Returns the table of hard words of the dictionary hints.
+     *
+     * @return {@code ROOT/dictionaries/hard_words2b_jmed.tsv}
+     */
+    public Path hardWords() {
+        return dictionaries.hardWords();
+    }
+
+    /**
+     * Returns the table of common words of the hints like the user's choices.
+     *
+     * @return {@code ROOT/dictionaries/common_words3.tsv}
+     */
+    public Path commonWords() {
+        return dictionaries.commonWords();
     }
 
     /**

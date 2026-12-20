@@ -12,7 +12,9 @@ import java.nio.file.Path;
  * ROOT/dictionaries/          DictionaryLayout
  * ├── kanjidic2.xml.gz        kanjidic()
  * ├── jmdict_pairs.tsv        jmdict()
- * └── system_full.dic         sudachiDict()
+ * ├── system_full.dic         sudachiDict()
+ * ├── hard_words2b_jmed.tsv   hardWords()
+ * └── common_words3.tsv       commonWords()
  * </pre>
  */
 public final class DictionaryLayout {
@@ -61,6 +63,26 @@ public final class DictionaryLayout {
      */
     public Path sudachiDict() {
         return dir.resolve("system_full.dic");
+    }
+
+    /**
+     * Returns the path of the table of hard words that the dictionary hints are made of, one
+     * {@code reading<TAB>word...} per line.
+     *
+     * @return {@code ROOT/dictionaries/hard_words2b_jmed.tsv}
+     */
+    public Path hardWords() {
+        return dir.resolve("hard_words2b_jmed.tsv");
+    }
+
+    /**
+     * Returns the path of the table of common words that the hints like the user's choices are made of, one
+     * {@code reading<TAB>word<TAB>entry} per line.
+     *
+     * @return {@code ROOT/dictionaries/common_words3.tsv}
+     */
+    public Path commonWords() {
+        return dir.resolve("common_words3.tsv");
     }
 
     /**

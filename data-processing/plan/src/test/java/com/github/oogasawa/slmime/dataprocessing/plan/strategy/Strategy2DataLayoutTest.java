@@ -58,6 +58,10 @@ class Strategy2DataLayoutTest {
         assertEquals(Path.of("/r/strategy2/5-context/strategy2-valid.tsv"), layout.context(Purpose.VALID));
         assertEquals(Path.of("/r/strategy2/6-hint/strategy2-train.tsv"), layout.hint(Purpose.TRAIN));
         assertEquals(Path.of("/r/strategy2/6-hint/strategy2-valid.tsv"), layout.hint(Purpose.VALID));
+        assertEquals(Path.of("/r/strategy2/6-hint/strategy2-test-A.tsv"), layout.hintTestA());
+        assertEquals(Path.of("/r/strategy2/6-hint/strategy2-test-B.tsv"), layout.hintTestB());
+        assertEquals(Path.of("/r/dictionaries/hard_words2b_jmed.tsv"), layout.hardWords());
+        assertEquals(Path.of("/r/dictionaries/common_words3.tsv"), layout.commonWords());
     }
 
     @Test

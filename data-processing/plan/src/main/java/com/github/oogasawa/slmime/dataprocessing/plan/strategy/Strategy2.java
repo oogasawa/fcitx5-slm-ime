@@ -11,6 +11,7 @@ import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitContextDataAB;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitDictFixedBunsetsuAB;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.WeightFile;
 import com.github.oogasawa.slmime.dataprocessing.plan.ops.BunsetsuRows;
+import com.github.oogasawa.slmime.dataprocessing.plan.ops.HintRows;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.B200TrainingJob;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.TrainingSettings;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
@@ -79,6 +80,31 @@ public final class Strategy2 {
      */
     public static final B200TrainingJob TRAINING_JOB =
             new B200TrainingJob(RUN_NAME, 4, "1750G", "3-00:00:00", TrainingSettings.SHARED);
+
+    /** The name of the model of version 4 of strategy 2, trained with dictionary hints. */
+    public static final String HINT_RUN_NAME = "strategy2-v4";
+
+    /** The training job of {@link #HINT_RUN_NAME}: the settings of {@link #TRAINING_JOB}, the hint data. */
+    public static final B200TrainingJob HINT_TRAINING_JOB =
+            new B200TrainingJob(HINT_RUN_NAME, 4, "1750G", "3-00:00:00", TrainingSettings.SHARED);
+
+    /** The shortest reading of a hint, in kana: the limit of {@code DictionaryHints} of the engine of version 4. */
+    public static final int HINT_SHORTEST = 6;
+
+    /** The fewest characters of a hinted word: the limit of the engine of version 4. */
+    public static final int HINT_FEWEST_CHARS = 3;
+
+    /** The most hints from the dictionary in a row: the limit of the engine of version 4. */
+    public static final int HINT_MOST = 4;
+
+    /** The longest source, in characters; the same as the {@code max-len} of {@link TrainingSettings#SHARED}. */
+    public static final int HINT_MAX_LEN = 192;
+
+    /** The share of the training rows, in percent, that get hints like the user's choices. */
+    public static final int HINT_HISTORY_PERCENT = 60;
+
+    /** The number of threads that make hints, few enough for a job of 32 CPUs. */
+    public static final int HINT_WORKERS = 24;
 
     /**
      * A sample of FineWeb-2, made by {@code select-pages chunks}. Each sample leaves out the documents and the
@@ -529,6 +555,46 @@ public final class Strategy2 {
      */
     public Checkpoint step8(SplitContextDataAB context) throws IOException, InterruptedException {
         return TRAINING_JOB.submitAndWait(context.training(), context.trainingLoss());
+    }
+
+    /**
+     * Step 8, hint data: puts dictionary hints in front of the sources of the context data. The training data and
+     * the training-loss data get hints like the user's choices for {@link #HINT_HISTORY_PERCENT} percent of the rows;
+     * the context data of test-A and test-B get dictionary hints only. The files written are those of
+     * {@link Strategy2DataLayout#hint(Purpose)}, {@link Strategy2DataLayout#hintTestA()} and
+     * {@link Strategy2DataLayout#hintTestB()}; the input files are not changed.
+     *
+     * @param layout the places of the data
+     * @return the numbers of rows written, in the order training, validation, test-A, test-B
+     * @throws IOException if a file cannot be read or written
+     */
+    public static List<HintRows.Counts> hintData(Strategy2DataLayout layout) throws IOException {
+        HintRows training = new HintRows(HintRows.loadHardWords(layout.hardWords(), HINT_FEWEST_CHARS),
+                HINT_SHORTEST, HINT_MOST, HINT_MAX_LEN, 0, HintRows.loadHistoryTable(layout.commonWords()),
+                HINT_HISTORY_PERCENT);
+        HintRows test = new HintRows(HintRows.loadHardWords(layout.hardWords(), HINT_FEWEST_CHARS),
+                HINT_SHORTEST, HINT_MOST, HINT_MAX_LEN, 0, Map.of(), 0);
+        Files.createDirectories(layout.hint(Purpose.TRAIN).getParent());
+        List<HintRows.Counts> counts = new ArrayList<>();
+        counts.add(training.convertFile(layout.context(Purpose.TRAIN), layout.hint(Purpose.TRAIN), true, HINT_WORKERS));
+        counts.add(training.convertFile(layout.context(Purpose.VALID), layout.hint(Purpose.VALID), true, HINT_WORKERS));
+        counts.add(test.convertFile(layout.contextTestA(), layout.hintTestA(), false, HINT_WORKERS));
+        counts.add(test.convertFile(layout.contextTestB(), layout.hintTestB(), false, HINT_WORKERS));
+        return counts;
+    }
+
+    /**
+     * Step 8 of version 4: trains the model {@value #HINT_RUN_NAME} on B200 with {@link #HINT_TRAINING_JOB}, on the
+     * hint data, and waits until it ends. This must be run on at022vm02, where {@code sbatch} submits to the B200
+     * nodes.
+     *
+     * @param layout the places of the data
+     * @return the checkpoint of the epoch with the lowest training loss
+     * @throws IOException          if the job cannot be submitted or fails
+     * @throws InterruptedException if the waiting is interrupted
+     */
+    public static Checkpoint step8Hint(Strategy2DataLayout layout) throws IOException, InterruptedException {
+        return HINT_TRAINING_JOB.submitAndWait(layout.hint(Purpose.TRAIN), layout.hint(Purpose.VALID));
     }
 
     /**

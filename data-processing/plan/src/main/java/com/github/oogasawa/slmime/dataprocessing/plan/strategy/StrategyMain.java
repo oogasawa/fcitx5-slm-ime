@@ -2,12 +2,14 @@ package com.github.oogasawa.slmime.dataprocessing.plan.strategy;
 
 import com.github.oogasawa.slmime.dataprocessing.plan.data.Checkpoint;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitContextDataAB;
+import com.github.oogasawa.slmime.dataprocessing.plan.ops.HintRows;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Strategy;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Stream;
 
 /**
@@ -21,6 +23,9 @@ import java.util.stream.Stream;
  *   <li>{@code strategy2-context ROOT TEST_A TEST_B}: step 7 of strategy 2 on the training data and the
  *       training-loss data that step 6 already wrote under {@code ROOT} ({@link Strategy2#runStep7}).</li>
  *   <li>{@code strategy2-train ROOT}: step 8 of strategy 2 on the context data under {@code ROOT}.</li>
+ *   <li>{@code strategy2-hint ROOT}: puts dictionary hints in the context data under {@code ROOT}
+ *       ({@link Strategy2#hintData}).</li>
+ *   <li>{@code strategy2-v4-train ROOT}: step 8 of strategy 2 on the hint data under {@code ROOT}.</li>
  *   <li>{@code strategy1-train ROOT}: step 8 of strategy 1 on the context data under {@code ROOT}.</li>
  *   <li>{@code help}: prints the commands.</li>
  * </ul>
@@ -72,6 +77,20 @@ public final class StrategyMain {
             out.println("best checkpoint: " + best.file());
             return 0;
         }
+        if (command.equals("strategy2-hint") && args.length == 2) {
+            List<HintRows.Counts> counts = Strategy2.hintData(new Strategy2DataLayout(Path.of(args[1])));
+            String[] names = {"training", "training-loss", "test-A", "test-B"};
+            for (int i = 0; i < names.length; i++) {
+                out.println(names[i] + ": rows=" + counts.get(i).rows() + " hinted=" + counts.get(i).hintedRows()
+                        + " with-choices=" + counts.get(i).historyRows());
+            }
+            return 0;
+        }
+        if (command.equals("strategy2-v4-train") && args.length == 2) {
+            Checkpoint best = Strategy2.step8Hint(new Strategy2DataLayout(Path.of(args[1])));
+            out.println("best checkpoint: " + best.file());
+            return 0;
+        }
         if (command.equals("strategy1-train") && args.length == 2) {
             WikipediaDataLayout wiki = new WikipediaDataLayout(Path.of(args[1]));
             Checkpoint best = Strategy1.TRAINING_JOB.submitAndWait(wiki.context.file(Strategy.STRATEGY1, Purpose.TRAIN),
@@ -84,6 +103,9 @@ public final class StrategyMain {
         out.println("  strategy2-context ROOT TEST_A TEST_B              step 7 of strategy 2 on step 6 output");
         out.println("  strategy2-train ROOT                              step 8 of strategy 2 (" + Strategy2.RUN_NAME
                 + ")");
+        out.println("  strategy2-hint ROOT                               dictionary hints in the context data");
+        out.println("  strategy2-v4-train ROOT                           step 8 of strategy 2 on hint data ("
+                + Strategy2.HINT_RUN_NAME + ")");
         out.println("  strategy1-train ROOT                              step 8 of strategy 1 (" + Strategy1.RUN_NAME
                 + ")");
         out.println("  help                                              this list");
