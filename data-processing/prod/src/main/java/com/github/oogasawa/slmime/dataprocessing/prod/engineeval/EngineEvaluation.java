@@ -1,0 +1,179 @@
+package com.github.oogasawa.slmime.dataprocessing.prod.engineeval;
+
+import com.github.oogasawa.slmime.dataprocessing.prod.CompareSystemsOp;
+import com.github.oogasawa.slmime.dataprocessing.prod.EngineRequestsOp;
+import com.github.oogasawa.slmime.dataprocessing.prod.Operation;
+import com.github.oogasawa.slmime.dataprocessing.prod.ScoreConversionsOp;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Logger;
+
+/**
+ * Measures the conversion accuracy of the C++ engine ({@code conversion-dump}), Mozc and Anthy on a benchmark
+ * test file of context data, and writes one metrics table per system and benchmark (see
+ * {@link ScoreConversionsOp}). All files of a run are put in one directory and are named
+ * {@code SYSTEM__BENCHMARK.SCOPE.KIND}, where the scope is {@code full} for all rows and {@code sampleN} for the
+ * {@code N} rows that {@code eval/greedy_check.py} would choose.
+ */
+public final class EngineEvaluation {
+
+    private static final Logger LOG = Logger.getLogger(EngineEvaluation.class.getName());
+
+    private final Path outDir;
+    private final Path conversionDump;
+    private final int shards;
+
+    /**
+     * Creates an evaluation.
+     *
+     * @param outDir         the directory that receives every file; it is created when absent
+     * @param conversionDump the {@code conversion-dump} program of the engine
+     * @param shards         the number of {@code conversion-dump} processes that run at the same time
+     * @throws IOException if the directory cannot be created
+     */
+    public EngineEvaluation(Path outDir, Path conversionDump, int shards) throws IOException {
+        this.outDir = Files.createDirectories(outDir);
+        this.conversionDump = conversionDump;
+        this.shards = shards;
+    }
+
+    /** The scope name of a row count: {@code full} for 0, else {@code sampleN}. */
+    static String scope(int count) {
+        return count == 0 ? "full" : "sample" + count;
+    }
+
+    private Path file(String system, String benchmark, int count, String kind) {
+        return outDir.resolve(system + "__" + benchmark + "." + scope(count) + "." + kind);
+    }
+
+    /**
+     * Converts the chosen rows with the engine and scores the output.
+     *
+     * @param system       the name of the model, such as {@code strategy1-v2}
+     * @param weights      the weight file
+     * @param tokenizer    the {@code tokenizer.json} of the model
+     * @param benchmark    the name of the benchmark, {@code test-A} or {@code test-B}
+     * @param source       the benchmark test file of context data
+     * @param count        the number of rows, 0 for all rows (see {@link EngineRequestsOp})
+     * @param maxSourceLen the longest source in code points that {@code greedy_check.py} converts, or -1 for no limit
+     * @return the metrics table
+     * @throws IOException          if a file cannot be read or written, or a process fails
+     * @throws InterruptedException if the wait for a process is interrupted
+     */
+    public Path evaluateEngine(String system, Path weights, Path tokenizer, String benchmark, Path source, int count,
+            long maxSourceLen) throws IOException, InterruptedException {
+        Path requests = file(system, benchmark, count, "requests.jsonl");
+        Path selected = file(system, benchmark, count, "selected.tsv");
+        Path answers = file(system, benchmark, count, "answers.jsonl");
+        Path metrics = file(system, benchmark, count, "metrics.tsv");
+        run(new EngineRequestsOp(), source.toString(), requests.toString(), selected.toString(), "--count",
+                Integer.toString(count), "--max-source-len", Long.toString(maxSourceLen));
+        converse(weights, tokenizer, requests, answers);
+        run(new ScoreConversionsOp(), "--system", system, "--benchmark", benchmark, "--reference",
+                selected.toString(), "--answers", answers.toString(), "--output", metrics.toString(),
+                "--hypotheses-out", file(system, benchmark, count, "hypotheses.tsv").toString());
+        return metrics;
+    }
+
+    /**
+     * Converts the chosen rows with Mozc or Anthy (without context) and scores the output. The boundary column is
+     * left empty because they write no bunsetsu marks.
+     *
+     * @param system       {@code mozc} or {@code anthy}
+     * @param benchmark    the name of the benchmark
+     * @param source       the benchmark test file of context data
+     * @param count        the number of rows, 0 for all rows
+     * @param maxSourceLen the longest source in code points, or -1 for no limit
+     * @return the metrics table
+     * @throws IOException if a file cannot be read or written, or the conversion fails
+     */
+    public Path evaluateExternal(String system, String benchmark, Path source, int count, long maxSourceLen)
+            throws IOException {
+        Path requests = file(system, benchmark, count, "requests.jsonl");
+        Path selected = file(system, benchmark, count, "selected.tsv");
+        Path plain = file(system, benchmark, count, "plain.tsv");
+        Path hypotheses = file(system, benchmark, count, "hypotheses.tsv");
+        Path metrics = file(system, benchmark, count, "metrics.tsv");
+        run(new EngineRequestsOp(), source.toString(), requests.toString(), selected.toString(), "--count",
+                Integer.toString(count), "--max-source-len", Long.toString(maxSourceLen), "--plain-out",
+                plain.toString());
+        Files.deleteIfExists(requests);
+        run(new CompareSystemsOp(), system, plain.toString(), "--output", hypotheses.toString());
+        run(new ScoreConversionsOp(), "--system", system, "--benchmark", benchmark, "--reference",
+                plain.toString(), "--hypotheses", hypotheses.toString(), "--output", metrics.toString(),
+                "--no-boundary");
+        return metrics;
+    }
+
+    /**
+     * Writes the tables one under the other with the header once.
+     *
+     * @param tables the metrics tables
+     * @param out    the combined table
+     * @throws IOException if a table cannot be read or the result cannot be written
+     */
+    public static void combine(List<Path> tables, Path out) throws IOException {
+        StringBuilder sb = new StringBuilder(ScoreConversionsOp.HEADER).append('\n');
+        for (Path table : tables) {
+            List<String> lines = Files.readAllLines(table, StandardCharsets.UTF_8);
+            if (lines.isEmpty() || !lines.get(0).equals(ScoreConversionsOp.HEADER)) {
+                throw new IOException("not a metrics table: " + table);
+            }
+            for (String line : lines.subList(1, lines.size())) {
+                sb.append(line).append('\n');
+            }
+        }
+        Files.writeString(out, sb, StandardCharsets.UTF_8);
+    }
+
+    private static void run(Operation operation, String... args) throws IOException {
+        try {
+            int status = operation.run(args);
+            if (status != 0) {
+                throw new IOException(operation.name() + " ended with status " + status);
+            }
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(operation.name() + " failed: " + e.getMessage(), e);
+        }
+    }
+
+    /** Sends the requests to {@link #shards} processes of {@code conversion-dump} and joins the answers in order. */
+    private void converse(Path weights, Path tokenizer, Path requests, Path answers)
+            throws IOException, InterruptedException {
+        List<String> lines = Files.readAllLines(requests, StandardCharsets.UTF_8);
+        int size = (lines.size() + shards - 1) / shards;
+        List<Process> processes = new ArrayList<>();
+        List<Path> outputs = new ArrayList<>();
+        for (int i = 0; i < shards && i * size < lines.size(); i++) {
+            Path in = Path.of(answers + ".shard-" + i + ".in");
+            Path out = Path.of(answers + ".shard-" + i + ".out");
+            Files.write(in, lines.subList(i * size, Math.min(lines.size(), (i + 1) * size)), StandardCharsets.UTF_8);
+            processes.add(new ProcessBuilder("nice", "-n", "19", conversionDump.toString(), weights.toString(),
+                    tokenizer.toString()).redirectInput(in.toFile()).redirectOutput(out.toFile())
+                    .redirectError(Path.of(answers + ".shard-" + i + ".err").toFile()).start());
+            outputs.add(out);
+        }
+        for (Process process : processes) {
+            int status = process.waitFor();
+            if (status != 0) {
+                throw new IOException("conversion-dump ended with status " + status + "; see " + answers + ".shard-*.err");
+            }
+        }
+        List<String> all = new ArrayList<>();
+        for (Path out : outputs) {
+            all.addAll(Files.readAllLines(out, StandardCharsets.UTF_8));
+        }
+        if (all.size() != lines.size()) {
+            throw new IOException("sent " + lines.size() + " requests, got " + all.size() + " answers");
+        }
+        Files.write(answers, all, StandardCharsets.UTF_8);
+        LOG.info("converted " + all.size() + " rows with " + processes.size() + " processes");
+    }
+}

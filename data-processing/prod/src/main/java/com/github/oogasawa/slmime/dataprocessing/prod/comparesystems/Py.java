@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Small helpers that reproduce the behaviour of the Python built-ins the compared programs use. */
-final class Py {
+public final class Py {
     private Py() {}
 
     /**
@@ -129,7 +129,7 @@ final class Py {
     }
 
     /** The {@code edit_distance} of compare_systems.py. */
-    static int editDistance(String a, String b) {
+    public static int editDistance(String a, String b) {
         int[] x = cps(a);
         int[] y = cps(b);
         int[] previous = new int[y.length + 1];

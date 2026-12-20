@@ -17,7 +17,10 @@ public final class Main {
             new CompareSystemsOp(),
             new AccuracyByLengthOp(),
             new SelectPagesOp(),
-            new SampleByLengthOp());
+            new SampleByLengthOp(),
+            new EngineRequestsOp(),
+            new ScoreConversionsOp(),
+            new EvaluateEngineOp());
 
     private Main() {
     }

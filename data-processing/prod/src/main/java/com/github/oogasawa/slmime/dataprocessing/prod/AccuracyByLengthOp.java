@@ -4,8 +4,6 @@ import com.github.oogasawa.slmime.dataprocessing.prod.accuracybylength.PyText;
 
 import java.io.IOException;
 import java.io.PrintStream;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,8 +16,6 @@ import java.util.Map;
  * Arguments: {@code PER_SENTENCE.tsv [--fold]}. The table goes to standard output (UTF-8, "\n").
  */
 public final class AccuracyByLengthOp implements Operation {
-
-    private static final long[][] BANDS = {{20, 29}, {30, 39}, {40, 49}, {50, 59}, {60, 1_000_000_000L}};
 
     @Override public String name() { return "accuracy-by-length"; }
 
@@ -40,11 +36,7 @@ public final class AccuracyByLengthOp implements Operation {
 
     /** Number of opcodes other than equal (Python: places()). */
     static int places(String reference, String output) {
-        int n = 0;
-        for (PySequenceMatcher.Opcode op : PySequenceMatcher.ofStrings(reference, output, false).getOpcodes()) {
-            if (!op.tag().equals("equal")) n++;
-        }
-        return n;
+        return ReadingBands.places(reference, output);
     }
 
     public void run(String[] args, PrintStream out) throws IOException {
@@ -62,7 +54,7 @@ public final class AccuracyByLengthOp implements Operation {
         for (int i = 3; i < header.length; i++) names.add(header[i]);
 
         Map<String, long[][]> stats = new LinkedHashMap<>();
-        for (String name : names) stats.put(name, new long[BANDS.length][3]);
+        for (String name : names) stats.put(name, new long[ReadingBands.count()][3]);
 
         for (String[] row : rows) {
             // Python: row[1], row[2] raise IndexError for a short row
@@ -70,10 +62,7 @@ public final class AccuracyByLengthOp implements Operation {
             String reading = row[1];
             String reference = row[2].replace("|", "");
             long len = reading.codePointCount(0, reading.length());
-            int band = -1;
-            for (int i = 0; i < BANDS.length; i++) {
-                if (BANDS[i][0] <= len && len <= BANDS[i][1]) { band = i; break; }
-            }
+            int band = ReadingBands.bandOf(len);
             if (band < 0) continue;
             int cols = row.length - 3;
             for (int c = 0; c < Math.min(names.size(), cols); c++) {
@@ -94,8 +83,8 @@ public final class AccuracyByLengthOp implements Operation {
         StringBuilder sb = new StringBuilder("band      ");
         for (String name : names) sb.append(PyText.padLeft(name, 24));
         sb.append('\n');
-        for (int i = 0; i < BANDS.length; i++) {
-            String label = BANDS[i][1] > 100_000_000L ? BANDS[i][0] + "+" : BANDS[i][0] + "-" + BANDS[i][1];
+        for (int i = 0; i < ReadingBands.count(); i++) {
+            String label = ReadingBands.label(i);
             sb.append(PyText.padRight(label, 10));
             for (String name : names) {
                 long[] s = stats.get(name)[i];
@@ -112,6 +101,6 @@ public final class AccuracyByLengthOp implements Operation {
 
     /** Python {@code format(x, '.Nf')}: the exact binary value rounded half to even. */
     static String fixed(double x, int digits) {
-        return new BigDecimal(x).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
+        return ReadingBands.fixed(x, digits);
     }
 }

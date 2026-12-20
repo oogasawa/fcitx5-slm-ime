@@ -1,0 +1,80 @@
+package com.github.oogasawa.slmime.dataprocessing.prod;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The metrics table against values computed by hand. */
+class ScoreConversionsOpTest {
+
+    @TempDir Path dir;
+
+    private static String reading(int length) {
+        return "あ".repeat(length);
+    }
+
+    private static ScoreConversionsOp.Row row(int length, String target, String output) {
+        return new ScoreConversionsOp.Row(reading(length), target, output, -1);
+    }
+
+    @Test
+    void tableHasAllRowsAndEveryBand() {
+        List<ScoreConversionsOp.Row> rows = List.of(
+                row(5, "今日|は", "今日|は"),
+                row(20, "ab|cd", "ab|ce"),
+                row(20, "abc", "abcd"),
+                row(30, "xy", "xy"));
+        String table = ScoreConversionsOp.table("s", "test-A", rows, true);
+        String[] lines = table.split("\n", -1);
+        assertEquals(ScoreConversionsOp.HEADER, lines[0]);
+        // all: 4 rows, 12 characters, 2 errors; 1 boundary error in 14 characters; 2 places, 2 clean sentences
+        assertEquals("s\ttest-A\t4\t12\t16.67\t50.0\t7.14\t\tall\t0.50\t50.0", lines[1]);
+        // 20-29: ab|cd/ab|ce (1 error in 4) and abc/abcd (1 error in 3); 1 boundary error in 8; 1 place each
+        assertEquals("s\ttest-A\t2\t7\t28.57\t0.0\t12.50\t\t20-29\t1.00\t0.0", lines[2]);
+        assertEquals("s\ttest-A\t1\t2\t0.00\t100.0\t0.00\t\t30-39\t0.00\t100.0", lines[3]);
+        assertEquals("s\ttest-A\t0\t0\t\t\t\t\t40-49\t\t", lines[4]);
+        assertEquals("s\ttest-A\t0\t0\t\t\t\t\t50-59\t\t", lines[5]);
+        assertEquals("s\ttest-A\t0\t0\t\t\t\t\t60+\t\t", lines[6]);
+        assertEquals(8, lines.length);
+    }
+
+    @Test
+    void noBoundaryLeavesTheColumnEmpty() {
+        String table = ScoreConversionsOp.table("mozc", "test-B", List.of(row(20, "abc", "abd")), false);
+        assertEquals("mozc\ttest-B\t1\t3\t33.33\t0.0\t\t\tall\t1.00\t0.0", table.split("\n")[1]);
+    }
+
+    @Test
+    void readsTheAnswersOfTheEngine() throws Exception {
+        Path reference = dir.resolve("selected.tsv");
+        Path answers = dir.resolve("answers.jsonl");
+        Path metrics = dir.resolve("metrics.tsv");
+        Path dump = dir.resolve("hyp.tsv");
+        Files.writeString(reference, "文脈\u001fきょうは\t今日|は\n", StandardCharsets.UTF_8);
+        Files.writeString(answers, "{\"answer\":{\"segments\":[{\"reading\":\"きょう\",\"candidates\":[\"今日\",\"x\"]},"
+                + "{\"reading\":\"は\",\"candidates\":[\"は\"]}]},\"ms\":4.5}\n", StandardCharsets.UTF_8);
+        new ScoreConversionsOp().run(new String[] {"--system", "s", "--benchmark", "test-A", "--reference",
+            reference.toString(), "--answers", answers.toString(), "--output", metrics.toString(),
+            "--hypotheses-out", dump.toString()});
+        assertEquals("s\ttest-A\t1\t3\t0.00\t100.0\t0.00\t4.50\tall\t0.00\t100.0",
+                Files.readAllLines(metrics).get(1));
+        assertEquals("文脈\u001fきょうは\t今日|は\n", Files.readString(dump));
+    }
+
+    @Test
+    void readsTheOutputOfCompareSystems() throws Exception {
+        Path reference = dir.resolve("plain.tsv");
+        Path hyp = dir.resolve("mozc.tsv");
+        Path metrics = dir.resolve("metrics.tsv");
+        Files.writeString(reference, "きょうは\t今日は\n", StandardCharsets.UTF_8);
+        Files.writeString(hyp, "kana\tref\thyp\tcer\nきょうは\t今日は\t京は\t0.333333\n", StandardCharsets.UTF_8);
+        new ScoreConversionsOp().run(new String[] {"--system", "mozc", "--benchmark", "test-A", "--reference",
+            reference.toString(), "--hypotheses", hyp.toString(), "--output", metrics.toString(), "--no-boundary"});
+        assertEquals("mozc\ttest-A\t1\t3\t66.67\t0.0\t\t\tall\t1.00\t0.0", Files.readAllLines(metrics).get(1));
+    }
+}

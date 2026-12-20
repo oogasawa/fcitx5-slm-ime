@@ -17,18 +17,23 @@ import com.github.oogasawa.slmime.dataprocessing.plan.data.WikipediaDump;
 import com.github.oogasawa.slmime.dataprocessing.plan.ops.BunsetsuRows;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.B200TrainingJob;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.TrainingSettings;
+import com.github.oogasawa.slmime.dataprocessing.plan.train.WeightExporter;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Strategy;
 import com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp;
+import com.github.oogasawa.slmime.dataprocessing.prod.ScoreConversionsOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.SplitEvalOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.buildcontextdata.ContextDataBuilder;
 import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.SudachiSegmenter;
+import com.github.oogasawa.slmime.dataprocessing.prod.engineeval.EngineEvaluation;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -40,7 +45,7 @@ import java.util.regex.Pattern;
  *
  * <p>The model learns from 1/5 of the whole Japanese Wikipedia. FineWeb-2 is not used because of license concerns.
  * The methods {@link #step1()} to {@link #step10(WeightFile, SplitContextData)} are the steps of the document
- * "Strategy1の作業手順" ({@code Strategy1Overview_261219_oo01}), in its order. Steps 9 and 10 are mocks and do nothing yet.</p>
+ * "Strategy1の作業手順" ({@code Strategy1Overview_261219_oo01}), in its order.</p>
  */
 public final class Strategy1 {
 
@@ -58,6 +63,12 @@ public final class Strategy1 {
 
     /** The number of threads of {@code clean-readings}, few enough not to take all the cores of the computer. */
     public static final int CLEAN_READINGS_WORKERS = 8;
+
+    /** The characters of context in the context data; the weight file of the model carries it to the engine. */
+    public static final int CONTEXT_CHARS = 100;
+
+    /** The number of {@code conversion-dump} processes of step 10, few enough not to take all the cores. */
+    public static final int EVALUATION_PROCESSES = 8;
 
     /** The name of the model of strategy 1. */
     public static final String RUN_NAME = "strategy1-v2";
@@ -395,7 +406,7 @@ public final class Strategy1 {
                 wiki.context.file(Strategy.STRATEGY1, Purpose.EVAL));
         Files.createDirectories(wiki.context.dir);
         ContextDataBuilder.Options options = new ContextDataBuilder.Options();
-        options.contextChars = 100;
+        options.contextChars = CONTEXT_CHARS;
         options.partialEndPercent = 20;
         options.hiraganaSource = true;
         ContextDataBuilder.buildSplit(split.training(), "train", context.training(), options, System.out);
@@ -420,26 +431,51 @@ public final class Strategy1 {
     }
 
     /**
-     * Step 9: converts the checkpoint into the weight file that SLM-IME reads.
+     * Step 9: converts the checkpoint into the weight file that SLM-IME reads, with {@link WeightExporter}. This must
+     * be run on at022vm02, where the checkpoint and {@code export_weights.py} are.
      *
      * @param checkpoint the checkpoint made by {@link #step8(SplitContextData)}
-     * @return the weight file
+     * @return the weight file and the character table of the model
+     * @throws IOException          if the conversion fails
+     * @throws InterruptedException if the wait for the conversion is interrupted
      */
-    public WeightFile step9(Checkpoint checkpoint) {
-        System.out.println("Step 9 was run.");
-        return new WeightFile(null);
+    public WeightFile step9(Checkpoint checkpoint) throws IOException, InterruptedException {
+        return WeightExporter.export(TRAINING_JOB, checkpoint, CONTEXT_CHARS);
     }
 
     /**
-     * Step 10: measures the conversion accuracy on the benchmark test data and compares it with Mozc and Anthy.
+     * Step 10: measures the conversion accuracy of the C++ engine with the weight file on the benchmark test data
+     * test-A and test-B, and of Mozc and Anthy on the same rows, and writes the metrics table
+     * {@code ROOT/evaluation/metrics.tsv} (the columns are those of {@link ScoreConversionsOp}). This must be run
+     * where the engine program {@code ROOT/evaluation/bin/conversion-dump}, the weight file and both test files
+     * are, and where Mozc and Anthy run (192.168.5.13). The files of the run are in {@code ROOT/evaluation/}.
      *
      * @param weights the weight file made by {@link #step9(Checkpoint)}
      * @param context the context data made by {@link #step7(SplitDictFixedBunsetsu)}; its benchmark test data is
-     *                used
+     *                test-A
      * @return the table of the accuracy
+     * @throws IOException          if a file cannot be read or written, or a conversion fails
+     * @throws InterruptedException if the wait for the engine is interrupted
      */
-    public AccuracyTable step10(WeightFile weights, SplitContextData context) {
-        System.out.println("Step 10 was run.");
-        return new AccuracyTable(null);
+    public AccuracyTable step10(WeightFile weights, SplitContextData context)
+            throws IOException, InterruptedException {
+        Path root = wiki.dir.getParent();
+        Path evaluation = root.resolve("evaluation");
+        EngineEvaluation evaluate = new EngineEvaluation(evaluation, evaluation.resolve("bin/conversion-dump"),
+                EVALUATION_PROCESSES);
+        Map<String, Path> benchmarks = new LinkedHashMap<>();
+        benchmarks.put("test-A", context.benchmarkTest());
+        benchmarks.put("test-B", new Strategy2DataLayout(root).contextTestB());
+        List<Path> tables = new ArrayList<>();
+        for (Map.Entry<String, Path> benchmark : benchmarks.entrySet()) {
+            Path source = benchmark.getValue();
+            tables.add(evaluate.evaluateEngine(RUN_NAME, weights.file(), weights.tokenizer(), benchmark.getKey(),
+                    source, 0, -1));
+            tables.add(evaluate.evaluateExternal("mozc", benchmark.getKey(), source, 0, -1));
+            tables.add(evaluate.evaluateExternal("anthy", benchmark.getKey(), source, 0, -1));
+        }
+        Path metrics = evaluation.resolve("metrics.tsv");
+        EngineEvaluation.combine(tables, metrics);
+        return new AccuracyTable(metrics);
     }
 }
