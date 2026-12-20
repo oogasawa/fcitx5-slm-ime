@@ -1,5 +1,7 @@
 package com.github.oogasawa.slmime.dataprocessing.plan.ops;
 
+import com.scivicslab.pojoactor.core.ActorSystem;
+
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -16,7 +18,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -212,12 +213,14 @@ public final class HintRows {
      * @param out      the file to write
      * @param training true for training or validation data ({@link #convertTrainingLine}), false for test data
      *                 ({@link #convertLine})
-     * @param workers  the number of threads that convert rows
+     * @param workers  the number of threads of the managed thread pool of a POJO-actor {@code ActorSystem}, which
+     *                 converts the rows
      * @return the numbers of rows
      * @throws IOException if a file cannot be read or written, or a row has no tab
      */
     public Counts convertFile(Path in, Path out, boolean training, int workers) throws IOException {
-        ExecutorService pool = Executors.newFixedThreadPool(workers);
+        ActorSystem system = new ActorSystem("hint-rows", workers);
+        ExecutorService pool = system.getManagedThreadPool();
         ArrayDeque<Future<Batch>> pending = new ArrayDeque<>();
         long rows = 0;
         long hinted = 0;
@@ -247,7 +250,7 @@ public final class HintRows {
                 }
             }
         } finally {
-            pool.shutdownNow();
+            system.terminate();
         }
         logger.log(Level.INFO, "{0}: {1} rows, {2} with hints, {3} with hints like choices",
                 new Object[] {out, rows, hinted, historical});
