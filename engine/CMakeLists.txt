@@ -4,6 +4,12 @@ project(fcitx5-llm-ime VERSION 2.2.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)  # the fcitx5 headers of Fedora 44 and Debian sid use std::span
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Without a build type the compiler gets no optimisation, and the Eigen matrix code runs about 100 times slower
+# (a conversion takes seconds instead of about 90 ms), so Release is the default
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 find_package(PkgConfig REQUIRED)
 find_package(Fcitx5Core REQUIRED)
 find_package(Fcitx5Module REQUIRED COMPONENTS Notifications)
