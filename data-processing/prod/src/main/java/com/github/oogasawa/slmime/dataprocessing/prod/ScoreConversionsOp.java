@@ -228,7 +228,8 @@ public final class ScoreConversionsOp implements Operation {
             }
             String key = EngineRequestsOp.reading(refs.get(i)[0]);
             if (cols.length >= 4) {
-                if (!cols[0].equals(key)) {
+                // compare-systems strips the white space around the kana
+                if (!cols[0].equals(key.strip())) {
                     throw new IllegalStateException("row " + (i + 1) + ": reading differs from the reference");
                 }
                 outputs.add(cols[2]);
