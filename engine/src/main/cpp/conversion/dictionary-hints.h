@@ -7,6 +7,8 @@
 // are put in by HintSubstitution.
 //
 // Read once and not changed after, so that any thread may use it.
+#include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -33,6 +35,8 @@ public:
     explicit DictionaryHints(const std::string &path, size_t shortest = 6, size_t fewestChars = 3, size_t most = 4);
 
     bool empty() const { return words_.empty(); }
+    // How many words the table holds.
+    size_t size() const { return count_; }
     // The words whose readings are stretches of the reading, the longest readings first.
     std::vector<Hint> of(const std::u32string &reading) const;
 
@@ -40,6 +44,30 @@ private:
     std::unordered_map<std::u32string, std::vector<std::u32string>> words_;
     std::vector<size_t> lengths_; // of the readings at least `shortest` long, the longest first
     size_t most_ = 4;
+    size_t count_ = 0;
+};
+
+// The table of the user dictionary ($XDG_DATA_HOME/slm-ime/user_dictionary.tsv), which can be read again while the
+// conversions run on other threads: reload() makes a new DictionaryHints and swaps it in, and a conversion that has
+// taken the old one goes on with it. A file that does not exist gives a table without words.
+class HintTable {
+public:
+    // Reads `path` (empty: no words). Throws std::runtime_error when the file exists and cannot be read.
+    explicit HintTable(std::string path = "");
+    // Reads the file again and returns the number of its words. When it cannot be read the old table stays and
+    // std::runtime_error is thrown. Any thread, at any time.
+    size_t reload();
+    // The words whose readings are stretches of the reading (DictionaryHints::of), by the table at this moment.
+    std::vector<Hint> of(const std::u32string &reading) const;
+    size_t size() const;
+
+private:
+    std::shared_ptr<const DictionaryHints> read() const;
+    std::shared_ptr<const DictionaryHints> current() const;
+
+    std::string path_;
+    mutable std::mutex mutex_;
+    std::shared_ptr<const DictionaryHints> table_;
 };
 
 // The source of a model trained with hints, as text, with U+001F where the tokenizer is to put SEP:

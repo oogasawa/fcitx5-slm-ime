@@ -202,6 +202,8 @@ public:
         }
         applyKeys();
         applyHistory();
+        // Also what the user dictionary editor asks for through ReloadAddonConfig after saving
+        conversion_.reloadHints();
     }
     const Configuration *getConfig() const override { return &config_; }
     // Saved from the configuration tool: a profile just chosen puts its keys into the list; keys changed by hand

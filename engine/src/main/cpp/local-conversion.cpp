@@ -46,11 +46,10 @@ std::shared_ptr<Converter> load() {
     settings.weightsPath = model + "/slm-ime-weights.bin";
     settings.tokenizerPath = model + "/tokenizer.json";
     settings.historyPath = history.string();
-    // The words given to the model as hints, when the model has them ($SLM_IME_HINTS, or hard_words.tsv beside it)
-    std::string hints = environment("SLM_IME_HINTS", model + "/hard_words.tsv");
-    if (std::filesystem::exists(hints)) {
-        settings.hintsPath = hints;
-    }
+    // The words given to the model as hints: the user dictionary ($SLM_IME_HINTS names another table, for tests). The
+    // table may not exist: the model then gets no hints. The distributed dictionary of terms, hard_words.tsv, is not
+    // read: the user takes words from it into the user dictionary.
+    settings.hintsPath = environment("SLM_IME_HINTS", (data / "user_dictionary.tsv").string());
     // How the user's earlier choices are used ($SLM_IME_HISTORY): given to the model as hints, put into its answers,
     // or both
     std::string use = environment("SLM_IME_HISTORY", "both");
@@ -89,6 +88,13 @@ nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::js
         throw std::runtime_error(std::string("no model: ") + e.what());
     }
     converter->setHistoryUsed(historyUsed_);
+    if (hintsDirty_.exchange(false)) {
+        try {
+            FCITX_INFO() << "slm-ime: the user dictionary was read again: " << converter->reloadHints() << " words";
+        } catch (const std::exception &e) {
+            FCITX_WARN() << "slm-ime: the user dictionary could not be read, the old one stays: " << e.what();
+        }
+    }
     return converter->post(path, body);
 }
 

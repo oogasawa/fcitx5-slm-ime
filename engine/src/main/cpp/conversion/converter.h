@@ -24,7 +24,8 @@ struct ConverterSettings {
     std::string weightsPath;     // data-processing/src/main/python/export_weights.py
     std::string tokenizerPath;   // tokenizer.json
     std::string historyPath;     // the choices of the user; empty: kept in memory only
-    // the words given to the model as hints (data-processing/src/main/python/prep/hard_words.py); empty: no hints
+    // the table of the words given to the model as hints, "reading TAB word [TAB kind [TAB field]]" lines (the user
+    // dictionary, which reloadHints() reads again); empty or a file that does not exist: no hints
     std::string hintsPath;
     // The user's earlier choices whose readings the typed reading holds are given to the model as hints too, so that
     // it can take them where the text before the cursor fits (いい感じ) and leave them where it does not (漢字を書く)
@@ -75,6 +76,12 @@ public:
     // The model's conversion, with '|' between the bunsetsu.
     std::u32string translate(const std::u32string &input, const std::u32string &context) const;
 
+    // Reads the table of hints again (settings.hintsPath) and returns the number of its words. The conversions that
+    // run meanwhile go on with the table they took. Throws std::runtime_error when the file cannot be read; the old
+    // table stays. May be called from any thread, at any time.
+    // (The answers kept from earlier requests are for their own hints, so a changed table needs no clearing.)
+    size_t reloadHints() { return hints_.reload(); }
+
     // How many times the model was run to convert a reading (an answer kept from an earlier request is not counted).
     size_t modelRuns() const { return recent_.runs(); }
 
@@ -105,7 +112,7 @@ private:
     model::Transformer model_;
     UserHistory history_;
     UserHistory noHistory_;  // put into the answers instead of history_ when settings_.historySubstitution is off
-    DictionaryHints hints_;
+    HintTable hints_;
     // The live conversion and Space ask for the same reading after the same text: the model runs once for both
     mutable RecentAnswers recent_{32};
     std::atomic<bool> historyUsed_;

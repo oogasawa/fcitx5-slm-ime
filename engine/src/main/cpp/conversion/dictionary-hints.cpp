@@ -3,6 +3,7 @@
 #include "conversion/text.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <set>
 #include <stdexcept>
@@ -29,6 +30,7 @@ DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_
             continue;
         }
         words_[reading].push_back(word);
+        count_++;
         if (reading.size() >= shortest) {
             lengths.insert(reading.size());
         }
@@ -78,5 +80,37 @@ std::u32string hintedSource(const std::u32string &context, const std::u32string 
     size_t room = maxLen - head.size() - 1 - reading.size();
     return head + (before.size() > room ? before.substr(before.size() - room) : before) + sep + reading;
 }
+
+} // namespace llmime::conversion
+
+namespace llmime::conversion {
+
+HintTable::HintTable(std::string path) : path_(std::move(path)), table_(read()) {}
+
+std::shared_ptr<const DictionaryHints> HintTable::read() const {
+    std::error_code ignored;
+    if (path_.empty() || !std::filesystem::exists(path_, ignored)) {
+        return std::make_shared<const DictionaryHints>();
+    }
+    return std::make_shared<const DictionaryHints>(path_);
+}
+
+std::shared_ptr<const DictionaryHints> HintTable::current() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return table_;
+}
+
+size_t HintTable::reload() {
+    std::shared_ptr<const DictionaryHints> fresh = read();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        table_ = fresh;
+    }
+    return fresh->size();
+}
+
+std::vector<Hint> HintTable::of(const std::u32string &reading) const { return current()->of(reading); }
+
+size_t HintTable::size() const { return current()->size(); }
 
 } // namespace llmime::conversion

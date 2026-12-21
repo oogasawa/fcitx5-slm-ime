@@ -8,8 +8,11 @@
 #include "conversion/text.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -118,6 +121,71 @@ static void substitution() {
     check("no hints", substituteHints(U"きょうはいいてんきですね", U"今日は|いい|天気ですね", {}), U"今日は|いい|天気ですね");
 }
 
+// The user dictionary: a word written to the file is a hint after reload(), and is none after the file is removed and
+// reload() is called again; reloading while other threads ask for hints does not break them.
+static void theUserDictionaryIsReadAgain() {
+    std::string path = "/tmp/hints-test-user-dictionary.tsv";
+    std::filesystem::remove(path);
+    const std::u32string reading = toU32("きょうのてんきはりゅうせんけい");
+    HintTable table(path);
+    if (table.size() != 0 || !table.of(reading).empty()) {
+        std::printf("FAIL a missing file must give no hints\n");
+        failures++;
+    }
+    std::ofstream(path) << "りゅうせんけい\t流線型\n";
+    if (table.of(reading).size() != 0) {
+        std::printf("FAIL the table must not change before reload()\n");
+        failures++;
+    }
+    if (table.reload() != 1) {
+        std::printf("FAIL reload() must return the number of words\n");
+        failures++;
+    }
+    std::vector<Hint> found = table.of(reading);
+    if (found.size() != 1) {
+        std::printf("FAIL the added word must be a hint, got %zu hints\n", found.size());
+        failures++;
+    } else {
+        check("the word of the user dictionary", found[0].word, toU32("流線型"));
+    }
+    // asked for on other threads while the table is read again, with and without the word
+    std::atomic<bool> stop{false};
+    std::atomic<int> wrong{0};
+    std::vector<std::thread> askers;
+    for (int i = 0; i < 4; i++) {
+        askers.emplace_back([&] {
+            while (!stop) {
+                size_t n = table.of(reading).size();
+                if (n > 1) {
+                    wrong++;
+                }
+            }
+        });
+    }
+    for (int i = 0; i < 200; i++) {
+        if (i % 2 == 0) {
+            std::filesystem::remove(path);
+        } else {
+            std::ofstream(path) << "りゅうせんけい\t流線型\n";
+        }
+        table.reload();
+    }
+    stop = true;
+    for (auto &t : askers) {
+        t.join();
+    }
+    if (wrong != 0) {
+        std::printf("FAIL a table read again while it was used gave %d wrong answers\n", wrong.load());
+        failures++;
+    }
+    std::filesystem::remove(path);
+    table.reload();
+    if (!table.of(reading).empty() || table.size() != 0) {
+        std::printf("FAIL after the file is removed and reload(), the word must not be a hint\n");
+        failures++;
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         std::printf("usage: hints-test DATA_DIR\n");
@@ -128,6 +196,7 @@ int main(int argc, char **argv) {
     theTextBeforeTheCursorIsCut();
     theUsersChoicesAreMarked();
     substitution();
+    theUserDictionaryIsReadAgain();
     if (failures == 0) {
         std::printf("hints-test: all passed\n");
     }
