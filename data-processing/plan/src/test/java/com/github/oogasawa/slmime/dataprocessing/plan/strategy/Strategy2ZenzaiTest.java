@@ -66,11 +66,23 @@ class Strategy2ZenzaiTest {
         JsonNode items = new ObjectMapper().readTree(Strategy2.zenzaiItems(rows, 0, 100));
         assertEquals(2, items.size());
         assertEquals(0, items.get(0).get("index").asInt());
-        assertEquals("前の文", items.get(0).get("context_text").asText());
-        assertEquals("キョウハ", items.get(0).get("input").asText());
-        assertEquals("今日は", items.get(0).get("expected_output").get(0).asText());
-        assertEquals("", items.get(1).get("context_text").asText());
-        assertEquals("アメ", items.get(1).get("input").asText());
+        assertEquals("前の文", items.get(0).get("left_context").asText());
+        assertEquals("キョウハ", items.get(0).get("query").asText());
+        assertEquals("今日は", items.get(0).get("answer").get(0).asText());
+        assertEquals("", items.get(1).get("left_context").asText());
+        assertEquals("アメ", items.get(1).get("query").asText());
+    }
+
+    @Test
+    void outputIsTheFirstCandidateAndEmptyWhenThereIsNone() throws IOException {
+        String input = "[{\"index\":7,\"query\":\"アメ\"},{\"index\":8,\"query\":\"ユキ\"}]";
+        String result = "{\"items\":[{\"outputs\":[{\"text\":\"雨\",\"score\":1.0},{\"text\":\"飴\"}]},"
+                + "{\"outputs\":[]}]}";
+        JsonNode converted = new ObjectMapper().readTree(Strategy2.zenzaiConvertOutput(input, result));
+        assertEquals(7, converted.get(0).get("index").asInt());
+        assertEquals("雨", converted.get(0).get("output").asText());
+        assertEquals(8, converted.get(1).get("index").asInt());
+        assertEquals("", converted.get(1).get("output").asText());
     }
 
     @Test

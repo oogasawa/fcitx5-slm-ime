@@ -919,9 +919,30 @@ public final class Strategy2 {
     }
 
     /**
-     * The JSON that {@code CliTool evaluate} reads for a part of the rows: one object per row with {@code index}
-     * (the number of the row in the benchmark), {@code context_text}, {@code input} (the reading in katakana) and
-     * {@code expected_output} (the reference without bunsetsu marks), as in the earlier experiment.
+     * One item of the input of {@code CliTool evaluate}: {@code query} (the reading in katakana), {@code answer}
+     * (the reference without bunsetsu marks) and {@code left_context} (the context of the source). The recipe of the
+     * earlier experiment does not record how its input was made from its item file ({@code fw_items.json}); this
+     * mapping is a reconstruction, which the check of {@link #zenzaiCheck(Path, Path, int)} confirms. The field
+     * {@code index} is not read by {@code CliTool}; it keeps the number of the row in the benchmark in the file.
+     *
+     * @param index   the number of the row in the benchmark
+     * @param context the context
+     * @param reading the reading in hiragana or katakana (it is made katakana)
+     * @param target  the reference, with or without bunsetsu marks
+     * @return the item
+     */
+    public static Map<String, Object> zenzaiItem(int index, String context, String reading, String target) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("index", index);
+        item.put("query", toKatakana(reading));
+        item.put("answer", List.of(target.replace("|", "")));
+        item.put("tag", List.of());
+        item.put("left_context", context);
+        return item;
+    }
+
+    /**
+     * The JSON that {@code CliTool evaluate} reads for a part of the rows, made of {@link #zenzaiItem} items.
      *
      * @param rows  the rows of the benchmark
      * @param first the first row
@@ -930,17 +951,36 @@ public final class Strategy2 {
      * @throws IOException if the JSON cannot be written
      */
     public static String zenzaiItems(List<ZenzaiRow> rows, int first, int count) throws IOException {
-        ObjectMapper mapper = new ObjectMapper();
         List<Map<String, Object>> items = new ArrayList<>();
         for (int i = first; i < Math.min(rows.size(), first + count); i++) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("index", i);
-            item.put("context_text", rows.get(i).context());
-            item.put("input", toKatakana(rows.get(i).reading()));
-            item.put("expected_output", List.of(rows.get(i).target().replace("|", "")));
-            items.add(item);
+            ZenzaiRow row = rows.get(i);
+            items.add(zenzaiItem(i, row.context(), row.reading(), row.target()));
         }
-        return mapper.writeValueAsString(items);
+        return new ObjectMapper().writeValueAsString(items);
+    }
+
+    /**
+     * Turns the output of {@code CliTool evaluate} into the output of the benchmark: one object per row with
+     * {@code index} (taken from the input item of the same position) and {@code output}, the best candidate (the first
+     * of {@code outputs}; empty when the library returned none).
+     *
+     * @param inputJson  the input of {@code CliTool evaluate}
+     * @param resultJson the output of {@code CliTool evaluate}
+     * @return the JSON text, an array of {@code {"index": n, "output": "..."}}
+     * @throws IOException if a JSON cannot be read or written
+     */
+    public static String zenzaiConvertOutput(String inputJson, String resultJson) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode input = mapper.readTree(inputJson);
+        JsonNode results = mapper.readTree(resultJson).path("items");
+        List<Map<String, Object>> converted = new ArrayList<>();
+        for (int i = 0; i < input.size(); i++) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("index", input.get(i).path("index").asInt());
+            entry.put("output", results.path(i).path("outputs").path(0).path("text").asText(""));
+            converted.add(entry);
+        }
+        return mapper.writeValueAsString(converted);
     }
 
     /**
@@ -1162,10 +1202,11 @@ public final class Strategy2 {
     public static List<Integer> zenzaiCheck(Path items, Path previous, int count)
             throws IOException, InterruptedException {
         ObjectMapper mapper = new ObjectMapper();
-        List<JsonNode> first = new ArrayList<>();
+        List<Map<String, Object>> first = new ArrayList<>();
         for (JsonNode item : mapper.readTree(Files.readString(items, StandardCharsets.UTF_8))) {
             if (first.size() < count) {
-                first.add(item);
+                first.add(zenzaiItem(item.path("index").asInt(), item.path("context_text").asText(),
+                        item.path("input").asText(), item.path("expected_output").path(0).asText()));
             }
         }
         String json = mapper.writeValueAsString(first);
@@ -1177,7 +1218,7 @@ public final class Strategy2 {
         }
         String produced = kubectlOk(null, "exec", ZENZAI_POD, "--", "cat", ZENZAI_PACKAGE + "/check-out.json");
         Map<Integer, String> now = new TreeMap<>();
-        for (JsonNode item : mapper.readTree(produced)) {
+        for (JsonNode item : mapper.readTree(zenzaiConvertOutput(json, produced))) {
             now.put(item.path("index").asInt(), item.path("output").asText(""));
         }
         Map<Integer, String> before = new TreeMap<>();
@@ -1185,8 +1226,8 @@ public final class Strategy2 {
             before.put(item.path("index").asInt(), item.path("output").asText(""));
         }
         List<Integer> differ = new ArrayList<>();
-        for (JsonNode item : first) {
-            int index = item.path("index").asInt();
+        for (Map<String, Object> item : first) {
+            int index = (Integer) item.get("index");
             if (!now.getOrDefault(index, "").equals(before.getOrDefault(index, ""))) {
                 differ.add(index);
             }
@@ -1224,43 +1265,45 @@ public final class Strategy2 {
         ObjectMapper mapper = new ObjectMapper();
         String failedList = kubectlOk(null, "exec", ZENZAI_POD, "--", "bash", "-c",
                 "cd " + ZENZAI_PACKAGE + " && sort -u failed.txt");
+        Set<String> failed = new HashSet<>(List.of(failedList.split("\n")));
         Files.createDirectories(outDir);
         Path staging = outDir.resolveSibling(outDir.getFileName() + "-pod");
         kubectlOk(null, "cp", ZENZAI_POD + ":" + ZENZAI_PACKAGE + "/out", staging.toString());
-        try (Stream<Path> files = Files.list(staging)) {
-            for (Path file : files.toList()) {
-                Files.move(file, outDir.resolve(file.getFileName()), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
-        }
-        Files.delete(staging);
         StringBuilder crashes = new StringBuilder("benchmark\trow\treading_code_points\n");
         int crashed = 0;
-        for (String name : failedList.split("\n")) {
-            if (name.isBlank()) {
+        List<Path> inputs;
+        try (Stream<Path> files = Files.list(inDir)) {
+            inputs = files.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
+        }
+        for (Path input : inputs) {
+            String name = input.getFileName().toString();
+            String inputJson = Files.readString(input, StandardCharsets.UTF_8);
+            if (!failed.contains(name)) {
+                Files.writeString(outDir.resolve(name), zenzaiConvertOutput(inputJson,
+                        Files.readString(staging.resolve(name), StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
                 continue;
             }
             String benchmark = name.substring(0, name.lastIndexOf('-'));
-            List<Map<String, Object>> merged = new ArrayList<>();
-            for (JsonNode item : mapper.readTree(Files.readString(inDir.resolve(name), StandardCharsets.UTF_8))) {
-                kubectlOk(mapper.writeValueAsString(List.of(item)), "exec", "-i", ZENZAI_POD, "--", "bash", "-c",
+            List<JsonNode> merged = new ArrayList<>();
+            for (JsonNode item : mapper.readTree(inputJson)) {
+                String single = mapper.writeValueAsString(List.of(item));
+                kubectlOk(single, "exec", "-i", ZENZAI_POD, "--", "bash", "-c",
                         "cat > " + ZENZAI_PACKAGE + "/one-in.json && rm -f " + ZENZAI_PACKAGE + "/one-out.json");
                 Kubectl run = podShell(null, "cd " + ZENZAI_PACKAGE + " && "
                         + zenzaiEvaluateCommand("one-in.json", "one-out.json"));
-                Map<String, Object> entry = new LinkedHashMap<>();
-                entry.put("index", item.path("index").asInt());
-                String output = "";
                 if (run.status() == 0) {
-                    JsonNode produced = mapper.readTree(kubectlOk(null, "exec", ZENZAI_POD, "--", "cat",
-                            ZENZAI_PACKAGE + "/one-out.json"));
-                    output = produced.path(0).path("output").asText("");
+                    String raw = kubectlOk(null, "exec", ZENZAI_POD, "--", "cat", ZENZAI_PACKAGE + "/one-out.json");
+                    merged.add(mapper.readTree(zenzaiConvertOutput(single, raw)).get(0));
                 } else {
                     crashed++;
-                    String reading = item.path("input").asText("");
+                    String reading = item.path("query").asText("");
                     crashes.append(benchmark).append('\t').append(item.path("index").asInt()).append('\t')
                             .append(reading.codePointCount(0, reading.length())).append('\n');
+                    Map<String, Object> empty = new LinkedHashMap<>();
+                    empty.put("index", item.path("index").asInt());
+                    empty.put("output", "");
+                    merged.add(mapper.valueToTree(empty));
                 }
-                entry.put("output", output);
-                merged.add(entry);
             }
             Files.writeString(outDir.resolve(name), mapper.writeValueAsString(merged), StandardCharsets.UTF_8);
         }
