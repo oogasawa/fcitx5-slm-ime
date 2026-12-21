@@ -36,23 +36,29 @@ class Strategy2ZenzaiTest {
         assertEquals("LD_LIBRARY_PATH=. .build/release/CliTool evaluate zz_in.json --zenz zenz-v3.2-small-Q5_K_M.gguf"
                 + " --config_zenzai_inference_limit 10 --output zz_out.json",
                 Strategy2.zenzaiEvaluateCommand("zz_in.json", "zz_out.json"));
-        String build = Strategy2.zenzaiBuildScript();
+        String build = Strategy2.zenzaiBuildScript("/work");
         assertTrue(build.contains("git checkout fddde10d346ed13b4ae0058327be38e8b26c8900"));
         assertTrue(build.contains("https://github.com/fkunn1326/llama.cpp/releases/download/b4846/"
                 + "llama-b4846-bin-ubuntu-x64.zip"));
         assertTrue(build.contains("cp build/bin/lib*.so ."));
         assertTrue(build.contains("git submodule update --init --recursive"));
-        assertTrue(Strategy2.zenzaiRunScript().contains(
+        assertTrue(Strategy2.zenzaiRunScript("/work").contains(
                 Strategy2.zenzaiEvaluateCommand("in/$b", "out/$b")));
     }
 
     @Test
     void podManifestHasTheSettingsOfThePlan() {
-        String manifest = Strategy2.zenzaiPodManifest();
+        String manifest = ZenzaiPodRunner.podManifest();
         assertTrue(manifest.contains("name: zenzai-261221"));
         assertTrue(manifest.contains("image: swift:6.4.3-noble"));
         assertTrue(manifest.contains("requests: {cpu: \"4\", memory: 8Gi}"));
         assertTrue(manifest.contains("limits: {cpu: \"8\", memory: 16Gi}"));
+    }
+
+    @Test
+    void scriptsWorkInTheGivenDirectory() {
+        assertTrue(Strategy2.zenzaiBuildScript("/data/zz").contains("cd /data/zz\n"));
+        assertTrue(Strategy2.zenzaiRunScript("/data/zz").startsWith("cd /data/zz/pkg\n"));
     }
 
     @Test

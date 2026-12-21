@@ -670,27 +670,9 @@ public final class Strategy2 {
     // program as Mozc, Anthy and strategy2-v2. The earlier experiment (u123456e8, about 45M training rows, 2,500
     // FineWeb-2 sentences) found strategy 2's model slightly above Zenzai v3.2-small.
     //
-    // Not measured: "zenz v3.2-small alone" (without the dictionary) and the time per row of Zenzai (it runs in a
-    // W206 pod, the other systems on 5.13, so the times cannot be compared; ms_per_row is left empty).
+    // Not measured: "zenz v3.2-small alone" (without the dictionary) and the time per row of Zenzai (it runs on a
+    // different machine from the other systems, so the times cannot be compared; ms_per_row is left empty).
     // ------------------------------------------------------------------------------------------------------------
-
-    /** The name of the W206 pod that builds and runs Zenzai. */
-    public static final String ZENZAI_POD = "zenzai-261221";
-
-    /** The image of the pod. */
-    public static final String ZENZAI_IMAGE = "swift:6.4.3-noble";
-
-    /** The CPU the pod asks for. */
-    public static final String ZENZAI_CPU_REQUEST = "4";
-
-    /** The memory the pod asks for. */
-    public static final String ZENZAI_MEMORY_REQUEST = "8Gi";
-
-    /** The CPU limit of the pod. */
-    public static final String ZENZAI_CPU_LIMIT = "8";
-
-    /** The memory limit of the pod. */
-    public static final String ZENZAI_MEMORY_LIMIT = "16Gi";
 
     /** The repository of AzooKeyKanaKanjiConverter, which contains Zenzai and its command line tool. */
     public static final String ZENZAI_REPOSITORY = "https://github.com/azooKey/AzooKeyKanaKanjiConverter";
@@ -727,12 +709,6 @@ public final class Strategy2 {
 
     /** The number of parallel jobs of {@code swift build}. */
     public static final int ZENZAI_BUILD_JOBS = 8;
-
-    /** The directory in the pod that holds the package and the run files. */
-    public static final String ZENZAI_WORK = "/work";
-
-    /** The package directory in the pod, the working directory of {@code CliTool}. */
-    public static final String ZENZAI_PACKAGE = ZENZAI_WORK + "/pkg";
 
     /** The systems of the table with Zenzai, in the order of the table. */
     public static final List<String> ZENZAI_TABLE_SYSTEMS =
@@ -774,53 +750,23 @@ public final class Strategy2 {
     }
 
     /**
-     * The manifest of the pod: image {@link #ZENZAI_IMAGE}, the requests and limits above, on the nodes stonefly521
-     * and stonefly522 (those of the earlier experiment), sleeping for 8 hours.
-     *
-     * @return the YAML text
-     */
-    public static String zenzaiPodManifest() {
-        return String.join("\n",
-                "apiVersion: v1",
-                "kind: Pod",
-                "metadata:",
-                "  name: " + ZENZAI_POD,
-                "  namespace: default",
-                "spec:",
-                "  restartPolicy: Never",
-                "  affinity:",
-                "    nodeAffinity:",
-                "      requiredDuringSchedulingIgnoredDuringExecution:",
-                "        nodeSelectorTerms:",
-                "        - matchExpressions:",
-                "          - key: kubernetes.io/hostname",
-                "            operator: In",
-                "            values: [stonefly521, stonefly522]",
-                "  containers:",
-                "  - name: b",
-                "    image: " + ZENZAI_IMAGE,
-                "    command: [\"sleep\", \"28800\"]",
-                "    resources:",
-                "      requests: {cpu: \"" + ZENZAI_CPU_REQUEST + "\", memory: " + ZENZAI_MEMORY_REQUEST + "}",
-                "      limits: {cpu: \"" + ZENZAI_CPU_LIMIT + "\", memory: " + ZENZAI_MEMORY_LIMIT + "}",
-                "");
-    }
-
-    /**
-     * The shell script that builds Zenzai in the pod: the commands of the recipe of the earlier experiment, made
+     * The shell script that builds Zenzai in a work directory: the commands of the recipe of the earlier experiment, made
      * from the constants above. It installs the tools, takes the package at {@link #ZENZAI_COMMIT}, puts the
      * llama.cpp shared libraries and the model in the package directory (the sha256 of both are checked), and
-     * builds {@code CliTool} with the trait {@code ZenzaiCPU}.
+     * builds {@code CliTool} with the trait {@code ZenzaiCPU}. The tools are installed with {@code apt-get} only when
+     * the script runs as root (as in a container); elsewhere they must be there already (git, wget, unzip, cmake,
+     * ninja, Swift 6.4).
      *
+     * @param work the work directory; the package is {@code work/pkg}
      * @return the script
      */
-    public static String zenzaiBuildScript() {
+    public static String zenzaiBuildScript(String work) {
         return String.join("\n",
                 "set -e",
-                "mkdir -p " + ZENZAI_WORK,
-                "cd " + ZENZAI_WORK,
-                "apt-get update -qq",
-                "apt-get install -y -qq wget unzip cmake ninja-build git ca-certificates",
+                "mkdir -p " + work,
+                "cd " + work,
+                "if [ \"$(id -u)\" = 0 ]; then apt-get update -qq && apt-get install -y -qq"
+                        + " wget unzip cmake ninja-build git ca-certificates; fi",
                 "git clone " + ZENZAI_REPOSITORY + " pkg",
                 "cd pkg",
                 "git checkout " + ZENZAI_COMMIT,
@@ -836,6 +782,16 @@ public final class Strategy2 {
     }
 
     /**
+     * The package directory in a work directory, the working directory of {@code CliTool}.
+     *
+     * @param work the work directory
+     * @return {@code work/pkg}
+     */
+    public static String zenzaiPackage(String work) {
+        return work + "/pkg";
+    }
+
+    /**
      * The {@code swift build} command of the recipe.
      *
      * @return the command
@@ -846,7 +802,7 @@ public final class Strategy2 {
     }
 
     /**
-     * The command that converts one input file with {@code CliTool evaluate}, to be run in {@link #ZENZAI_PACKAGE}.
+     * The command that converts one input file with {@code CliTool evaluate}, to be run in the package directory.
      *
      * @param in  the input file (JSON array of {@code index}, {@code context_text}, {@code input})
      * @param out the output file (JSON array of {@code index}, {@code output})
@@ -863,11 +819,12 @@ public final class Strategy2 {
      * stops the library on a few very long readings) gets its name in {@code failed.txt}, and the run goes on; a
      * file that already has an output is skipped, so the script can be started again.
      *
+     * @param work the work directory; the package is {@code work/pkg}
      * @return the script
      */
-    public static String zenzaiRunScript() {
+    public static String zenzaiRunScript(String work) {
         return String.join("\n",
-                "cd " + ZENZAI_PACKAGE,
+                "cd " + zenzaiPackage(work),
                 "mkdir -p out log",
                 "touch failed.txt",
                 "for f in in/*.json; do",
@@ -1106,85 +1063,56 @@ public final class Strategy2 {
         return new AccuracyTable(metrics);
     }
 
-    /** The result of a {@code kubectl} call. */
-    private record Kubectl(int status, String output) {
-    }
+    /**
+     * The place where Zenzai is built and run, as the check and the collection see it: a package directory (the
+     * working directory of {@code CliTool}) on this machine, or on another machine or in a container. Every name is
+     * relative to the package directory.
+     */
+    public interface ZenzaiHost {
 
-    private static Kubectl kubectl(String stdin, String... args) throws IOException, InterruptedException {
-        List<String> command = new ArrayList<>();
-        command.add("kubectl");
-        command.addAll(List.of(args));
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        try (var input = process.getOutputStream()) {
-            if (stdin != null) {
-                input.write(stdin.getBytes(StandardCharsets.UTF_8));
-            }
-        }
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        return new Kubectl(process.waitFor(), output);
-    }
+        /**
+         * Writes a file.
+         *
+         * @param name    the name of the file
+         * @param content the content
+         * @throws IOException if the file cannot be written
+         */
+        void write(String name, String content) throws IOException, InterruptedException;
 
-    private static String kubectlOk(String stdin, String... args) throws IOException, InterruptedException {
-        Kubectl result = kubectl(stdin, args);
-        if (result.status() != 0) {
-            throw new IOException("kubectl " + String.join(" ", args) + " ended with status " + result.status()
-                    + ": " + result.output());
-        }
-        return result.output();
-    }
+        /**
+         * Reads a file.
+         *
+         * @param name the name of the file
+         * @return the content
+         * @throws IOException if the file cannot be read
+         */
+        String read(String name) throws IOException, InterruptedException;
 
-    private static Kubectl podShell(String stdin, String script) throws IOException, InterruptedException {
-        return kubectl(stdin, "exec", "-i", ZENZAI_POD, "--", "bash", "-c", script);
+        /**
+         * Runs a shell command in the package directory.
+         *
+         * @param command the command
+         * @return the exit status and the output of the command
+         * @throws IOException if the command cannot be started
+         */
+        ZenzaiResult run(String command) throws IOException, InterruptedException;
+
+        /**
+         * Copies the directory {@code out} of the package directory to a directory that does not exist yet.
+         *
+         * @param target the directory to create
+         * @throws IOException if the copy fails
+         */
+        void copyOutputs(Path target) throws IOException, InterruptedException;
     }
 
     /**
-     * Creates the pod, waits until it is ready and starts the build ({@link #zenzaiBuildScript()}) in the pod, detached,
-     * under the name {@code build}. Wait for it with {@link #zenzaiWait(String, int)}.
+     * The result of a command of a {@link ZenzaiHost}.
      *
-     * @throws IOException          if {@code kubectl} fails
-     * @throws InterruptedException if the wait is interrupted
+     * @param status the exit status
+     * @param output the standard output and the standard error
      */
-    public static void zenzaiStartBuild() throws IOException, InterruptedException {
-        kubectlOk(zenzaiPodManifest(), "apply", "-f", "-");
-        kubectlOk(null, "wait", "--for=condition=Ready", "pod/" + ZENZAI_POD, "--timeout=600s");
-        zenzaiStartDetached("build", zenzaiBuildScript());
-    }
-
-    /**
-     * Starts a script in the pod, detached from {@code kubectl}: the script is {@code /work/NAME.sh}, its output
-     * {@code /work/NAME.log} and its exit status {@code /work/NAME.status} (written when it ends).
-     *
-     * @param name   the name of the script
-     * @param script the script
-     * @throws IOException          if {@code kubectl} fails
-     * @throws InterruptedException if the call is interrupted
-     */
-    public static void zenzaiStartDetached(String name, String script) throws IOException, InterruptedException {
-        String base = ZENZAI_WORK + "/" + name;
-        kubectlOk(script, "exec", "-i", ZENZAI_POD, "--", "bash", "-c", "mkdir -p " + ZENZAI_WORK + " && rm -f " + base
-                + ".status && cat > " + base + ".sh");
-        kubectlOk(null, "exec", ZENZAI_POD, "--", "bash", "-c", "setsid nohup bash -c 'bash " + base + ".sh > " + base
-                + ".log 2>&1; echo $? > " + base + ".status' > /dev/null 2>&1 < /dev/null & echo started");
-    }
-
-    /**
-     * Waits until a detached script of the pod has ended and returns its exit status.
-     *
-     * @param name          the name given to {@link #zenzaiStartDetached(String, String)}
-     * @param pollSeconds   the seconds between two looks
-     * @return the exit status of the script
-     * @throws IOException          if {@code kubectl} fails
-     * @throws InterruptedException if the wait is interrupted
-     */
-    public static int zenzaiWait(String name, int pollSeconds) throws IOException, InterruptedException {
-        while (true) {
-            Kubectl result = kubectl(null, "exec", ZENZAI_POD, "--", "bash", "-c",
-                    "cat " + ZENZAI_WORK + "/" + name + ".status 2>/dev/null");
-            if (result.status() == 0 && !result.output().isBlank()) {
-                return Integer.parseInt(result.output().strip());
-            }
-            Thread.sleep(pollSeconds * 1000L);
-        }
+    public record ZenzaiResult(int status, String output) {
     }
 
     /**
@@ -1192,14 +1120,15 @@ public final class Strategy2 {
      * earlier experiment through {@link #zenzaiEvaluateCommand(String, String)} and compares the outputs with the
      * earlier output of the same items.
      *
+     * @param host     where Zenzai is built
      * @param items    the earlier input ({@code fw_items.json})
      * @param previous the earlier output ({@code fw_zenzai-v3.2-small.json})
      * @param count    the number of items, 100
      * @return the numbers of the items whose output differs (empty when all are the same)
-     * @throws IOException          if a file cannot be read or {@code kubectl} fails
+     * @throws IOException          if a file cannot be read or the command fails
      * @throws InterruptedException if the call is interrupted
      */
-    public static List<Integer> zenzaiCheck(Path items, Path previous, int count)
+    public static List<Integer> zenzaiCheck(ZenzaiHost host, Path items, Path previous, int count)
             throws IOException, InterruptedException {
         ObjectMapper mapper = new ObjectMapper();
         List<Map<String, Object>> first = new ArrayList<>();
@@ -1210,15 +1139,13 @@ public final class Strategy2 {
             }
         }
         String json = mapper.writeValueAsString(first);
-        kubectlOk(json, "exec", "-i", ZENZAI_POD, "--", "bash", "-c", "cat > " + ZENZAI_PACKAGE + "/check-in.json");
-        Kubectl run = podShell(null, "cd " + ZENZAI_PACKAGE + " && " + zenzaiEvaluateCommand("check-in.json",
-                "check-out.json"));
+        host.write("check-in.json", json);
+        ZenzaiResult run = host.run(zenzaiEvaluateCommand("check-in.json", "check-out.json"));
         if (run.status() != 0) {
             throw new IOException("CliTool ended with status " + run.status() + ": " + run.output());
         }
-        String produced = kubectlOk(null, "exec", ZENZAI_POD, "--", "cat", ZENZAI_PACKAGE + "/check-out.json");
         Map<Integer, String> now = new TreeMap<>();
-        for (JsonNode item : mapper.readTree(zenzaiConvertOutput(json, produced))) {
+        for (JsonNode item : mapper.readTree(zenzaiConvertOutput(json, host.read("check-out.json")))) {
             now.put(item.path("index").asInt(), item.path("output").asText(""));
         }
         Map<Integer, String> before = new TreeMap<>();
@@ -1236,39 +1163,26 @@ public final class Strategy2 {
     }
 
     /**
-     * Operation 3, start: copies the input files to the pod and starts {@link #zenzaiRunScript()} detached under the
-     * name {@code run}.
+     * Operation 3, end: the files that ended abnormally (named in {@code failed.txt}) are passed through
+     * {@code CliTool} again one row at a time; a row that ends abnormally gets the empty output and is written to
+     * {@code crashes.tsv} (benchmark, row number, length of the reading in code points), next to {@code outDir}.
+     * The output of {@code CliTool} of every file is turned into the output of the benchmark
+     * ({@link #zenzaiConvertOutput}) and written to {@code outDir}.
      *
-     * @param inDir the local directory of the input files of both benchmarks
-     * @throws IOException          if {@code kubectl} fails
-     * @throws InterruptedException if the call is interrupted
-     */
-    public static void zenzaiStartRun(Path inDir) throws IOException, InterruptedException {
-        kubectlOk(null, "exec", ZENZAI_POD, "--", "bash", "-c", "rm -rf " + ZENZAI_PACKAGE + "/in && mkdir -p "
-                + ZENZAI_PACKAGE);
-        kubectlOk(null, "cp", inDir.toString(), ZENZAI_POD + ":" + ZENZAI_PACKAGE + "/in");
-        zenzaiStartDetached("run", zenzaiRunScript());
-    }
-
-    /**
-     * Operation 3, end: the files that ended abnormally are passed through {@code CliTool} again one row at a
-     * time; a row that ends abnormally gets the empty output and is written to {@code crashes.tsv} (benchmark,
-     * row number, length of the reading in code points). Then all output files are copied to {@code outDir}.
-     *
+     * @param host   where Zenzai was run
      * @param inDir  the local directory of the input files
      * @param outDir the local directory for the output files
      * @return the number of rows that crashed
-     * @throws IOException          if a file cannot be read or written or {@code kubectl} fails
+     * @throws IOException          if a file cannot be read or written or a command fails
      * @throws InterruptedException if the call is interrupted
      */
-    public static int zenzaiCollect(Path inDir, Path outDir) throws IOException, InterruptedException {
+    public static int zenzaiCollect(ZenzaiHost host, Path inDir, Path outDir)
+            throws IOException, InterruptedException {
         ObjectMapper mapper = new ObjectMapper();
-        String failedList = kubectlOk(null, "exec", ZENZAI_POD, "--", "bash", "-c",
-                "cd " + ZENZAI_PACKAGE + " && sort -u failed.txt");
-        Set<String> failed = new HashSet<>(List.of(failedList.split("\n")));
+        Set<String> failed = new HashSet<>(List.of(host.read("failed.txt").split("\n")));
         Files.createDirectories(outDir);
-        Path staging = outDir.resolveSibling(outDir.getFileName() + "-pod");
-        kubectlOk(null, "cp", ZENZAI_POD + ":" + ZENZAI_PACKAGE + "/out", staging.toString());
+        Path staging = outDir.resolveSibling(outDir.getFileName() + "-raw");
+        host.copyOutputs(staging);
         StringBuilder crashes = new StringBuilder("benchmark\trow\treading_code_points\n");
         int crashed = 0;
         List<Path> inputs;
@@ -1287,13 +1201,11 @@ public final class Strategy2 {
             List<JsonNode> merged = new ArrayList<>();
             for (JsonNode item : mapper.readTree(inputJson)) {
                 String single = mapper.writeValueAsString(List.of(item));
-                kubectlOk(single, "exec", "-i", ZENZAI_POD, "--", "bash", "-c",
-                        "cat > " + ZENZAI_PACKAGE + "/one-in.json && rm -f " + ZENZAI_PACKAGE + "/one-out.json");
-                Kubectl run = podShell(null, "cd " + ZENZAI_PACKAGE + " && "
-                        + zenzaiEvaluateCommand("one-in.json", "one-out.json"));
+                host.write("one-in.json", single);
+                host.run("rm -f one-out.json");
+                ZenzaiResult run = host.run(zenzaiEvaluateCommand("one-in.json", "one-out.json"));
                 if (run.status() == 0) {
-                    String raw = kubectlOk(null, "exec", ZENZAI_POD, "--", "cat", ZENZAI_PACKAGE + "/one-out.json");
-                    merged.add(mapper.readTree(zenzaiConvertOutput(single, raw)).get(0));
+                    merged.add(mapper.readTree(zenzaiConvertOutput(single, host.read("one-out.json"))).get(0));
                 } else {
                     crashed++;
                     String reading = item.path("query").asText("");
@@ -1309,6 +1221,102 @@ public final class Strategy2 {
         }
         Files.writeString(outDir.getParent().resolve("crashes.tsv"), crashes.toString(), StandardCharsets.UTF_8);
         return crashed;
+    }
+
+    /**
+     * Runs a script file with {@code bash} in a directory and waits for it; the output goes to the log file next to
+     * the script.
+     *
+     * @param work   the directory
+     * @param script the script file name in the directory
+     * @return the exit status
+     * @throws IOException          if the script cannot be started
+     * @throws InterruptedException if the wait is interrupted
+     */
+    private static int bash(Path work, String script) throws IOException, InterruptedException {
+        return new ProcessBuilder("bash", script).directory(work.toFile())
+                .redirectErrorStream(true)
+                .redirectOutput(work.resolve(script.replace(".sh", ".log")).toFile()).start().waitFor();
+    }
+
+    /**
+     * Builds Zenzai on this machine: writes {@link #zenzaiBuildScript(String)} to {@code work/build.sh} and runs it with
+     * {@code bash}. The machine needs Swift 6.4, git, wget, unzip, cmake and ninja. The output is
+     * {@code work/build.log}.
+     *
+     * @param work the work directory
+     * @return the exit status of the script
+     * @throws IOException          if a file cannot be written
+     * @throws InterruptedException if the wait is interrupted
+     */
+    public static int zenzaiLocalBuild(Path work) throws IOException, InterruptedException {
+        Files.createDirectories(work);
+        Files.writeString(work.resolve("build.sh"), zenzaiBuildScript(work.toAbsolutePath().toString()),
+                StandardCharsets.UTF_8);
+        return bash(work, "build.sh");
+    }
+
+    /**
+     * Runs Zenzai on this machine: copies the input files to {@code work/pkg/in} and runs
+     * {@link #zenzaiRunScript(String)} with {@code bash}. The output is {@code work/run.log}; the files
+     * {@code work/pkg/out} are collected with {@link #zenzaiCollect}.
+     *
+     * @param work  the work directory of {@link #zenzaiLocalBuild(Path)}
+     * @param inDir the directory of the input files of both benchmarks
+     * @return the exit status of the script
+     * @throws IOException          if a file cannot be copied or written
+     * @throws InterruptedException if the wait is interrupted
+     */
+    public static int zenzaiLocalRun(Path work, Path inDir) throws IOException, InterruptedException {
+        Path in = work.resolve("pkg/in");
+        Files.createDirectories(in);
+        try (Stream<Path> files = Files.list(inDir)) {
+            for (Path file : files.toList()) {
+                Files.copy(file, in.resolve(file.getFileName()), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+        Files.writeString(work.resolve("run.sh"), zenzaiRunScript(work.toAbsolutePath().toString()),
+                StandardCharsets.UTF_8);
+        return bash(work, "run.sh");
+    }
+
+    /**
+     * The {@link ZenzaiHost} of this machine: the package directory is {@code work/pkg}.
+     *
+     * @param work the work directory of {@link #zenzaiLocalBuild(Path)}
+     * @return the host
+     */
+    public static ZenzaiHost zenzaiLocalHost(Path work) {
+        Path pkg = work.resolve("pkg");
+        return new ZenzaiHost() {
+            @Override
+            public void write(String name, String content) throws IOException {
+                Files.writeString(pkg.resolve(name), content, StandardCharsets.UTF_8);
+            }
+
+            @Override
+            public String read(String name) throws IOException {
+                return Files.readString(pkg.resolve(name), StandardCharsets.UTF_8);
+            }
+
+            @Override
+            public ZenzaiResult run(String command) throws IOException, InterruptedException {
+                Process process = new ProcessBuilder("bash", "-c", command).directory(pkg.toFile())
+                        .redirectErrorStream(true).start();
+                String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                return new ZenzaiResult(process.waitFor(), output);
+            }
+
+            @Override
+            public void copyOutputs(Path target) throws IOException {
+                Files.createDirectories(target);
+                try (Stream<Path> files = Files.list(pkg.resolve("out"))) {
+                    for (Path file : files.toList()) {
+                        Files.copy(file, target.resolve(file.getFileName()));
+                    }
+                }
+            }
+        };
     }
 
     /**

@@ -127,18 +127,14 @@ public final class StrategyMain {
             out.println("accuracy table: " + Strategy3.runEvaluate(Path.of(args[1])).file());
             return 0;
         }
-        if (command.equals("zenzai-build") && args.length == 1) {
-            Strategy2.zenzaiStartBuild();
-            out.println("pod " + Strategy2.ZENZAI_POD + " created, build started (script name: build)");
-            return 0;
-        }
-        if (command.equals("zenzai-wait") && args.length == 2) {
-            int status = Strategy2.zenzaiWait(args[1], 60);
-            out.println(args[1] + " ended with status " + status);
+        if (command.equals("zenzai-local-build") && args.length == 2) {
+            int status = Strategy2.zenzaiLocalBuild(Path.of(args[1]));
+            out.println("build ended with status " + status + " (log: " + args[1] + "/build.log)");
             return status == 0 ? 0 : 1;
         }
-        if (command.equals("zenzai-check") && args.length == 3) {
-            List<Integer> differ = Strategy2.zenzaiCheck(Path.of(args[1]), Path.of(args[2]), 100);
+        if (command.equals("zenzai-local-check") && args.length == 4) {
+            List<Integer> differ = Strategy2.zenzaiCheck(Strategy2.zenzaiLocalHost(Path.of(args[1])),
+                    Path.of(args[2]), Path.of(args[3]), 100);
             out.println("items that differ from the earlier output: " + differ.size() + " " + differ);
             return differ.isEmpty() ? 0 : 1;
         }
@@ -152,13 +148,14 @@ public final class StrategyMain {
             }
             return 0;
         }
-        if (command.equals("zenzai-run") && args.length == 2) {
-            Strategy2.zenzaiStartRun(Path.of(args[1]));
-            out.println("run started (script name: run)");
-            return 0;
+        if (command.equals("zenzai-local-run") && args.length == 3) {
+            int status = Strategy2.zenzaiLocalRun(Path.of(args[1]), Path.of(args[2]));
+            out.println("run ended with status " + status + " (log: " + args[1] + "/run.log)");
+            return status == 0 ? 0 : 1;
         }
-        if (command.equals("zenzai-collect") && args.length == 3) {
-            out.println("crashed rows: " + Strategy2.zenzaiCollect(Path.of(args[1]), Path.of(args[2])));
+        if (command.equals("zenzai-local-collect") && args.length == 4) {
+            out.println("crashed rows: " + Strategy2.zenzaiCollect(Strategy2.zenzaiLocalHost(Path.of(args[1])),
+                    Path.of(args[2]), Path.of(args[3])));
             return 0;
         }
         if (command.equals("zenzai-score") && args.length == 2) {
@@ -182,13 +179,11 @@ public final class StrategyMain {
                 + ")");
         out.println("  strategy3-eval ROOT                               steps 7 and 8 of strategy 3 (" + Strategy3.RUN_NAME
                 + ")");
-        out.println("  zenzai-build                                      create pod " + Strategy2.ZENZAI_POD
-                + " and start building Zenzai");
-        out.println("  zenzai-wait NAME                                  wait for a detached script of the pod (build, run)");
-        out.println("  zenzai-check ITEMS PREVIOUS                       first 100 items against the earlier output");
+        out.println("  zenzai-local-build WORK                           build Zenzai in WORK on this machine");
+        out.println("  zenzai-local-check WORK ITEMS PREVIOUS            first 100 items against the earlier output");
         out.println("  zenzai-inputs ROOT IN_DIR                         write the input files of both benchmarks");
-        out.println("  zenzai-run IN_DIR                                 copy the inputs to the pod and start the run");
-        out.println("  zenzai-collect IN_DIR OUT_DIR                     retry crashed files by row, copy the outputs");
+        out.println("  zenzai-local-run WORK IN_DIR                      run Zenzai on the input files");
+        out.println("  zenzai-local-collect WORK IN_DIR OUT_DIR          retry crashed files by row, write the outputs");
         out.println("  zenzai-score ROOT                                 score and write the table with Zenzai");
         out.println("  help                                              this list");
         return command.equals("help") ? 0 : 2;
