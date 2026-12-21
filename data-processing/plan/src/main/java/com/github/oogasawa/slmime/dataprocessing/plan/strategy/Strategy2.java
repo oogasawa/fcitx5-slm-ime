@@ -670,8 +670,15 @@ public final class Strategy2 {
     // program as Mozc, Anthy and strategy2-v2. The earlier experiment (u123456e8, about 45M training rows, 2,500
     // FineWeb-2 sentences) found strategy 2's model slightly above Zenzai v3.2-small.
     //
-    // Not measured: "zenz v3.2-small alone" (without the dictionary) and the time per row of Zenzai (it runs on a
-    // different machine from the other systems, so the times cannot be compared; ms_per_row is left empty).
+    // Not measured: the time per row of Zenzai (it runs on a different machine from the other systems, so the times
+    // cannot be compared; ms_per_row is left empty).
+    //
+    // Step 10 also measures "zenz v3.2-small alone" (section G of the plan). Zenzai only returns strings that are
+    // made of dictionary words and match the typed reading. Zenz alone has no dictionary: the model writes the
+    // characters freely, which is the same form as the model of SLM-IME. Measured on the same rows with the same
+    // scoring, it shows (1) the difference between the two models (strategy2-v2 and zenz alone) and (2) the effect
+    // of tying the answer to a dictionary (zenz alone and Zenzai), which indicates how far SLM-IME could rise with a
+    // check of the reading.
     // ------------------------------------------------------------------------------------------------------------
 
     /** The repository of AzooKeyKanaKanjiConverter, which contains Zenzai and its command line tool. */
@@ -713,6 +720,31 @@ public final class Strategy2 {
     /** The systems of the table with Zenzai, in the order of the table. */
     public static final List<String> ZENZAI_TABLE_SYSTEMS =
             List.of("strategy2-v2", "strategy1-v2", "mozc", "anthy", "zenzai");
+
+    /** The systems of the table with zenz alone, in the order of the table. */
+    public static final List<String> ZENZ_TABLE_SYSTEMS =
+            List.of("strategy2-v2", "zenzai", "zenz", "strategy1-v2", "mozc", "anthy");
+
+    /** The mark that starts the context in the prompt of zenz v3 (U+EE02). */
+    public static final String ZENZ_CONTEXT_MARK = "\uEE02";
+
+    /** The mark that starts the input (the katakana reading) in the prompt of zenz v3 (U+EE00). */
+    public static final String ZENZ_INPUT_MARK = "\uEE00";
+
+    /** The mark that starts the output in the prompt of zenz v3 (U+EE01). */
+    public static final String ZENZ_OUTPUT_MARK = "\uEE01";
+
+    /** The number of characters at the end of the context that the prompt keeps. */
+    public static final int ZENZ_CONTEXT_CHARS = 40;
+
+    /** The context length of the model (n_ctx_train of the gguf, which is also the {@code -c} of the server). */
+    public static final int ZENZ_CONTEXT_LENGTH = 1024;
+
+    /** The threads of one {@code llama-server}. */
+    public static final int ZENZ_THREADS = 4;
+
+    /** The tokens that the answer may have beyond the number of characters of the reading. */
+    public static final int ZENZ_EXTRA_TOKENS = 32;
 
     /** The characters of the Unicode block hiragana that become katakana: U+3041 to U+3096. */
     private static final int HIRAGANA_FIRST = 0x3041;
@@ -1059,6 +1091,176 @@ public final class Strategy2 {
             }
         }
         Path metrics = strategy2.resolve("metrics-strategy2-with-zenzai.tsv");
+        EngineEvaluation.combine(ordered, metrics);
+        return new AccuracyTable(metrics);
+    }
+
+    /**
+     * The prompt of zenz v3 (the order of {@code ZenzPromptBuilder} of AzooKeyKanaKanjiConverter and of
+     * {@code bench_zenz.py}): the context mark, the last {@link #ZENZ_CONTEXT_CHARS} characters of the context, the
+     * input mark, the reading in katakana and the output mark. The context mark and the context are left out when the
+     * context is empty. There is no beginning-of-text token; the server reads the marks as special tokens.
+     *
+     * @param context the context ({@code context_text}), possibly empty
+     * @param katakana the reading in katakana
+     * @return the prompt
+     */
+    public static String zenzPrompt(String context, String katakana) {
+        StringBuilder sb = new StringBuilder();
+        if (!context.isEmpty()) {
+            int count = context.codePointCount(0, context.length());
+            int from = count > ZENZ_CONTEXT_CHARS ? context.offsetByCodePoints(0, count - ZENZ_CONTEXT_CHARS) : 0;
+            sb.append(ZENZ_CONTEXT_MARK).append(context.substring(from));
+        }
+        return sb.append(ZENZ_INPUT_MARK).append(katakana).append(ZENZ_OUTPUT_MARK).toString();
+    }
+
+    /**
+     * The most tokens that zenz alone may write for a reading: its characters plus {@link #ZENZ_EXTRA_TOKENS}.
+     *
+     * @param katakana the reading
+     * @return the limit ({@code n_predict})
+     */
+    public static int zenzMaxTokens(String katakana) {
+        return katakana.codePointCount(0, katakana.length()) + ZENZ_EXTRA_TOKENS;
+    }
+
+    /**
+     * The arguments of the {@code llama-server} that runs zenz alone on the CPU (without the program and the
+     * {@code nice} in front): the model, a local port, {@link #ZENZ_THREADS} threads, the pre-tokenizer of the
+     * gguf set to {@code gpt-2}, the context length of the model, no layers on a GPU and one slot.
+     *
+     * @param gguf the model file
+     * @param port the port on 127.0.0.1
+     * @return the arguments
+     */
+    public static List<String> zenzServerArguments(String gguf, int port) {
+        return List.of("-m", gguf, "--port", Integer.toString(port), "--host", "127.0.0.1", "-t",
+                Integer.toString(ZENZ_THREADS), "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-c",
+                Integer.toString(ZENZ_CONTEXT_LENGTH), "-ngl", "0", "--parallel", "1", "--no-webui", "--no-warmup");
+    }
+
+    /**
+     * The file that holds the outputs of one part of the rows of a benchmark: {@code BENCHMARK.shard-N.jsonl}, one
+     * JSON object per row ({@code row}, {@code output}, and {@code skipped} true for a row that does not fit the
+     * context of the model).
+     *
+     * @param outDir    the output directory
+     * @param benchmark the benchmark name
+     * @param shard     the number of the part
+     * @return the path
+     */
+    public static Path zenzShardFile(Path outDir, String benchmark, int shard) {
+        return outDir.resolve(benchmark + ".shard-" + shard + ".jsonl");
+    }
+
+    /**
+     * Reads the outputs of zenz alone of a benchmark from all its part files.
+     *
+     * @param outDir    the output directory
+     * @param benchmark the benchmark name
+     * @param skipped   receives the numbers of the rows that were skipped because they do not fit the context
+     * @return the outputs by row number (a skipped row has none)
+     * @throws IOException if a file cannot be read
+     */
+    public static Map<Integer, String> zenzOutputs(Path outDir, String benchmark, List<Integer> skipped)
+            throws IOException {
+        Map<Integer, String> outputs = new TreeMap<>();
+        ObjectMapper mapper = new ObjectMapper();
+        if (!Files.isDirectory(outDir)) {
+            return outputs;
+        }
+        try (Stream<Path> files = Files.list(outDir)) {
+            for (Path file : files.filter(p -> p.getFileName().toString().startsWith(benchmark + ".shard-")
+                    && p.getFileName().toString().endsWith(".jsonl")).sorted().toList()) {
+                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                    if (line.isBlank()) {
+                        continue;
+                    }
+                    JsonNode item = mapper.readTree(line);
+                    int row = item.path("row").asInt();
+                    if (item.path("skipped").asBoolean(false)) {
+                        skipped.add(row);
+                    } else {
+                        outputs.put(row, item.path("output").asText(""));
+                    }
+                }
+            }
+        }
+        return outputs;
+    }
+
+    /**
+     * Scores the hypotheses of one system on one benchmark with {@link ScoreConversionsOp} (strict and loose, every
+     * band, without the boundary column, without times).
+     */
+    private static void scoreHypotheses(String system, String benchmark, Path selected, Path hypotheses,
+            Path metrics) throws IOException {
+        try {
+            int status = new ScoreConversionsOp().run(new String[] {"--system", system, "--benchmark", benchmark,
+                    "--reference", selected.toString(), "--hypotheses", hypotheses.toString(), "--output",
+                    metrics.toString(), "--no-boundary"});
+            if (status != 0) {
+                throw new IOException("score-conversions ended with status " + status);
+            }
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("score-conversions failed: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Step 10 with zenz alone: scores the outputs of zenz alone (in {@code ROOT/evaluation/zenz/out/}) in the same
+     * way as Zenzai, writes {@code zenz__BENCHMARK.full.hypotheses.tsv} (the form of the one of Mozc) and
+     * {@code zenz__BENCHMARK.metrics.tsv} next to them, the numbers of the rows that were skipped to
+     * {@code skipped.tsv}, and the table of the systems of {@link #ZENZ_TABLE_SYSTEMS} to
+     * {@code ROOT/evaluation/strategy2/metrics-strategy2-with-zenz.tsv}. The table with Zenzai is not changed. A
+     * skipped row has an empty output and is counted as wrong.
+     *
+     * @return the combined table
+     * @throws IOException if a file cannot be read or written
+     */
+    public AccuracyTable step10Zenz() throws IOException {
+        Path evaluation = layout.evaluationDir();
+        Path zenz = evaluation.resolve("zenz");
+        Path strategy2 = evaluation.resolve("strategy2");
+        Map<String, Path> tables = new LinkedHashMap<>();
+        StringBuilder skippedRows = new StringBuilder("benchmark\trow\treading_code_points\n");
+        for (String benchmark : List.of("test-A", "test-B")) {
+            Path selected = strategy2.resolve("strategy2-v2__" + benchmark + ".full.selected.tsv");
+            List<ZenzaiRow> rows = zenzaiRows(selected);
+            List<Integer> skipped = new ArrayList<>();
+            Map<Integer, String> outputs = zenzOutputs(zenz.resolve("out"), benchmark, skipped);
+            if (outputs.size() + skipped.size() != rows.size()) {
+                throw new IOException("zenz alone has " + (outputs.size() + skipped.size()) + " rows of " + benchmark
+                        + ", the benchmark has " + rows.size());
+            }
+            skipped.stream().sorted().forEach(row -> skippedRows.append(benchmark).append('\t').append(row)
+                    .append('\t').append(rows.get(row).reading().codePointCount(0, rows.get(row).reading().length()))
+                    .append('\n'));
+            Path hypotheses = zenz.resolve("zenz__" + benchmark + ".full.hypotheses.tsv");
+            zenzaiWriteHypotheses(rows, outputs, hypotheses);
+            Path metrics = zenz.resolve("zenz__" + benchmark + ".metrics.tsv");
+            scoreHypotheses("zenz", benchmark, selected, hypotheses, metrics);
+            tables.put("zenz/" + benchmark, metrics);
+        }
+        Files.writeString(zenz.resolve("skipped.tsv"), skippedRows.toString(), StandardCharsets.UTF_8);
+        List<Path> ordered = new ArrayList<>();
+        for (String system : ZENZ_TABLE_SYSTEMS) {
+            for (String benchmark : List.of("test-A", "test-B")) {
+                if (system.equals("zenz")) {
+                    ordered.add(tables.get("zenz/" + benchmark));
+                } else if (system.equals("zenzai")) {
+                    ordered.add(evaluation.resolve("zenzai").resolve("zenzai__" + benchmark + ".metrics.tsv"));
+                } else if (system.equals("strategy2-v2")) {
+                    ordered.add(strategy2.resolve(system + "__" + benchmark + ".full.metrics.tsv"));
+                } else {
+                    ordered.add(evaluation.resolve("full/final").resolve(system + "__" + benchmark + ".metrics.tsv"));
+                }
+            }
+        }
+        Path metrics = strategy2.resolve("metrics-strategy2-with-zenz.tsv");
         EngineEvaluation.combine(ordered, metrics);
         return new AccuracyTable(metrics);
     }

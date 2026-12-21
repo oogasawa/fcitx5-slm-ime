@@ -162,6 +162,10 @@ public final class StrategyMain {
             out.println("table: " + new Strategy2(new Strategy2DataLayout(Path.of(args[1]))).step10Zenzai().file());
             return 0;
         }
+        if (command.equals("zenz-score") && args.length == 2) {
+            out.println("table: " + new Strategy2(new Strategy2DataLayout(Path.of(args[1]))).step10Zenz().file());
+            return 0;
+        }
         out.println("Usage:");
         out.println("  strategy2-data ROOT TEST_A TEST_B                 steps 6 and 7 of strategy 2");
         out.println("  strategy2-context ROOT TEST_A TEST_B              step 7 of strategy 2 on step 6 output");
@@ -184,6 +188,7 @@ public final class StrategyMain {
         out.println("  zenzai-inputs ROOT IN_DIR                         write the input files of both benchmarks");
         out.println("  zenzai-local-run WORK IN_DIR                      run Zenzai on the input files");
         out.println("  zenzai-local-collect WORK IN_DIR OUT_DIR          retry crashed files by row, write the outputs");
+        out.println("  zenz-score ROOT                                   score zenz alone and write the table with it");
         out.println("  zenzai-score ROOT                                 score and write the table with Zenzai");
         out.println("  help                                              this list");
         return command.equals("help") ? 0 : 2;
