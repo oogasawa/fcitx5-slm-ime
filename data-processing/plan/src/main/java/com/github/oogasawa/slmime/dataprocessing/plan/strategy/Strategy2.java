@@ -22,7 +22,10 @@ import com.github.oogasawa.slmime.dataprocessing.prod.SampleByLengthOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.SelectPagesOp;
 import com.github.oogasawa.slmime.dataprocessing.prod.buildcontextdata.ContextDataBuilder;
 import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.SudachiSegmenter;
+import com.github.oogasawa.slmime.dataprocessing.prod.comparesystems.Py;
 import com.github.oogasawa.slmime.dataprocessing.prod.engineeval.EngineEvaluation;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -49,7 +52,7 @@ import java.util.stream.Stream;
  * <p>The methods are the steps of the document "Strategy2の作業手順" ({@code Strategy2Overview_261219_oo01}), with its
  * numbers. Step 1 of the document, downloading FineWeb-2, has no method: {@link #step2(Path)} reads only the parquet
  * row groups it needs from Hugging Face, at the fixed revision {@value #FINEWEB2_REVISION}, with HTTP range requests.
- * The document has no step 3. Steps 9 and 10 are mocks and do nothing yet.</p>
+ * The document has no step 3. Step 9 exports the weights and step 10 measures strategy2-v2, with a comparison with Zenzai v3.2-small.</p>
  *
  * <p>The readings that Qwen3.8 wrote (step 4) are not made again: step 4 takes them from where
  * {@link Strategy2DataLayout} places them. Step 5 fixes only the chunks whose dictionary-fixed bunsetsu data is not
@@ -656,6 +659,613 @@ public final class Strategy2 {
         Path metrics = out.resolve("metrics-strategy2-v2.tsv");
         EngineEvaluation.combine(tables, metrics);
         return new AccuracyTable(metrics);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Step 10, comparison with Zenzai v3.2-small (plan "戦略 2 のステップ 10：Zenzai v3.2-small と比べる計画",
+    // Strategy2ZenzaiComparisonPlan_261221_oo01). This code is the one source of truth of how Zenzai is built, run
+    // and scored; the manual recipe of the earlier experiment (zenzai_RECIPE.txt on 5.13) is only its reference.
+    //
+    // Purpose: show how far strategy2-v2 is above Zenzai v3.2-small on the same rows and with the same scoring
+    // program as Mozc, Anthy and strategy2-v2. The earlier experiment (u123456e8, about 45M training rows, 2,500
+    // FineWeb-2 sentences) found strategy 2's model slightly above Zenzai v3.2-small.
+    //
+    // Not measured: "zenz v3.2-small alone" (without the dictionary) and the time per row of Zenzai (it runs in a
+    // W206 pod, the other systems on 5.13, so the times cannot be compared; ms_per_row is left empty).
+    // ------------------------------------------------------------------------------------------------------------
+
+    /** The name of the W206 pod that builds and runs Zenzai. */
+    public static final String ZENZAI_POD = "zenzai-261221";
+
+    /** The image of the pod. */
+    public static final String ZENZAI_IMAGE = "swift:6.4.3-noble";
+
+    /** The CPU the pod asks for. */
+    public static final String ZENZAI_CPU_REQUEST = "4";
+
+    /** The memory the pod asks for. */
+    public static final String ZENZAI_MEMORY_REQUEST = "8Gi";
+
+    /** The CPU limit of the pod. */
+    public static final String ZENZAI_CPU_LIMIT = "8";
+
+    /** The memory limit of the pod. */
+    public static final String ZENZAI_MEMORY_LIMIT = "16Gi";
+
+    /** The repository of AzooKeyKanaKanjiConverter, which contains Zenzai and its command line tool. */
+    public static final String ZENZAI_REPOSITORY = "https://github.com/azooKey/AzooKeyKanaKanjiConverter";
+
+    /** The commit of AzooKeyKanaKanjiConverter that is measured (v0.11.1-81). */
+    public static final String ZENZAI_COMMIT = "fddde10d346ed13b4ae0058327be38e8b26c8900";
+
+    /** The release of the llama.cpp shared libraries that Zenzai links. */
+    public static final String LLAMA_RELEASE = "b4846";
+
+    /** The address of the zip of the llama.cpp shared libraries. */
+    public static final String LLAMA_URL = "https://github.com/fkunn1326/llama.cpp/releases/download/"
+            + LLAMA_RELEASE + "/llama-" + LLAMA_RELEASE + "-bin-ubuntu-x64.zip";
+
+    /** The sha256 of the zip at {@link #LLAMA_URL}. */
+    public static final String LLAMA_SHA256 = "f21735d69f9fcee5e633b5518cd92fe36f508c51d23d8fdfc4b1a85d4b586015";
+
+    /** The file name of the model in the package directory. */
+    public static final String ZENZAI_MODEL_FILE = "zenz-v3.2-small-Q5_K_M.gguf";
+
+    /** The address of the model (Hugging Face, fixed revision). */
+    public static final String ZENZAI_MODEL_URL =
+            "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/ef3e66e3665fe6a19598e6578e9b88a994b647fd/"
+                    + "ggml-model-Q5_K_M.gguf";
+
+    /** The sha256 of the model file. */
+    public static final String ZENZAI_MODEL_SHA256 = "29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673";
+
+    /** The inference limit of Zenzai ({@code --config_zenzai_inference_limit}). */
+    public static final int ZENZAI_INFERENCE_LIMIT = 10;
+
+    /** The number of rows in one input file of {@code CliTool evaluate}. */
+    public static final int ZENZAI_FILE_ROWS = 100;
+
+    /** The number of parallel jobs of {@code swift build}. */
+    public static final int ZENZAI_BUILD_JOBS = 8;
+
+    /** The directory in the pod that holds the package and the run files. */
+    public static final String ZENZAI_WORK = "/work";
+
+    /** The package directory in the pod, the working directory of {@code CliTool}. */
+    public static final String ZENZAI_PACKAGE = ZENZAI_WORK + "/pkg";
+
+    /** The systems of the table with Zenzai, in the order of the table. */
+    public static final List<String> ZENZAI_TABLE_SYSTEMS =
+            List.of("strategy2-v2", "strategy1-v2", "mozc", "anthy", "zenzai");
+
+    /** The characters of the Unicode block hiragana that become katakana: U+3041 to U+3096. */
+    private static final int HIRAGANA_FIRST = 0x3041;
+
+    /** The last hiragana letter that becomes katakana. */
+    private static final int HIRAGANA_LAST = 0x3096;
+
+    /** The distance between a hiragana letter and its katakana. */
+    private static final int KATAKANA_OFFSET = 0x60;
+
+    /** The separator between the context and the reading in a source of the context data (U+001F). */
+    private static final char SOURCE_SEPARATOR = '\u001f';
+
+    /**
+     * One row of the benchmark that Zenzai converts.
+     *
+     * @param context the context of the source, as given to the engine ({@code context_text} of Zenzai)
+     * @param reading the reading in hiragana
+     * @param target  the reference with bunsetsu marks
+     */
+    public record ZenzaiRow(String context, String reading, String target) {
+    }
+
+    /**
+     * Turns every hiragana letter (U+3041 to U+3096) into katakana and leaves all other characters as they are.
+     *
+     * @param text the text
+     * @return the text in katakana
+     */
+    public static String toKatakana(String text) {
+        StringBuilder sb = new StringBuilder();
+        text.codePoints().forEach(c -> sb.appendCodePoint(c >= HIRAGANA_FIRST && c <= HIRAGANA_LAST
+                ? c + KATAKANA_OFFSET : c));
+        return sb.toString();
+    }
+
+    /**
+     * The manifest of the pod: image {@link #ZENZAI_IMAGE}, the requests and limits above, on the nodes stonefly521
+     * and stonefly522 (those of the earlier experiment), sleeping for 8 hours.
+     *
+     * @return the YAML text
+     */
+    public static String zenzaiPodManifest() {
+        return String.join("\n",
+                "apiVersion: v1",
+                "kind: Pod",
+                "metadata:",
+                "  name: " + ZENZAI_POD,
+                "  namespace: default",
+                "spec:",
+                "  restartPolicy: Never",
+                "  affinity:",
+                "    nodeAffinity:",
+                "      requiredDuringSchedulingIgnoredDuringExecution:",
+                "        nodeSelectorTerms:",
+                "        - matchExpressions:",
+                "          - key: kubernetes.io/hostname",
+                "            operator: In",
+                "            values: [stonefly521, stonefly522]",
+                "  containers:",
+                "  - name: b",
+                "    image: " + ZENZAI_IMAGE,
+                "    command: [\"sleep\", \"28800\"]",
+                "    resources:",
+                "      requests: {cpu: \"" + ZENZAI_CPU_REQUEST + "\", memory: " + ZENZAI_MEMORY_REQUEST + "}",
+                "      limits: {cpu: \"" + ZENZAI_CPU_LIMIT + "\", memory: " + ZENZAI_MEMORY_LIMIT + "}",
+                "");
+    }
+
+    /**
+     * The shell script that builds Zenzai in the pod: the commands of the recipe of the earlier experiment, made
+     * from the constants above. It installs the tools, takes the package at {@link #ZENZAI_COMMIT}, puts the
+     * llama.cpp shared libraries and the model in the package directory (the sha256 of both are checked), and
+     * builds {@code CliTool} with the trait {@code ZenzaiCPU}.
+     *
+     * @return the script
+     */
+    public static String zenzaiBuildScript() {
+        return String.join("\n",
+                "set -e",
+                "mkdir -p " + ZENZAI_WORK,
+                "cd " + ZENZAI_WORK,
+                "apt-get update -qq",
+                "apt-get install -y -qq wget unzip cmake ninja-build git ca-certificates",
+                "git clone " + ZENZAI_REPOSITORY + " pkg",
+                "cd pkg",
+                "git checkout " + ZENZAI_COMMIT,
+                "git submodule update --init --recursive",
+                "wget -q " + LLAMA_URL,
+                "echo \"" + LLAMA_SHA256 + "  llama-" + LLAMA_RELEASE + "-bin-ubuntu-x64.zip\" | sha256sum -c -",
+                "unzip -q -o llama-" + LLAMA_RELEASE + "-bin-ubuntu-x64.zip",
+                "cp build/bin/lib*.so .",
+                "wget -q -O " + ZENZAI_MODEL_FILE + " " + ZENZAI_MODEL_URL,
+                "echo \"" + ZENZAI_MODEL_SHA256 + "  " + ZENZAI_MODEL_FILE + "\" | sha256sum -c -",
+                zenzaiSwiftBuildCommand(),
+                "");
+    }
+
+    /**
+     * The {@code swift build} command of the recipe.
+     *
+     * @return the command
+     */
+    public static String zenzaiSwiftBuildCommand() {
+        return "swift build -c release --traits ZenzaiCPU -Xswiftc -strict-concurrency=minimal -Xlinker -L./"
+                + " -Xlinker -lggml -Xlinker -lggml-base -Xlinker -lggml-cpu -j " + ZENZAI_BUILD_JOBS;
+    }
+
+    /**
+     * The command that converts one input file with {@code CliTool evaluate}, to be run in {@link #ZENZAI_PACKAGE}.
+     *
+     * @param in  the input file (JSON array of {@code index}, {@code context_text}, {@code input})
+     * @param out the output file (JSON array of {@code index}, {@code output})
+     * @return the command
+     */
+    public static String zenzaiEvaluateCommand(String in, String out) {
+        return "LD_LIBRARY_PATH=. .build/release/CliTool evaluate " + in + " --zenz " + ZENZAI_MODEL_FILE
+                + " --config_zenzai_inference_limit " + ZENZAI_INFERENCE_LIMIT + " --output " + out;
+    }
+
+    /**
+     * The shell script that passes the files {@code in/*.json} of the package directory one after the other through
+     * {@code CliTool evaluate}, writing {@code out/<same name>}. A file that ends abnormally (the Swift runtime
+     * stops the library on a few very long readings) gets its name in {@code failed.txt}, and the run goes on; a
+     * file that already has an output is skipped, so the script can be started again.
+     *
+     * @return the script
+     */
+    public static String zenzaiRunScript() {
+        return String.join("\n",
+                "cd " + ZENZAI_PACKAGE,
+                "mkdir -p out log",
+                "touch failed.txt",
+                "for f in in/*.json; do",
+                "  b=$(basename \"$f\")",
+                "  if [ -s \"out/$b\" ]; then continue; fi",
+                "  " + zenzaiEvaluateCommand("in/$b", "out/$b") + " > \"log/$b.log\" 2>&1"
+                        + " || { echo \"$b\" >> failed.txt; rm -f \"out/$b\"; }",
+                "done",
+                "");
+    }
+
+    /**
+     * The rows of a benchmark that are converted: the rows of {@code selected.tsv} (source TAB reference) whose
+     * reading and reference are not empty, the same rows that {@link ScoreConversionsOp} scores for every system.
+     *
+     * @param selected the {@code selected.tsv} of the benchmark (as written by {@code evaluate-engine})
+     * @return the rows in the order of the file
+     * @throws IOException if the file cannot be read
+     */
+    public static List<ZenzaiRow> zenzaiRows(Path selected) throws IOException {
+        List<ZenzaiRow> rows = new ArrayList<>();
+        for (String line : Files.readAllLines(selected, StandardCharsets.UTF_8)) {
+            int tab = line.indexOf('\t');
+            if (tab < 0) {
+                continue;
+            }
+            String source = line.substring(0, tab);
+            String target = line.substring(tab + 1);
+            int sep = source.lastIndexOf(SOURCE_SEPARATOR);
+            String reading = source.substring(sep + 1);
+            if (reading.strip().isEmpty() || target.strip().isEmpty()) {
+                continue;
+            }
+            rows.add(new ZenzaiRow(sep < 0 ? "" : source.substring(0, sep), reading, target));
+        }
+        return rows;
+    }
+
+    /**
+     * The name of the input file (and of the output file) that holds a row: {@code test-A-00000.json} for rows 0
+     * to 99 of test-A.
+     *
+     * @param benchmark the benchmark name
+     * @param file      the file number, from 0
+     * @return the file name
+     */
+    public static String zenzaiFileName(String benchmark, int file) {
+        return String.format("%s-%05d.json", benchmark, file);
+    }
+
+    /**
+     * The JSON that {@code CliTool evaluate} reads for a part of the rows: one object per row with {@code index}
+     * (the number of the row in the benchmark), {@code context_text}, {@code input} (the reading in katakana) and
+     * {@code expected_output} (the reference without bunsetsu marks), as in the earlier experiment.
+     *
+     * @param rows  the rows of the benchmark
+     * @param first the first row
+     * @param count the number of rows
+     * @return the JSON text
+     * @throws IOException if the JSON cannot be written
+     */
+    public static String zenzaiItems(List<ZenzaiRow> rows, int first, int count) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (int i = first; i < Math.min(rows.size(), first + count); i++) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("index", i);
+            item.put("context_text", rows.get(i).context());
+            item.put("input", toKatakana(rows.get(i).reading()));
+            item.put("expected_output", List.of(rows.get(i).target().replace("|", "")));
+            items.add(item);
+        }
+        return mapper.writeValueAsString(items);
+    }
+
+    /**
+     * Writes the input files of a benchmark, {@link #ZENZAI_FILE_ROWS} rows each.
+     *
+     * @param selected  the {@code selected.tsv} of the benchmark
+     * @param benchmark the benchmark name, {@code test-A} or {@code test-B}
+     * @param inDir     the directory to write the files in
+     * @return the number of rows
+     * @throws IOException if a file cannot be read or written
+     */
+    public static int zenzaiWriteInputs(Path selected, String benchmark, Path inDir) throws IOException {
+        List<ZenzaiRow> rows = zenzaiRows(selected);
+        Files.createDirectories(inDir);
+        for (int first = 0, file = 0; first < rows.size(); first += ZENZAI_FILE_ROWS, file++) {
+            Files.writeString(inDir.resolve(zenzaiFileName(benchmark, file)),
+                    zenzaiItems(rows, first, ZENZAI_FILE_ROWS), StandardCharsets.UTF_8);
+        }
+        return rows.size();
+    }
+
+    /**
+     * The outputs of Zenzai of a benchmark by row number. A row without an output (missing, or the empty output of a
+     * crashed row) is not in the map.
+     *
+     * @param outDir    the directory of the output files
+     * @param benchmark the benchmark name
+     * @return the output of each row that has one
+     * @throws IOException if a file cannot be read
+     */
+    public static Map<Integer, String> zenzaiOutputs(Path outDir, String benchmark) throws IOException {
+        Map<Integer, String> outputs = new TreeMap<>();
+        ObjectMapper mapper = new ObjectMapper();
+        try (Stream<Path> files = Files.list(outDir)) {
+            for (Path file : files.filter(p -> p.getFileName().toString().startsWith(benchmark + "-")
+                    && p.getFileName().toString().endsWith(".json")).toList()) {
+                for (JsonNode item : mapper.readTree(Files.readString(file, StandardCharsets.UTF_8))) {
+                    String output = item.path("output").asText("");
+                    if (!output.isEmpty()) {
+                        outputs.put(item.path("index").asInt(), output);
+                    }
+                }
+            }
+        }
+        return outputs;
+    }
+
+    /**
+     * Writes the hypotheses file of Zenzai in the form of the one of Mozc: a header and one line per row with
+     * {@code kana}, {@code ref} (the reference without marks), {@code hyp} (the output; empty for a crashed row) and
+     * {@code cer} (the edit distance divided by the length of the reference, in code points).
+     *
+     * @param rows    the rows of the benchmark
+     * @param outputs the outputs by row number
+     * @param out     the file to write
+     * @throws IOException if the file cannot be written
+     */
+    public static void zenzaiWriteHypotheses(List<ZenzaiRow> rows, Map<Integer, String> outputs, Path out)
+            throws IOException {
+        StringBuilder sb = new StringBuilder("kana\tref\thyp\tcer\n");
+        for (int i = 0; i < rows.size(); i++) {
+            String reference = rows.get(i).target().replace("|", "");
+            String hypothesis = outputs.getOrDefault(i, "").replace('\t', ' ').replace('\n', ' ');
+            int length = reference.codePointCount(0, reference.length());
+            double cer = length == 0 ? 0.0 : (double) Py.editDistance(hypothesis, reference) / length;
+            sb.append(rows.get(i).reading().strip()).append('\t').append(reference).append('\t').append(hypothesis)
+                    .append('\t').append(String.format("%.6f", cer)).append('\n');
+        }
+        Files.writeString(out, sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Step 10 with Zenzai: scores the outputs of Zenzai (in {@code ROOT/evaluation/zenzai/out/}) with
+     * {@link ScoreConversionsOp}, in the same way as Mozc and Anthy (strict and loose, every band, without the
+     * boundary column, without times), and writes {@code ROOT/evaluation/strategy2/metrics-strategy2-with-zenzai.tsv}
+     * with the systems of {@link #ZENZAI_TABLE_SYSTEMS}. The tables of the other four systems are those of
+     * {@link #step10(WeightFile, SplitContextDataAB)} and of {@code ROOT/evaluation/full/final/}; the table
+     * {@code metrics-strategy1-vs-2.tsv} is not changed. A row that Zenzai crashed on has an empty output and is
+     * counted as wrong (listed in {@code crashes.tsv}).
+     *
+     * @return the combined table
+     * @throws IOException if a file cannot be read or written
+     */
+    public AccuracyTable step10Zenzai() throws IOException {
+        Path evaluation = layout.evaluationDir();
+        Path zenzai = evaluation.resolve("zenzai");
+        Path strategy2 = evaluation.resolve("strategy2");
+        Map<String, Path> tables = new LinkedHashMap<>();
+        for (String benchmark : List.of("test-A", "test-B")) {
+            Path selected = strategy2.resolve("strategy2-v2__" + benchmark + ".full.selected.tsv");
+            List<ZenzaiRow> rows = zenzaiRows(selected);
+            Path hypotheses = zenzai.resolve("zenzai__" + benchmark + ".full.hypotheses.tsv");
+            zenzaiWriteHypotheses(rows, zenzaiOutputs(zenzai.resolve("out"), benchmark), hypotheses);
+            Path metrics = zenzai.resolve("zenzai__" + benchmark + ".metrics.tsv");
+            try {
+                int status = new ScoreConversionsOp().run(new String[] {"--system", "zenzai", "--benchmark",
+                        benchmark, "--reference", selected.toString(), "--hypotheses", hypotheses.toString(),
+                        "--output", metrics.toString(), "--no-boundary"});
+                if (status != 0) {
+                    throw new IOException("score-conversions ended with status " + status);
+                }
+            } catch (IOException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException("score-conversions failed: " + e.getMessage(), e);
+            }
+            tables.put("zenzai/" + benchmark, metrics);
+        }
+        List<Path> ordered = new ArrayList<>();
+        for (String system : ZENZAI_TABLE_SYSTEMS) {
+            for (String benchmark : List.of("test-A", "test-B")) {
+                if (system.equals("zenzai")) {
+                    ordered.add(tables.get("zenzai/" + benchmark));
+                } else if (system.equals("strategy2-v2")) {
+                    ordered.add(strategy2.resolve(system + "__" + benchmark + ".full.metrics.tsv"));
+                } else {
+                    ordered.add(evaluation.resolve("full/final").resolve(system + "__" + benchmark + ".metrics.tsv"));
+                }
+            }
+        }
+        Path metrics = strategy2.resolve("metrics-strategy2-with-zenzai.tsv");
+        EngineEvaluation.combine(ordered, metrics);
+        return new AccuracyTable(metrics);
+    }
+
+    /** The result of a {@code kubectl} call. */
+    private record Kubectl(int status, String output) {
+    }
+
+    private static Kubectl kubectl(String stdin, String... args) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>();
+        command.add("kubectl");
+        command.addAll(List.of(args));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        try (var input = process.getOutputStream()) {
+            if (stdin != null) {
+                input.write(stdin.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        return new Kubectl(process.waitFor(), output);
+    }
+
+    private static String kubectlOk(String stdin, String... args) throws IOException, InterruptedException {
+        Kubectl result = kubectl(stdin, args);
+        if (result.status() != 0) {
+            throw new IOException("kubectl " + String.join(" ", args) + " ended with status " + result.status()
+                    + ": " + result.output());
+        }
+        return result.output();
+    }
+
+    private static Kubectl podShell(String stdin, String script) throws IOException, InterruptedException {
+        return kubectl(stdin, "exec", "-i", ZENZAI_POD, "--", "bash", "-c", script);
+    }
+
+    /**
+     * Creates the pod, waits until it is ready and starts the build ({@link #zenzaiBuildScript()}) in the pod, detached,
+     * under the name {@code build}. Wait for it with {@link #zenzaiWait(String, int)}.
+     *
+     * @throws IOException          if {@code kubectl} fails
+     * @throws InterruptedException if the wait is interrupted
+     */
+    public static void zenzaiStartBuild() throws IOException, InterruptedException {
+        kubectlOk(zenzaiPodManifest(), "apply", "-f", "-");
+        kubectlOk(null, "wait", "--for=condition=Ready", "pod/" + ZENZAI_POD, "--timeout=600s");
+        zenzaiStartDetached("build", zenzaiBuildScript());
+    }
+
+    /**
+     * Starts a script in the pod, detached from {@code kubectl}: the script is {@code /work/NAME.sh}, its output
+     * {@code /work/NAME.log} and its exit status {@code /work/NAME.status} (written when it ends).
+     *
+     * @param name   the name of the script
+     * @param script the script
+     * @throws IOException          if {@code kubectl} fails
+     * @throws InterruptedException if the call is interrupted
+     */
+    public static void zenzaiStartDetached(String name, String script) throws IOException, InterruptedException {
+        String base = ZENZAI_WORK + "/" + name;
+        kubectlOk(script, "exec", "-i", ZENZAI_POD, "--", "bash", "-c", "mkdir -p " + ZENZAI_WORK + " && rm -f " + base
+                + ".status && cat > " + base + ".sh");
+        kubectlOk(null, "exec", ZENZAI_POD, "--", "bash", "-c", "setsid nohup bash -c 'bash " + base + ".sh > " + base
+                + ".log 2>&1; echo $? > " + base + ".status' > /dev/null 2>&1 < /dev/null & echo started");
+    }
+
+    /**
+     * Waits until a detached script of the pod has ended and returns its exit status.
+     *
+     * @param name          the name given to {@link #zenzaiStartDetached(String, String)}
+     * @param pollSeconds   the seconds between two looks
+     * @return the exit status of the script
+     * @throws IOException          if {@code kubectl} fails
+     * @throws InterruptedException if the wait is interrupted
+     */
+    public static int zenzaiWait(String name, int pollSeconds) throws IOException, InterruptedException {
+        while (true) {
+            Kubectl result = kubectl(null, "exec", ZENZAI_POD, "--", "bash", "-c",
+                    "cat " + ZENZAI_WORK + "/" + name + ".status 2>/dev/null");
+            if (result.status() == 0 && !result.output().isBlank()) {
+                return Integer.parseInt(result.output().strip());
+            }
+            Thread.sleep(pollSeconds * 1000L);
+        }
+    }
+
+    /**
+     * Operation 2 of the plan, the check of the build: converts the first {@code count} items of the input of the
+     * earlier experiment through {@link #zenzaiEvaluateCommand(String, String)} and compares the outputs with the
+     * earlier output of the same items.
+     *
+     * @param items    the earlier input ({@code fw_items.json})
+     * @param previous the earlier output ({@code fw_zenzai-v3.2-small.json})
+     * @param count    the number of items, 100
+     * @return the numbers of the items whose output differs (empty when all are the same)
+     * @throws IOException          if a file cannot be read or {@code kubectl} fails
+     * @throws InterruptedException if the call is interrupted
+     */
+    public static List<Integer> zenzaiCheck(Path items, Path previous, int count)
+            throws IOException, InterruptedException {
+        ObjectMapper mapper = new ObjectMapper();
+        List<JsonNode> first = new ArrayList<>();
+        for (JsonNode item : mapper.readTree(Files.readString(items, StandardCharsets.UTF_8))) {
+            if (first.size() < count) {
+                first.add(item);
+            }
+        }
+        String json = mapper.writeValueAsString(first);
+        kubectlOk(json, "exec", "-i", ZENZAI_POD, "--", "bash", "-c", "cat > " + ZENZAI_PACKAGE + "/check-in.json");
+        Kubectl run = podShell(null, "cd " + ZENZAI_PACKAGE + " && " + zenzaiEvaluateCommand("check-in.json",
+                "check-out.json"));
+        if (run.status() != 0) {
+            throw new IOException("CliTool ended with status " + run.status() + ": " + run.output());
+        }
+        String produced = kubectlOk(null, "exec", ZENZAI_POD, "--", "cat", ZENZAI_PACKAGE + "/check-out.json");
+        Map<Integer, String> now = new TreeMap<>();
+        for (JsonNode item : mapper.readTree(produced)) {
+            now.put(item.path("index").asInt(), item.path("output").asText(""));
+        }
+        Map<Integer, String> before = new TreeMap<>();
+        for (JsonNode item : mapper.readTree(Files.readString(previous, StandardCharsets.UTF_8))) {
+            before.put(item.path("index").asInt(), item.path("output").asText(""));
+        }
+        List<Integer> differ = new ArrayList<>();
+        for (JsonNode item : first) {
+            int index = item.path("index").asInt();
+            if (!now.getOrDefault(index, "").equals(before.getOrDefault(index, ""))) {
+                differ.add(index);
+            }
+        }
+        return differ;
+    }
+
+    /**
+     * Operation 3, start: copies the input files to the pod and starts {@link #zenzaiRunScript()} detached under the
+     * name {@code run}.
+     *
+     * @param inDir the local directory of the input files of both benchmarks
+     * @throws IOException          if {@code kubectl} fails
+     * @throws InterruptedException if the call is interrupted
+     */
+    public static void zenzaiStartRun(Path inDir) throws IOException, InterruptedException {
+        kubectlOk(null, "exec", ZENZAI_POD, "--", "bash", "-c", "rm -rf " + ZENZAI_PACKAGE + "/in && mkdir -p "
+                + ZENZAI_PACKAGE);
+        kubectlOk(null, "cp", inDir.toString(), ZENZAI_POD + ":" + ZENZAI_PACKAGE + "/in");
+        zenzaiStartDetached("run", zenzaiRunScript());
+    }
+
+    /**
+     * Operation 3, end: the files that ended abnormally are passed through {@code CliTool} again one row at a
+     * time; a row that ends abnormally gets the empty output and is written to {@code crashes.tsv} (benchmark,
+     * row number, length of the reading in code points). Then all output files are copied to {@code outDir}.
+     *
+     * @param inDir  the local directory of the input files
+     * @param outDir the local directory for the output files
+     * @return the number of rows that crashed
+     * @throws IOException          if a file cannot be read or written or {@code kubectl} fails
+     * @throws InterruptedException if the call is interrupted
+     */
+    public static int zenzaiCollect(Path inDir, Path outDir) throws IOException, InterruptedException {
+        ObjectMapper mapper = new ObjectMapper();
+        String failedList = kubectlOk(null, "exec", ZENZAI_POD, "--", "bash", "-c",
+                "cd " + ZENZAI_PACKAGE + " && sort -u failed.txt");
+        Files.createDirectories(outDir);
+        Path staging = outDir.resolveSibling(outDir.getFileName() + "-pod");
+        kubectlOk(null, "cp", ZENZAI_POD + ":" + ZENZAI_PACKAGE + "/out", staging.toString());
+        try (Stream<Path> files = Files.list(staging)) {
+            for (Path file : files.toList()) {
+                Files.move(file, outDir.resolve(file.getFileName()), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+        Files.delete(staging);
+        StringBuilder crashes = new StringBuilder("benchmark\trow\treading_code_points\n");
+        int crashed = 0;
+        for (String name : failedList.split("\n")) {
+            if (name.isBlank()) {
+                continue;
+            }
+            String benchmark = name.substring(0, name.lastIndexOf('-'));
+            List<Map<String, Object>> merged = new ArrayList<>();
+            for (JsonNode item : mapper.readTree(Files.readString(inDir.resolve(name), StandardCharsets.UTF_8))) {
+                kubectlOk(mapper.writeValueAsString(List.of(item)), "exec", "-i", ZENZAI_POD, "--", "bash", "-c",
+                        "cat > " + ZENZAI_PACKAGE + "/one-in.json && rm -f " + ZENZAI_PACKAGE + "/one-out.json");
+                Kubectl run = podShell(null, "cd " + ZENZAI_PACKAGE + " && "
+                        + zenzaiEvaluateCommand("one-in.json", "one-out.json"));
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("index", item.path("index").asInt());
+                String output = "";
+                if (run.status() == 0) {
+                    JsonNode produced = mapper.readTree(kubectlOk(null, "exec", ZENZAI_POD, "--", "cat",
+                            ZENZAI_PACKAGE + "/one-out.json"));
+                    output = produced.path(0).path("output").asText("");
+                } else {
+                    crashed++;
+                    String reading = item.path("input").asText("");
+                    crashes.append(benchmark).append('\t').append(item.path("index").asInt()).append('\t')
+                            .append(reading.codePointCount(0, reading.length())).append('\n');
+                }
+                entry.put("output", output);
+                merged.add(entry);
+            }
+            Files.writeString(outDir.resolve(name), mapper.writeValueAsString(merged), StandardCharsets.UTF_8);
+        }
+        Files.writeString(outDir.getParent().resolve("crashes.tsv"), crashes.toString(), StandardCharsets.UTF_8);
+        return crashed;
     }
 
     /**

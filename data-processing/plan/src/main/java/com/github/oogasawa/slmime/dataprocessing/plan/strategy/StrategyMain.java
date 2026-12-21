@@ -127,6 +127,44 @@ public final class StrategyMain {
             out.println("accuracy table: " + Strategy3.runEvaluate(Path.of(args[1])).file());
             return 0;
         }
+        if (command.equals("zenzai-build") && args.length == 1) {
+            Strategy2.zenzaiStartBuild();
+            out.println("pod " + Strategy2.ZENZAI_POD + " created, build started (script name: build)");
+            return 0;
+        }
+        if (command.equals("zenzai-wait") && args.length == 2) {
+            int status = Strategy2.zenzaiWait(args[1], 60);
+            out.println(args[1] + " ended with status " + status);
+            return status == 0 ? 0 : 1;
+        }
+        if (command.equals("zenzai-check") && args.length == 3) {
+            List<Integer> differ = Strategy2.zenzaiCheck(Path.of(args[1]), Path.of(args[2]), 100);
+            out.println("items that differ from the earlier output: " + differ.size() + " " + differ);
+            return differ.isEmpty() ? 0 : 1;
+        }
+        if (command.equals("zenzai-inputs") && args.length == 3) {
+            Strategy2DataLayout layout = new Strategy2DataLayout(Path.of(args[1]));
+            Path strategy2 = layout.evaluationDir().resolve("strategy2");
+            for (String benchmark : List.of("test-A", "test-B")) {
+                out.println(benchmark + " rows="
+                        + Strategy2.zenzaiWriteInputs(strategy2.resolve("strategy2-v2__" + benchmark
+                                + ".full.selected.tsv"), benchmark, Path.of(args[2])));
+            }
+            return 0;
+        }
+        if (command.equals("zenzai-run") && args.length == 2) {
+            Strategy2.zenzaiStartRun(Path.of(args[1]));
+            out.println("run started (script name: run)");
+            return 0;
+        }
+        if (command.equals("zenzai-collect") && args.length == 3) {
+            out.println("crashed rows: " + Strategy2.zenzaiCollect(Path.of(args[1]), Path.of(args[2])));
+            return 0;
+        }
+        if (command.equals("zenzai-score") && args.length == 2) {
+            out.println("table: " + new Strategy2(new Strategy2DataLayout(Path.of(args[1]))).step10Zenzai().file());
+            return 0;
+        }
         out.println("Usage:");
         out.println("  strategy2-data ROOT TEST_A TEST_B                 steps 6 and 7 of strategy 2");
         out.println("  strategy2-context ROOT TEST_A TEST_B              step 7 of strategy 2 on step 6 output");
@@ -144,6 +182,14 @@ public final class StrategyMain {
                 + ")");
         out.println("  strategy3-eval ROOT                               steps 7 and 8 of strategy 3 (" + Strategy3.RUN_NAME
                 + ")");
+        out.println("  zenzai-build                                      create pod " + Strategy2.ZENZAI_POD
+                + " and start building Zenzai");
+        out.println("  zenzai-wait NAME                                  wait for a detached script of the pod (build, run)");
+        out.println("  zenzai-check ITEMS PREVIOUS                       first 100 items against the earlier output");
+        out.println("  zenzai-inputs ROOT IN_DIR                         write the input files of both benchmarks");
+        out.println("  zenzai-run IN_DIR                                 copy the inputs to the pod and start the run");
+        out.println("  zenzai-collect IN_DIR OUT_DIR                     retry crashed files by row, copy the outputs");
+        out.println("  zenzai-score ROOT                                 score and write the table with Zenzai");
         out.println("  help                                              this list");
         return command.equals("help") ? 0 : 2;
     }
