@@ -28,6 +28,8 @@ public final class EngineEvaluation {
     private final Path conversionDump;
     private final int shards;
     private int perBand;
+    private Path hintTable;
+    private int mostHints;
 
     /**
      * Creates an evaluation.
@@ -52,6 +54,45 @@ public final class EngineEvaluation {
      */
     public void setPerBand(int perBand) {
         this.perBand = perBand;
+    }
+
+    /**
+     * Gives the model hints from a table of words (the third argument of {@code conversion-dump}) in every
+     * conversion that this evaluation makes from now on. Without it the engine converts without hints.
+     *
+     * @param table the table of the words, {@code reading TAB word} lines; {@code null} for no hints
+     */
+    public void setHintTable(Path table) {
+        this.hintTable = table;
+    }
+
+    /**
+     * Sets how many words of the table the engine gives the model at most, by the environment variable
+     * {@code SLM_IME_MOST_HINTS} of {@code conversion-dump}. The engine's own number (4) is used when it is not set.
+     *
+     * @param most the most hints of a reading, 0 for the engine's own number
+     */
+    public void setMostHints(int most) {
+        this.mostHints = most;
+    }
+
+    /**
+     * Returns the command line of one {@code conversion-dump} process. The table of hints is the third argument
+     * only when there is one.
+     *
+     * @param conversionDump the {@code conversion-dump} program
+     * @param weights        the weight file
+     * @param tokenizer      the {@code tokenizer.json} of the model
+     * @param hintTable      the table of hint words, or {@code null} for none
+     * @return the command, run at the lowest priority with {@code nice}
+     */
+    public static List<String> dumpCommand(Path conversionDump, Path weights, Path tokenizer, Path hintTable) {
+        List<String> command = new ArrayList<>(List.of("nice", "-n", "19", conversionDump.toString(),
+                weights.toString(), tokenizer.toString()));
+        if (hintTable != null) {
+            command.add(hintTable.toString());
+        }
+        return command;
     }
 
     /** The scope name of a row count: {@code full} for 0, else {@code sampleN}. */
@@ -186,9 +227,13 @@ public final class EngineEvaluation {
             Path in = Path.of(answers + ".shard-" + i + ".in");
             Path out = Path.of(answers + ".shard-" + i + ".out");
             Files.write(in, lines.subList(i * size, Math.min(lines.size(), (i + 1) * size)), StandardCharsets.UTF_8);
-            processes.add(new ProcessBuilder("nice", "-n", "19", conversionDump.toString(), weights.toString(),
-                    tokenizer.toString()).redirectInput(in.toFile()).redirectOutput(out.toFile())
-                    .redirectError(Path.of(answers + ".shard-" + i + ".err").toFile()).start());
+            ProcessBuilder builder = new ProcessBuilder(dumpCommand(conversionDump, weights, tokenizer, hintTable))
+                    .redirectInput(in.toFile()).redirectOutput(out.toFile())
+                    .redirectError(Path.of(answers + ".shard-" + i + ".err").toFile());
+            if (mostHints > 0) {
+                builder.environment().put("SLM_IME_MOST_HINTS", Integer.toString(mostHints));
+            }
+            processes.add(builder.start());
             outputs.add(out);
         }
         for (Process process : processes) {

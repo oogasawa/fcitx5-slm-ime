@@ -162,7 +162,7 @@ public final class EngineRequestsOp implements Operation {
     }
 
     /** The reading of a source: the text after the last separator. */
-    static String reading(String source) {
+    public static String reading(String source) {
         return source.substring(source.lastIndexOf(SEP) + 1);
     }
 

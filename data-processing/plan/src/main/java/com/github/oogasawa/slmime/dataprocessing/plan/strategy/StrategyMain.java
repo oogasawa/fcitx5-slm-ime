@@ -91,6 +91,9 @@ public final class StrategyMain {
             }
             return 0;
         }
+        if (command.equals("hint-compat") || command.equals("hint-most")) {
+            return HintCompatibility.run(args, out);
+        }
         if (command.equals("strategy2-v4-train") && args.length == 2) {
             Checkpoint best = Strategy2.step8Hint(new Strategy2DataLayout(Path.of(args[1])));
             out.println("best checkpoint: " + best.file());
@@ -172,6 +175,7 @@ public final class StrategyMain {
         out.println("  strategy2-train ROOT                              step 8 of strategy 2 (" + Strategy2.RUN_NAME
                 + ")");
         out.println("  strategy2-hint ROOT                               dictionary hints in the context data");
+        out.println("  hint-compat|hint-most ROOT CONVERSION_DUMP        how hints change the engine of version 4 (plan 070)");
         out.println("  strategy2-v4-train ROOT                           step 8 of strategy 2 on hint data ("
                 + Strategy2.HINT_RUN_NAME + ")");
         out.println("  strategy1-train ROOT                              step 8 of strategy 1 (" + Strategy1.RUN_NAME
