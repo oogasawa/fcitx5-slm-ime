@@ -1,0 +1,98 @@
+#include "user-dictionary-file.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <set>
+#include <stdexcept>
+#include <unistd.h>
+
+namespace llmime {
+
+std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path) {
+    std::vector<DictionaryEntry> out;
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> cols(1);
+        for (char c : line) {
+            if (c == '\t') cols.emplace_back(); else cols.back() += c;
+        }
+        if (cols.size() < 2 || cols[0].empty() || cols[1].empty()) continue;
+        DictionaryEntry e{cols[0], cols[1], cols.size() > 2 ? cols[2] : "", cols.size() > 3 ? cols[3] : ""};
+        out.push_back(std::move(e));
+    }
+    return out;
+}
+
+void writeDictionary(const std::filesystem::path &path, const std::vector<DictionaryEntry> &entries) {
+    std::error_code ec;
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+    std::filesystem::path tmp = path;
+    tmp += ".tmp" + std::to_string(::getpid());
+    {
+        std::ofstream out(tmp, std::ios::trunc);
+        if (!out) throw std::runtime_error("cannot write " + tmp.string());
+        for (const DictionaryEntry &e : entries) {
+            out << e.reading << '\t' << e.word;
+            if (!e.kind.empty() || !e.field.empty()) out << '\t' << e.kind;
+            if (!e.field.empty()) out << '\t' << e.field;
+            out << '\n';
+        }
+        out.flush();
+        if (!out) throw std::runtime_error("cannot write " + tmp.string());
+    }
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        throw std::runtime_error("cannot replace " + path.string());
+    }
+}
+
+size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen) {
+    std::set<std::pair<std::string, std::string>> have;
+    for (const DictionaryEntry &e : into) have.emplace(e.reading, e.word);
+    size_t added = 0;
+    for (const DictionaryEntry &e : chosen) {
+        if (have.emplace(e.reading, e.word).second) {
+            into.push_back(e);
+            ++added;
+        }
+    }
+    return added;
+}
+
+std::vector<DictionaryEntry> filterDictionary(const std::vector<DictionaryEntry> &all, const std::string &field,
+                                              const std::string &readingPrefix) {
+    std::vector<DictionaryEntry> out;
+    for (const DictionaryEntry &e : all) {
+        if (!field.empty() && e.field != field) continue;
+        if (!readingPrefix.empty() && e.reading.compare(0, readingPrefix.size(), readingPrefix) != 0) continue;
+        out.push_back(e);
+    }
+    return out;
+}
+
+std::vector<std::string> fieldsOf(const std::vector<DictionaryEntry> &all) {
+    std::set<std::string> fields;
+    for (const DictionaryEntry &e : all) if (!e.field.empty()) fields.insert(e.field);
+    return {fields.begin(), fields.end()};
+}
+
+std::filesystem::path userDictionaryPath() {
+    const char *xdg = std::getenv("XDG_DATA_HOME");
+    const char *home = std::getenv("HOME");
+    std::filesystem::path base = (xdg && *xdg) ? std::filesystem::path(xdg)
+                                 : std::filesystem::path(home ? home : ".") / ".local" / "share";
+    return base / "slm-ime" / "user_dictionary.tsv";
+}
+
+std::filesystem::path hardWordsPath() {
+    const char *env = std::getenv("SLM_IME_HARD_WORDS");
+    if (env && *env) return env;
+    return "/usr/share/slm-ime/model/hard_words.tsv";
+}
+
+}  // namespace llmime

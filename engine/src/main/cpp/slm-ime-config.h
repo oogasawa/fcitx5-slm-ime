@@ -3,6 +3,7 @@
 // profile and the keys of every operation, in three groups. The keys shown are always the keys in effect: choosing a
 // profile puts its keys (src/main/cpp/key-actions.h) into the lists, and changing a key in a list makes the profile
 // Custom (the engine does both when the configuration is saved). The labels are English; po/ has their translations.
+// SLM_IME_DICTIONARY_PATH is the installed slm-ime-dictionary, the editor of the user dictionary.
 // SLM_IME_KEYS_PATH is the installed slm-ime-keys, which shows the keys of every profile.
 #include "key-actions.h"
 
@@ -85,6 +86,9 @@ FCITX_CONFIGURATION(
     // A button that opens the table of the keys of every profile in a browser (slm-ime-keys)
     fcitx::ExternalOption keyTable{this, "KeyTable", _("Table of the keys of every profile (opens in a browser)"),
                                    SLM_IME_KEYS_PATH};
+    // A button that opens the editor of the user dictionary (slm-ime-dictionary): words given to the model as hints
+    fcitx::ExternalOption userDictionary{this, "UserDictionary", _("Edit the user dictionary (words given to the model)"),
+                                         SLM_IME_DICTIONARY_PATH};
     fcitx::Option<SlmImeKeyGroup<0>> typingKeys{
         this, "TypingKeys", _("Keys while typing the reading (changing one makes the profile Custom)")};
     fcitx::Option<SlmImeKeyGroup<1>> convertingKeys{this, "ConvertingKeys", _("Keys while converting")};

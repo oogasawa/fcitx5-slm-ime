@@ -72,7 +72,22 @@ target_include_directories(slm-ime-keys PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/
 target_link_libraries(slm-ime-keys PRIVATE Fcitx5::Core)
 target_compile_definitions(slm-ime-keys PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime"
                                                 FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
-                                                SLM_IME_KEYS_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-keys")
+                                                SLM_IME_KEYS_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-keys"
+                                                SLM_IME_DICTIONARY_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-dictionary")
+
+# slm-ime-dictionary edits the user dictionary (Qt5, as fcitx5-configtool is); the configuration has a button that
+# starts it. The window and the file functions are a library so that the test can use them without a display.
+find_package(Qt5 REQUIRED COMPONENTS Widgets DBus)
+set(CMAKE_AUTOMOC ON)
+add_library(slm-ime-userdict STATIC src/main/cpp/userdict/user-dictionary-file.cpp
+                                    src/main/cpp/userdict/dictionary-window.cpp)
+target_include_directories(slm-ime-userdict PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
+target_link_libraries(slm-ime-userdict PUBLIC Qt5::Widgets Qt5::DBus)
+target_compile_definitions(slm-ime-userdict PRIVATE FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}")
+add_executable(slm-ime-dictionary src/main/cpp/slm-ime-dictionary.cpp)
+target_link_libraries(slm-ime-dictionary PRIVATE slm-ime-userdict)
+target_compile_definitions(slm-ime-dictionary PRIVATE FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}")
+target_compile_definitions(llm-ime PRIVATE SLM_IME_DICTIONARY_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-dictionary")
 
 set_target_properties(llm-ime PROPERTIES
     PREFIX ""
@@ -85,7 +100,7 @@ add_subdirectory(po)
 
 # Install
 install(TARGETS llm-ime DESTINATION "${FCITX_INSTALL_LIBDIR}")
-install(TARGETS slm-ime-keys DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(TARGETS slm-ime-keys slm-ime-dictionary DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES src/main/cpp/llm-ime-addon.conf DESTINATION "${FCITX_INSTALL_ADDONDIR}" RENAME llm-ime.conf)
 install(FILES src/main/cpp/llm-ime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod" RENAME llm-ime.conf)
 
@@ -129,7 +144,8 @@ add_test(NAME key-table-test COMMAND key-table-test)
 add_executable(slm-ime-config-test src/test/cpp/slm-ime-config-test.cpp)
 target_include_directories(slm-ime-config-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 target_link_libraries(slm-ime-config-test PRIVATE Fcitx5::Core)
-target_compile_definitions(slm-ime-config-test PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime" SLM_IME_KEYS_PATH="slm-ime-keys")
+target_compile_definitions(slm-ime-config-test PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime" SLM_IME_KEYS_PATH="slm-ime-keys"
+                                                      SLM_IME_DICTIONARY_PATH="slm-ime-dictionary")
 add_test(NAME slm-ime-config-test COMMAND slm-ime-config-test)
 
 # Turning the IME off commits the reading shown: a fcitx5 instance with its test frontend and test keyboard runs the
@@ -148,6 +164,9 @@ add_test(NAME switch-commit-test COMMAND switch-commit-test)
 add_executable(conversion-test src/test/cpp/conversion-test.cpp)
 target_link_libraries(conversion-test PRIVATE slm-ime-conversion)
 add_test(NAME conversion-test COMMAND conversion-test)
+add_executable(dictionary-window-test src/test/cpp/dictionary-window-test.cpp)
+target_link_libraries(dictionary-window-test PRIVATE slm-ime-userdict)
+add_test(NAME dictionary-window-test COMMAND dictionary-window-test)
 add_executable(hints-test src/test/cpp/hints-test.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(hints-test PRIVATE slm-ime-conversion Threads::Threads)
