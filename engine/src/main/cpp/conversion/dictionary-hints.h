@@ -52,8 +52,9 @@ private:
 // taken the old one goes on with it. A file that does not exist gives a table without words.
 class HintTable {
 public:
-    // Reads `path` (empty: no words). Throws std::runtime_error when the file exists and cannot be read.
-    explicit HintTable(std::string path = "");
+    // Reads `path` (empty: no words); a reading is given at most `most` words of it. Throws std::runtime_error when
+    // the file exists and cannot be read.
+    explicit HintTable(std::string path = "", size_t most = 4);
     // Reads the file again and returns the number of its words. When it cannot be read the old table stays and
     // std::runtime_error is thrown. Any thread, at any time.
     size_t reload();
@@ -66,6 +67,7 @@ private:
     std::shared_ptr<const DictionaryHints> current() const;
 
     std::string path_;
+    size_t most_;
     mutable std::mutex mutex_;
     std::shared_ptr<const DictionaryHints> table_;
 };

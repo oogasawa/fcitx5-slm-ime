@@ -2,6 +2,8 @@
 // server of version 1 (data-processing/src/main/python/eval/compare_cpp_java.py).
 //
 // Usage: conversion-dump <weights> <tokenizer.json> [hard_words.tsv] < requests > answers
+// $SLM_IME_HISTORY (hints, substitute or both) and $SLM_IME_MOST_HINTS (the most hints of a reading, 4 when not set)
+// change how the engine is set.
 // Every input line is {"path": "/api/...", "request": {...}}; every output line is the answer, JSON, and the time
 // it took. The history is kept in memory only, and Anthy gives the dictionary candidates.
 #include "conversion/converter.h"
@@ -29,6 +31,17 @@ int main(int argc, char **argv) {
     std::string how = use ? use : "both";
     settings.historyHints = how != "substitute";
     settings.historySubstitution = how != "hints";
+    // How many words of the table are given to the model as hints at most, as $SLM_IME_MOST_HINTS tells the engine
+    // (the default of the engine, 4, when it is not set)
+    if (const char *most = std::getenv("SLM_IME_MOST_HINTS")) {
+        char *end = nullptr;
+        long n = std::strtol(most, &end, 10);
+        if (end == most || *end != '\0' || n < 1) {
+            std::cerr << "SLM_IME_MOST_HINTS must be a positive number: " << most << "\n";
+            return 2;
+        }
+        settings.mostHints = static_cast<size_t>(n);
+    }
     std::unique_ptr<CandidateSource> anthy;
     try {
         anthy = std::make_unique<AnthyCandidates>();

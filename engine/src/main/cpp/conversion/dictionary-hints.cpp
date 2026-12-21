@@ -85,14 +85,14 @@ std::u32string hintedSource(const std::u32string &context, const std::u32string 
 
 namespace llmime::conversion {
 
-HintTable::HintTable(std::string path) : path_(std::move(path)), table_(read()) {}
+HintTable::HintTable(std::string path, size_t most) : path_(std::move(path)), most_(most), table_(read()) {}
 
 std::shared_ptr<const DictionaryHints> HintTable::read() const {
     std::error_code ignored;
     if (path_.empty() || !std::filesystem::exists(path_, ignored)) {
         return std::make_shared<const DictionaryHints>();
     }
-    return std::make_shared<const DictionaryHints>(path_);
+    return std::make_shared<const DictionaryHints>(path_, 6, 3, most_);
 }
 
 std::shared_ptr<const DictionaryHints> HintTable::current() const {

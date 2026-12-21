@@ -70,6 +70,22 @@ static void theLongestReadingsFirstAndEachWordOnce() {
     std::remove(path.c_str());
 }
 
+// The most hints of a reading is a setting: a table of six words whose readings the reading holds gives 4 of them by
+// default and 6 when 10 are allowed (HintTable, as the converter sets it).
+static void theMostHintsIsASetting() {
+    std::string path = "/tmp/hints-test-most-table.tsv";
+    std::ofstream(path) << "あいうえおか\t語一二\nきくけこさし\t語二三\nたちつてとな\t語三四\nはひふへほま\t語四五\n"
+                           "みむめもやゆ\t語五六\nらりるれろわ\t語六七\n";
+    const std::u32string reading = U"あいうえおかきくけこさしたちつてとなはひふへほまみむめもやゆらりるれろわ";
+    size_t four = HintTable(path).of(reading).size();
+    size_t ten = HintTable(path, 10).of(reading).size();
+    std::remove(path.c_str());
+    if (four != 4 || ten != 6) {
+        std::printf("FAIL the most hints: %zu by default (want 4), %zu with 10 allowed (want 6)\n", four, ten);
+        failures++;
+    }
+}
+
 static void theTextBeforeTheCursorIsCut() {
     auto one = hints({"あゆついしょう=阿諛追従"});
     std::u32string reading = U"あゆついしょうがすぎる";
@@ -193,6 +209,7 @@ int main(int argc, char **argv) {
     }
     sourcesOfTheTrainingRows(argv[1]);
     theLongestReadingsFirstAndEachWordOnce();
+    theMostHintsIsASetting();
     theTextBeforeTheCursorIsCut();
     theUsersChoicesAreMarked();
     substitution();

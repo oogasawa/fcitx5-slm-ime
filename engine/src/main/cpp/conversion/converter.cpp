@@ -114,7 +114,7 @@ Converter::Converter(const ConverterSettings &settings, std::unique_ptr<Candidat
       tokenizer_(settings.tokenizerPath),
       model_(settings.weightsPath),
       history_(settings.historyPath.empty() ? UserHistory() : UserHistory(settings.historyPath)),
-      hints_(settings.hintsPath),
+      hints_(settings.hintsPath, settings.mostHints),
       historyUsed_(settings.historyUsed),
       source_(std::move(source)),
       barId_(tokenizer_.idOf(U'|')) {}
