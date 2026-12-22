@@ -51,6 +51,9 @@ public final class ZenzaiPodRunner {
     /** The package directory in the pod, the working directory of {@code CliTool}. */
     public static final String PACKAGE = Strategy2.zenzaiPackage(WORK);
 
+    /** The number of looks in a row that may fail before {@link #await} gives up. */
+    private static final int MAX_FAILED_LOOKS = 10;
+
     private ZenzaiPodRunner() {
     }
 
@@ -187,7 +190,8 @@ public final class ZenzaiPodRunner {
     }
 
     private static Kubectl readStatus(String name) throws IOException, InterruptedException {
-        return kubectl(null, "exec", POD, "--", "bash", "-c", "cat " + WORK + "/" + name + ".status 2>/dev/null");
+        String file = WORK + "/" + name + ".status";
+        return kubectl(null, "exec", POD, "--", "bash", "-c", "if [ -f " + file + " ]; then cat " + file + "; fi");
     }
 
     /** Looks for the status file of a detached script. */
@@ -214,10 +218,19 @@ public final class ZenzaiPodRunner {
      * @throws InterruptedException if the wait is interrupted
      */
     static int await(String name, int pollSeconds, StatusReader reader) throws IOException, InterruptedException {
+        int failures = 0;
         while (true) {
             Kubectl result = reader.read(name);
-            if (result.status() == 0 && !result.output().isBlank()) {
-                return Integer.parseInt(result.output().strip());
+            if (result.status() != 0) {
+                if (++failures >= MAX_FAILED_LOOKS) {
+                    throw new IOException("kubectl failed " + failures + " times in a row while waiting for " + name
+                            + ": " + result.output());
+                }
+            } else {
+                failures = 0;
+                if (!result.output().isBlank()) {
+                    return Integer.parseInt(result.output().strip());
+                }
             }
             Thread.sleep(pollSeconds * 1000L);
         }
