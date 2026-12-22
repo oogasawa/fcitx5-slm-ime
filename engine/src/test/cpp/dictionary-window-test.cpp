@@ -79,25 +79,26 @@ int main(int argc, char **argv) {
     {
         DictionaryWindow marks(user, hard, [] { return QString(); });
         namespace cv = llmime::conversion;
-        CHECK(cv::kShortestReading == 6 && cv::kFewestWordChars == 3, "the limits of the model of version 4");
+        CHECK(cv::kShortestReading == 5 && cv::kFewestWordChars == 3, "the limits of the engine of version 4");
         CHECK(marks.condition().contains(QString::number(cv::kShortestReading)), "the text has the reading limit");
         CHECK(marks.condition().contains(QString::number(cv::kFewestWordChars)), "the text has the word limit");
         CHECK(givenAsHint({"こうみゃくそ", "硬脈素", "", ""}), "6 kana and 3 characters are given");
-        CHECK(!givenAsHint({"いでんけん", "遺伝研", "", ""}), "a reading of 5 kana is not given");
+        CHECK(givenAsHint({"いでんけん", "遺伝研", "", ""}), "a reading of 5 kana (いでんけん, 遺伝研) is given");
+        CHECK(!givenAsHint({"けんがく", "見学者", "", ""}), "a reading of 4 kana is not given");
         CHECK(!givenAsHint({"こうみゃくそ", "硬脈", "", ""}), "a word of 2 characters is not given");
         int first = static_cast<int>(marks.entries().size());
-        marks.addEntry({"いでんけん", "遺伝研", "", ""});       // 5 kana (15 bytes): short reading
+        marks.addEntry({"けんがく", "見学者", "", ""});       // 4 kana (12 bytes): short reading
         marks.addEntry({"こうみゃくそ", "硬脈", "", ""});       // word of 2 characters (6 bytes)
-        marks.addEntry({"こうみゃくそ", "硬脈素", "", ""});     // meets both
-        CHECK(marks.rowMarked(first), "the short reading is marked");
+        marks.addEntry({"いでんけん", "遺伝研", "", ""});       // 5 kana and 3 characters: meets both
+        CHECK(marks.rowMarked(first), "the reading of 4 kana is marked");
         CHECK(marks.rowMarked(first + 1), "the short word is marked");
-        CHECK(!marks.rowMarked(first + 2), "the long row is not marked");
+        CHECK(!marks.rowMarked(first + 2), "いでんけん, 遺伝研 is not marked");
         auto *table = marks.findChild<QTableWidget *>();
         CHECK(table != nullptr, "the table is there");
         if (table) {
             CHECK(!table->item(first, 1)->toolTip().isEmpty(), "the marked row has a tooltip");
             CHECK(table->item(first + 2, 1)->toolTip().isEmpty(), "the long row has no tooltip");
-            table->item(first, 0)->setText("いでんけんきゅう");    // the edit makes the reading long enough
+            table->item(first, 0)->setText("けんがくしゃ");      // the edit makes the reading long enough (6 kana)
             CHECK(!marks.rowMarked(first), "the mark goes when the reading is edited long enough");
             table->item(first + 2, 1)->setText("硬");              // the edit makes the word too short
             CHECK(marks.rowMarked(first + 2), "the mark comes when the word is edited too short");
