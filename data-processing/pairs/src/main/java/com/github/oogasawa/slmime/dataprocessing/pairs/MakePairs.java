@@ -87,6 +87,15 @@ public final class MakePairs {
     public record Endpoint(String url, String model, int workers) {
 
         /**
+         * @throws IllegalArgumentException if {@code workers} is below 1, which would send no chunk at all
+         */
+        public Endpoint {
+            if (workers < 1) {
+                throw new IllegalArgumentException("WORKERS must be at least 1: " + workers);
+            }
+        }
+
+        /**
          * Reads {@code URL=MODEL=WORKERS}, the form of the command-line argument.
          *
          * @param text the argument
@@ -94,15 +103,14 @@ public final class MakePairs {
          * @throws IllegalArgumentException if the text is not of that form
          */
         public static Endpoint parse(String text) {
-            String[] parts = text.split("=");
-            if (parts.length != 3 || parts[0].isBlank() || parts[1].isBlank()) {
+            // The URL may have '=' in its query, so the model and the workers are cut off from the end.
+            int last = text.lastIndexOf('=');
+            int middle = last > 0 ? text.lastIndexOf('=', last - 1) : -1;
+            if (middle <= 0 || text.substring(0, middle).isBlank() || text.substring(middle + 1, last).isBlank()) {
                 throw new IllegalArgumentException("not URL=MODEL=WORKERS: " + text);
             }
-            int workers = Integer.parseInt(parts[2].trim());
-            if (workers < 1) {
-                throw new IllegalArgumentException("WORKERS must be at least 1: " + text);
-            }
-            return new Endpoint(parts[0].trim(), parts[1].trim(), workers);
+            int workers = Integer.parseInt(text.substring(last + 1).trim());
+            return new Endpoint(text.substring(0, middle).trim(), text.substring(middle + 1, last).trim(), workers);
         }
     }
 
