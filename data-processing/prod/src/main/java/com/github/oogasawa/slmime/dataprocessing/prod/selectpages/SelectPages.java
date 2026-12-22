@@ -99,7 +99,7 @@ public final class SelectPages {
                 String[] k = PyText.split(row[1], "|").toArray(new String[0]);
                 int[] cut = CutOf.cutOf(name, index, r, k);
                 // len(to_hiragana(...)) is the number of code points of the join: the mapping keeps the length
-                String joined = String.join("", Arrays.asList(r).subList(cut[0], cut[1]));
+                String joined = String.join("", Arrays.asList(r).subList(Math.min(cut[0], r.length), Math.min(cut[1], r.length)));
                 int rl = PyText.len(joined);
                 int b = bucket(PyText.len(row[1].replace("|", "")));
                 cnt.merge(b, 1, Integer::sum);
