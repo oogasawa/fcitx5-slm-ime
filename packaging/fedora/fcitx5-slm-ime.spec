@@ -20,6 +20,8 @@ BuildRequires:  fcitx5-devel
 BuildRequires:  eigen3-devel
 BuildRequires:  json-devel
 BuildRequires:  anthy-unicode-devel
+BuildRequires:  cmake(Qt5Widgets)
+BuildRequires:  cmake(Qt5DBus)
 Requires:       fcitx5
 Requires:       slm-ime-model = %{version}-%{release}
 Recommends:     xdg-utils
@@ -48,7 +50,7 @@ License:        CC-BY-SA-4.0
 BuildArch:      noarch
 
 %description -n slm-ime-model
-Weights and character vocabulary of the conversion model of fcitx5-slm-ime: a
+Weights, character vocabulary and the table of hard words of the conversion model of fcitx5-slm-ime: a
 character-level Transformer encoder-decoder with about 60 million parameters.
 It was trained on the original sentences of the Japanese Wikipedia and of
 FineWeb-2 (Japanese web pages); their readings were written by Gemma 4, and the
@@ -76,6 +78,7 @@ install -D -m 644 model-release/hard_words.tsv %{buildroot}%{_datadir}/slm-ime/m
 %files -f %{name}.lang
 %license LICENSE
 %doc README.md
+%{_bindir}/slm-ime-dictionary
 %{_bindir}/slm-ime-keys
 %{_libdir}/fcitx5/llm-ime.so
 %{_datadir}/fcitx5/addon/llm-ime.conf
@@ -90,6 +93,7 @@ install -D -m 644 model-release/hard_words.tsv %{buildroot}%{_datadir}/slm-ime/m
 %changelog
 * Wed Nov 04 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 4.0.0~SNAPSHOT-1
 - The words of a dictionary read by the model as hints, and put in by rule where it cannot copy them
+- The history of the choices of the user is removed: hints come from the user dictionary only
 
 * Tue Nov 03 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.2.0~SNAPSHOT-1
 - A choice of the user is not put where the model writes the ending of the word before (作って要るのかな)
