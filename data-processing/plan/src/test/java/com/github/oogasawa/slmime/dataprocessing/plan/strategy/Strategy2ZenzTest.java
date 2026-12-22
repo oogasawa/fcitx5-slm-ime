@@ -135,4 +135,23 @@ class Strategy2ZenzTest {
             http.stop(0);
         }
     }
+
+    @Test
+    void checkOfAFileWithFewerItemsThanTheCheckSizeComparesWhatIsThere(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("items.json"),
+                "[{\"index\":0,\"context_text\":\"\",\"input\":\"キョウ\"},"
+                + "{\"index\":1,\"context_text\":\"\",\"input\":\"キョウ\"},"
+                + "{\"index\":2,\"context_text\":\"\",\"input\":\"キョウ\"}]", StandardCharsets.UTF_8);
+        // the earlier output has two items only: the third one has nothing to equal
+        Files.writeString(dir.resolve("previous.json"),
+                "[{\"index\":0,\"output\":\"今日は\",\"ntok_prompt\":5},"
+                + "{\"index\":1,\"output\":\"今日は\",\"ntok_prompt\":5}]", StandardCharsets.UTF_8);
+        HttpServer http = standIn(new ArrayList<>());
+        try (ZenzAloneRunner.Server server = ZenzAloneRunner.Server.attach(http.getAddress().getPort())) {
+            assertEquals(List.of(2), ZenzAloneRunner.check(server, dir.resolve("items.json"),
+                    dir.resolve("previous.json")));
+        } finally {
+            http.stop(0);
+        }
+    }
 }
