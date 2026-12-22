@@ -56,6 +56,9 @@ public class WikiToChunks {
         long maxPara = a.length > 2 ? Long.parseLong(a[2]) : 0;   // 0 = all
         int perChunk = a.length > 3 ? Integer.parseInt(a[3]) : 30;
         int stride   = a.length > 4 ? Integer.parseInt(a[4]) : 1;
+        if (stride < 1) {
+            throw new IllegalArgumentException("stride must be at least 1: " + stride);
+        }
         Files.createDirectories(Paths.get(outDir));
 
         BufferedReader br = Files.newBufferedReader(Paths.get(input));
