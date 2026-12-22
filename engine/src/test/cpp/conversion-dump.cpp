@@ -2,10 +2,9 @@
 // server of version 1 (data-processing/src/main/python/eval/compare_cpp_java.py).
 //
 // Usage: conversion-dump <weights> <tokenizer.json> [hard_words.tsv] < requests > answers
-// $SLM_IME_HISTORY (hints, substitute or both) and $SLM_IME_MOST_HINTS (the most hints of a reading, kMostHints when not set)
-// change how the engine is set.
+// $SLM_IME_MOST_HINTS (the most hints of a reading, kMostHints when not set) changes how the engine is set.
 // Every input line is {"path": "/api/...", "request": {...}}; every output line is the answer, JSON, and the time
-// it took. The history is kept in memory only, and Anthy gives the dictionary candidates.
+// it took. Anthy gives the dictionary candidates.
 #include "conversion/converter.h"
 
 #include <cstdlib>
@@ -26,11 +25,6 @@ int main(int argc, char **argv) {
     if (argc > 3) {
         settings.hintsPath = argv[3]; // the words given to the model as hints
     }
-    // How the user's choices are used, as $SLM_IME_HISTORY tells the engine: hints, substitute or both
-    const char *use = std::getenv("SLM_IME_HISTORY");
-    std::string how = use ? use : "both";
-    settings.historyHints = how != "substitute";
-    settings.historySubstitution = how != "hints";
     // How many words of the table are given to the model as hints at most, as $SLM_IME_MOST_HINTS tells the engine
     // (the default of the engine, kMostHints, when it is not set)
     if (const char *most = std::getenv("SLM_IME_MOST_HINTS")) {

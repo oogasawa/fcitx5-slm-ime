@@ -32,14 +32,12 @@ target_include_directories(slm-ime-model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/
 target_link_libraries(slm-ime-model PUBLIC Eigen3::Eigen nlohmann_json::nlohmann_json)
 set_target_properties(slm-ime-model PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# The conversion: the model, the readings of the bunsetsu, the user's choices and the candidates of Anthy
+# The conversion: the model, the readings of the bunsetsu and the candidates of Anthy
 # Anthy is anthy on Debian and Ubuntu and anthy-unicode on Fedora, with the same API
 pkg_search_module(ANTHY REQUIRED IMPORTED_TARGET anthy anthy-unicode)
 add_library(slm-ime-conversion STATIC
     src/main/cpp/conversion/tokenizer.cpp
     src/main/cpp/conversion/reading-aligner.cpp
-    src/main/cpp/conversion/user-history.cpp
-    src/main/cpp/conversion/history-substitution.cpp
     src/main/cpp/conversion/anthy-candidates.cpp
     src/main/cpp/conversion/converter.cpp
     src/main/cpp/conversion/dictionary-hints.cpp
@@ -110,11 +108,6 @@ add_executable(romaji-test src/test/cpp/romaji-test.cpp)
 target_include_directories(romaji-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME romaji-test COMMAND romaji-test)
 
-# Tests that need no fcitx5: the bunsetsu that are learned
-add_executable(corrections-test src/test/cpp/corrections-test.cpp)
-target_include_directories(corrections-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
-add_test(NAME corrections-test COMMAND corrections-test)
-
 # Tests that need no fcitx5: the committed text that stands for the text before the cursor and that can be taken back
 add_executable(committed-text-test src/test/cpp/committed-text-test.cpp)
 target_include_directories(committed-text-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
@@ -159,8 +152,8 @@ target_compile_definitions(switch-commit-test PRIVATE TEST_BINARY_DIR="${CMAKE_B
 add_dependencies(switch-commit-test llm-ime)
 add_test(NAME switch-commit-test COMMAND switch-commit-test)
 
-# The conversion without the model: readings, history, substitution, the ends put back, Anthy (the tests of the
-# Java conversion server of version 1)
+# The conversion without the model: readings, the ends put back, Anthy (tests of the Java conversion server of
+# version 1)
 add_executable(conversion-test src/test/cpp/conversion-test.cpp)
 target_link_libraries(conversion-test PRIVATE slm-ime-conversion)
 add_test(NAME conversion-test COMMAND conversion-test)
@@ -188,12 +181,11 @@ target_link_libraries(model-check PRIVATE slm-ime-model)
 add_test(NAME model-check COMMAND model-check)
 set_tests_properties(model-check PROPERTIES SKIP_RETURN_CODE 77)
 
-# The history of the user's choices turned off and on again, with the real model (skipped without SLM_IME_MODEL_DIR)
-add_executable(history-check src/test/cpp/history-check.cpp)
-target_include_directories(history-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
-target_link_libraries(history-check PRIVATE slm-ime-conversion)
-add_test(NAME history-check COMMAND history-check)
-set_tests_properties(history-check PROPERTIES SKIP_RETURN_CODE 77)
+# A file of earlier choices left by an older version changes nothing (a tiny model is written by the test)
+add_executable(history-unused-test src/test/cpp/history-unused-test.cpp src/main/cpp/local-conversion.cpp)
+target_include_directories(history-unused-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
+target_link_libraries(history-unused-test PRIVATE slm-ime-conversion Fcitx5::Utils)
+add_test(NAME history-unused-test COMMAND history-unused-test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 # Answers requests with the C++ conversion, to compare them with those of the server of version 1
 add_executable(conversion-dump src/test/cpp/conversion-dump.cpp)

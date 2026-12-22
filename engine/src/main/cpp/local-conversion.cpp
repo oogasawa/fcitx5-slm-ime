@@ -5,9 +5,7 @@
 #include <fcitx-utils/log.h>
 
 #include <cstdlib>
-#include <fcntl.h>
 #include <filesystem>
-#include <unistd.h>
 #include <stdexcept>
 
 namespace llm_ime {
@@ -28,33 +26,18 @@ std::shared_ptr<Converter> load() {
     std::string model = environment("SLM_IME_MODEL_DIR", "/usr/share/slm-ime/model");
     std::filesystem::path data =
         std::filesystem::path(environment("XDG_DATA_HOME", environment("HOME", ".") + "/.local/share")) / "slm-ime";
-    // The history holds words the user typed: only the user may read it
+    // The user dictionary holds words of the user: only the user may read the directory
     std::error_code ignored;
     std::filesystem::create_directories(data, ignored);
     std::filesystem::permissions(data, std::filesystem::perms::owner_all, ignored);
-    std::filesystem::path history = data / "user_history.tsv";
-    if (!std::filesystem::exists(history, ignored)) {
-        int fd = open(history.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
-        if (fd >= 0) {
-            close(fd);
-        }
-    }
-    std::filesystem::permissions(history, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
-                                 ignored);
 
     ConverterSettings settings;
     settings.weightsPath = model + "/slm-ime-weights.bin";
     settings.tokenizerPath = model + "/tokenizer.json";
-    settings.historyPath = history.string();
     // The words given to the model as hints: the user dictionary ($SLM_IME_HINTS names another table, for tests). The
     // table may not exist: the model then gets no hints. The distributed dictionary of terms, hard_words.tsv, is not
     // read: the user takes words from it into the user dictionary.
     settings.hintsPath = environment("SLM_IME_HINTS", (data / "user_dictionary.tsv").string());
-    // How the user's earlier choices are used ($SLM_IME_HISTORY): given to the model as hints, put into its answers,
-    // or both
-    std::string use = environment("SLM_IME_HISTORY", "both");
-    settings.historyHints = use != "substitute";
-    settings.historySubstitution = use != "hints";
     std::unique_ptr<CandidateSource> anthy;
     try {
         anthy = std::make_unique<AnthyCandidates>();
@@ -87,7 +70,6 @@ nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::js
     } catch (const std::exception &e) {
         throw std::runtime_error(std::string("no model: ") + e.what());
     }
-    converter->setHistoryUsed(historyUsed_);
     if (hintsDirty_.exchange(false)) {
         try {
             FCITX_INFO() << "slm-ime: the user dictionary was read again: " << converter->reloadHints() << " words";

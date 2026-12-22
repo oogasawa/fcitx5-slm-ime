@@ -33,13 +33,10 @@ inline bool givenAsHint(const std::u32string &reading, const std::u32string &wor
     return reading.size() >= kShortestReading && word.size() >= kFewestWordChars;
 }
 
-// `mark` is = for a word of the dictionary, which the model copies, and ~ for a text the user chose before, which the
-// model is to take only where the text around it fits (data-processing/src/main/python/prep/add_hints.py
-// --history-table).
+// A word of the dictionary, which the model copies.
 struct Hint {
     std::u32string reading;
     std::u32string word;
-    char32_t mark = U'=';
 };
 
 class DictionaryHints {

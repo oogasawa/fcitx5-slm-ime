@@ -7,24 +7,15 @@
 ## What versions 3 and 4 add to versions 1 and 2
 
 The model is the small model of version 2, trained further on the same training rows to read hints written in front
-of the reading. It is given two kinds of hints.
+of the reading. The hints are the words of a dictionary (`reading=word`): the words of the user dictionary whose
+readings the typed reading holds, at most ten, the longest readings first. The model copies these words; a word with a
+character the model cannot write is put in by rule after the conversion. A field gets its own words by a dictionary of
+its own, with no new training. Of the medical words that the training text never holds, the model of version 2 writes
+47.7 % correctly, and the model of versions 3 and 4 with a table of hard words as hints 67.0 % (the case and radiology
+reports of the Real-MedNLP Test Collection).
 
-- **Words of a dictionary** (`reading=word`): the words of a table of hard words whose readings the typed reading
-  holds, at most four, the longest readings first. The table shipped holds about 114,000 words, the rare words of
-  JMdict and the medical terms of the Manbyo dictionary. The model copies these words; a word with a character the
-  model cannot write is put in by rule after the conversion. A field gets its own words by a table of its own, with
-  no new training. Of the medical words that the training text never holds, the model of version 2 writes 47.7 %
-  correctly, and the model of versions 3 and 4 with the table 67.0 % (the case and radiology reports of the
-  Real-MedNLP Test Collection).
-- **The user's earlier choices** (`reading~text`): a bunsetsu the user changes is learned joined to the bunsetsu
-  before it (or after it, for the first), so that a choice keeps the text it was made in (お金が要る, not 部屋に居る,
-  for いる). The choices whose readings the typed reading holds are given to the model after the words of the
-  dictionary. The model was trained with right choices and with wrong ones (another word of the same reading), and
-  takes a choice only where the text around it fits. Versions 1 and 2 put a choice into the answer wherever its
-  reading is. Given a right choice the model writes it 95.1 % of the time; given a wrong one, 3.7 %.
-
-The environment variable `SLM_IME_HISTORY` chooses how the choices are used: `hints` gives them to the model,
-`substitute` puts them into the answer as in versions 1 and 2, and `both` (the default) does both.
+Version 4 does not record or use the candidates the user chose before. Picking another candidate changes that
+conversion only.
 
 On the test rows the character error rate is 3.34 % (version 2: 3.59 %), and on AJIMEE-Bench 64.0 % of the items are
 converted exactly (version 2: 61.0 %).
@@ -69,7 +60,7 @@ SLM IME engine (llm-ime.so, loaded into the fcitx5 process)
     `-- converter (in the same process)
           |-- Transformer model   <- /usr/share/slm-ime/model (slm-ime-weights.bin, tokenizer.json)
           |-- Anthy               dictionary candidates of a phrasal unit
-          `-- the user's choices  <-> ~/.local/share/slm-ime/user_history.tsv
+          `-- user dictionary     <- ~/.local/share/slm-ime/user_dictionary.tsv
     |
     v
 fcitx5 -> application: the preedit, the candidate window and the committed text
@@ -80,13 +71,11 @@ fcitx5 -> application: the preedit, the candidate window and the committed text
    fcitx5. If the application does not provide it, the engine takes the text the user committed before in the same
    input field. The engine gives the converter the reading and the last 100 characters of that text.
 3. The converter gives both to the model, and the model writes the kanji-kana text with `|` between the phrasal units
-   (bunsetsu). The converter finds the reading of each phrasal unit, and puts in the user's earlier choice where the
-   same reading was corrected before. It returns the phrasal units to the engine, which shows them.
+   (bunsetsu). The converter finds the reading of each phrasal unit. It returns the phrasal units to the engine, which shows them.
 4. When the user moves to a phrasal unit to change it, the engine asks the converter for its candidates. The
-   converter returns the user's earlier choice, the model's text, then the candidates of Anthy, which the model puts
-   in order after the text before the phrasal unit.
-5. When the user commits, the engine sends the text to the application through fcitx5. It records each phrasal unit
-   the user changed in `user_history.tsv`.
+   converter returns the model's text, then the candidates of Anthy, which the model puts in order after the text
+   before the phrasal unit.
+5. When the user commits, the engine sends the text to the application through fcitx5.
 
 ## Accuracy
 
@@ -128,8 +117,8 @@ have to be aware of it. Choosing alternative kanji is the only job of Anthy: giv
 reliably returns the alternative kanji. It is simple and robust, and it has done its work for many years. There is
 nothing to improve by replacing something that already does its job this well, so this program does not reimplement
 it; it relies on it. The SLM decides the phrasal units and gives the first candidate; Anthy supplies the other
-candidates that the user steps through with the Space key. The order of the candidates for a phrasal unit is: what the
-user chose before for the same reading, the SLM's answer, and then Anthy's candidates, which the SLM puts in order by
+candidates that the user steps through with the Space key. The order of the candidates for a phrasal unit is: the
+SLM's answer, and then Anthy's candidates, which the SLM puts in order by
 how likely it finds each of them after the text before the phrasal unit. Because Anthy has a dictionary,
 it also reaches rare words, single kanji and proper nouns that a small model is weak at.
 
@@ -162,7 +151,8 @@ sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb 
 Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
 
 Upgrade from version 1: the same command removes `slm-ime-server`, the conversion server of version 1, which is no
-longer needed. The history of the choices (`~/.local/share/slm-ime/user_history.tsv`) stays. Restart fcitx5 after
+longer needed. The file of earlier choices (`~/.local/share/slm-ime/user_history.tsv`) is left as it is and is not
+read. Restart fcitx5 after
 the upgrade, and log in again to stop the server of version 1 that may still be running.
 
 ## Install with the RPM packages

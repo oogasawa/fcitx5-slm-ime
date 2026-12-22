@@ -1,17 +1,13 @@
-// Tests of the conversion without the model: the reading of every bunsetsu, the user's choices, the choices put into
-// the model's answer, the characters at the end of a reading put back, and the candidates of Anthy (skipped when
-// Anthy cannot be started). They are the tests of the Java conversion server of version 1, moved to C++.
+// Tests of the conversion without the model: the reading of every bunsetsu, the characters at the end of a reading put
+// back, and the candidates of Anthy (skipped when Anthy cannot be started). They are tests of the Java conversion
+// server of version 1, moved to C++.
 #include "conversion/candidate-source.h"
 #include "conversion/converter.h"
-#include "conversion/history-substitution.h"
 #include "conversion/reading-aligner.h"
 #include "conversion/text.h"
-#include "conversion/user-history.h"
 
 #include <cstdio>
-#include <fstream>
 #include <string>
-#include <unistd.h>
 #include <vector>
 
 using namespace llmime::conversion;
@@ -40,21 +36,6 @@ static void check(const char *what, bool ok) {
     }
 }
 
-static std::vector<std::u32string> split(const std::string &text) {
-    std::vector<std::u32string> parts;
-    std::u32string all = toU32(text), part;
-    for (char32_t c : all) {
-        if (c == U'|') {
-            parts.push_back(part);
-            part.clear();
-        } else {
-            part.push_back(c);
-        }
-    }
-    parts.push_back(part);
-    return parts;
-}
-
 static void readingAligner() {
     check("kana of the output fix the boundaries",
           joined(alignReadings(U"きかいがくしゅうのあるごりずむ", {U"機械学習", U"の", U"アルゴリズム"})),
@@ -75,112 +56,6 @@ static void readingAligner() {
     check("the readings are as many as the bunsetsu", pieces.size() == 5);
     check("when nothing fits the reading is cut in proportion",
           joined(alignReadings(U"あいうえおかきくけこ", {U"ABCDE", U"FGHIJ"})), "あいうえお|かきくけこ");
-}
-
-static void userHistory() {
-    UserHistory h;
-    check("nothing learned yet", !h.preferred(U"ばい").has_value());
-    h.learn(U"ばい", U"倍");
-    check("a learned choice is returned for the same reading", h.preferred(U"ばい").value_or(U"") == U"倍");
-    check("not for a longer reading", !h.preferred(U"ばいは").has_value());
-
-    UserHistory often;
-    often.learn(U"こうせい", U"構成");
-    often.learn(U"こうせい", U"公正");
-    check("the latest wins a tie", often.preferred(U"こうせい").value_or(U"") == U"公正");
-    often.learn(U"こうせい", U"構成");
-    check("the choice made most often wins", often.preferred(U"こうせい").value_or(U"") == U"構成");
-
-    UserHistory stretches;
-    stretches.learn(U"でぷろい", U"デプロイ");
-    stretches.learn(U"ぷろいで", U"プロイで");
-    stretches.learn(U"されたかな", U"されたかな");
-    auto matches = stretches.matchesIn(U"でぷろいされたかな", 3);
-    check("the stretches are found longest first without overlap",
-          matches.size() == 2 && matches[0].start == 0 && matches[0].end == 4 && matches[0].chosen == U"デプロイ" &&
-              matches[1].start == 4 && matches[1].end == 9 && matches[1].chosen == U"されたかな");
-
-    UserHistory shortOnes;
-    shortOnes.learn(U"め", U"目");
-    shortOnes.learn(U"ばい", U"倍");
-    check("a reading shorter than the limit is not found", shortOnes.matchesIn(U"はじめばいばい", 3).empty());
-
-    char path[] = "/tmp/conversion-test-XXXXXX";
-    int fd = mkstemp(path);
-    close(fd);
-    {
-        UserHistory first{std::string(path)};
-        first.learn(U"ばい", U"倍");
-    }
-    UserHistory second{std::string(path)};
-    check("the history is read back after a restart", second.preferred(U"ばい").value_or(U"") == U"倍");
-    std::ifstream in(path);
-    std::string line, all;
-    while (std::getline(in, line)) all += line + "\n";
-    check("the history file", all, "ばい\t倍\n");
-    unlink(path);
-
-    fd = mkstemp(path);
-    close(fd);
-    {
-        UserHistory mistaken{std::string(path)};
-        mistaken.learn(U"いるの", U"要るの");
-        mistaken.learn(U"こうせい", U"構成");
-        mistaken.learn(U"いるの", U"要るの");
-        mistaken.learn(U"いるの", U"いるの");
-        mistaken.forget(U"いるの", U"要るの");
-        check("a forgotten choice is not returned however often it was made",
-              mistaken.preferred(U"いるの").value_or(U"") == U"いるの");
-        mistaken.forget(U"こうせい", U"構成");
-        check("a reading with no choice left is gone", !mistaken.preferred(U"こうせい").has_value());
-    }
-    UserHistory reread{std::string(path)};
-    check("the forgotten choice stays forgotten after a restart",
-          reread.preferred(U"いるの").value_or(U"") == U"いるの" && reread.size() == 1);
-    unlink(path);
-
-    UserHistory bad;
-    bad.learn(U"", U"倍");
-    bad.learn(U"ばい", U"");
-    bad.learn(U"ば\tい", U"倍");
-    bad.learn(U"ばい", U"倍\n");
-    check("empty text and text with tabs or newlines is not learned", bad.size() == 0);
-}
-
-static std::string firstTexts(const Substituted &s) { return joined(s.texts); }
-
-static void substitution() {
-    UserHistory h;
-    h.learn(U"でぷろい", U"デプロイ");
-    auto one = substituteHistory(U"でぷろいされましたか", split("でプロイされましたか"), h);
-    check("a choice for part of a bunsetsu is put into the model's answer", firstTexts(one), "デプロイされましたか");
-    check("the model's own answer stays as the original", joined(one.originals), "でプロイされましたか");
-    check("its reading", joined(one.readings), "でぷろいされましたか");
-
-    auto across = substituteHistory(U"でぷろいされたかな", split("で|プロイされたかな"), h);
-    check("a choice across a bunsetsu border joins the bunsetsu", firstTexts(across), "デプロイされたかな");
-    check("the joined reading", joined(across.readings), "でぷろいされたかな");
-
-    auto kept = substituteHistory(U"あたらしいもでるがでぷろいされた", split("新しいモデル|がでプロイ|された"), h);
-    check("the bunsetsu next to the choice are kept", firstTexts(kept), "新しいモデル|がデプロイ|された");
-    check("their readings", joined(kept.readings), "あたらしいもでる|がでぷろい|された");
-
-    UserHistory iru;
-    iru.learn(U"いるの", U"要るの");
-    check("a choice is not put where the model writes the ending of the word before in kana",
-          firstTexts(substituteHistory(U"つくっているのかな", split("作っているのかな"), iru)), "作っているのかな");
-    check("at the start of a bunsetsu it is",
-          firstTexts(substituteHistory(U"かぎがいるのかな", split("鍵が|いるのかな"), iru)), "鍵が|要るのかな");
-
-    UserHistory me;
-    me.learn(U"め", U"目");
-    check("a short reading is not looked for inside a longer one",
-          firstTexts(substituteHistory(U"はじめまして", split("初めまして"), me)), "初めまして");
-
-    UserHistory kikai;
-    kikai.learn(U"きかいが", U"機会が");
-    check("a choice whose end lies inside a run of kanji is left out",
-          firstTexts(substituteHistory(U"きかいがくしゅう", split("機械学習"), kikai)), "機械学習");
 }
 
 static void coveredEnds() {
@@ -231,8 +106,6 @@ static void anthy() {
 
 int main() {
     readingAligner();
-    userHistory();
-    substitution();
     coveredEnds();
     smallKana();
     anthy();

@@ -19,7 +19,6 @@ Description: Japanese input method for fcitx5 using a small language model
  The alternative candidates of a bunsetsu come from Anthy, put in order by the
  model. Keys can be set by profile (Default, MS-IME, ATOK) or one by one.
  .
- The choices of the user are kept in ~/.local/share/slm-ime/user_history.tsv.
  After the installation, restart fcitx5 and add "SLM IME" to the input methods
  with fcitx5-configtool. Words the model should know are added to the user
  dictionary, ~/.local/share/slm-ime/user_dictionary.tsv, with the editor
