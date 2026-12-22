@@ -13,10 +13,9 @@ import java.util.List;
 import java.util.logging.Logger;
 
 /**
- * 対データの書き出し先と件数 を保持する素のオブジェクト。アクターとして動かすのは PairsActor の役目であり、
- * 「アクターであること」はこのクラスの性質ではない（ActorSuffixAndOwnedActorRef_260722_oo01）。
- *
- * Actor that validates LLM output and writes kana-kanji pairs to a TSV file.
+ * A plain object that holds the output file of the pairs and their count. Running it as an actor is the business of
+ * whoever uses it; being an actor is not a property of this class. It validates LLM output and writes kana-kanji pairs
+ * to a TSV file.
  *
  * <p>Supported actions:</p>
  * <ul>

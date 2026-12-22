@@ -11,6 +11,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Has a language model write the pairs of a reading and a sentence, both cut into phrasal units (bunsetsu), for the
@@ -24,6 +26,8 @@ import java.util.function.Function;
  */
 public final class MakePairs {
 
+    private static final Logger LOG = Logger.getLogger(MakePairs.class.getName());
+
     private MakePairs() {
     }
 
@@ -33,6 +37,12 @@ public final class MakePairs {
         return outDir.resolve(name + "_pairs.tsv");
     }
 
+    /**
+     * Makes the pairs of the chunks in an order file; see the class comment for the arguments.
+     *
+     * @param args {@code URL=MODEL=WORKERS[,...] ORDER_FILE OUT_DIR}, or {@code URL MODEL WORKERS ORDER_FILE OUT_DIR}
+     * @throws IOException if the order file cannot be read or the output directory cannot be made
+     */
     public static void main(String[] args) throws IOException {
         if (args.length == 3) {
             List<Endpoint> endpoints = Arrays.stream(args[0].split(",")).map(Endpoint::parse).toList();
@@ -44,13 +54,13 @@ public final class MakePairs {
             return;
         }
         if (args.length != 5) {
-            System.err.println("usage: MakePairs URL MODEL WORKERS ORDER_FILE OUT_DIR  or  MakePairs URL=MODEL=WORKERS[,URL=MODEL=WORKERS...] ORDER_FILE OUT_DIR");
+            LOG.severe("usage: MakePairs URL MODEL WORKERS ORDER_FILE OUT_DIR  or  MakePairs URL=MODEL=WORKERS[,URL=MODEL=WORKERS...] ORDER_FILE OUT_DIR");
             System.exit(2);
         }
         String url = args[0];
         String model = args[1];
         if (url.isBlank() || model.isBlank()) {
-            System.err.println("MakePairs: URL and MODEL must not be empty");
+            LOG.severe("MakePairs: URL and MODEL must not be empty");
             System.exit(2);
         }
         int workers = Integer.parseInt(args[2]);
@@ -130,7 +140,7 @@ public final class MakePairs {
         ActorSystem system = new ActorSystem("pairs", total);
         try {
             ActorRef<ChunkList> list = system.actorOf("chunks", new ChunkList(chunks, pairsOf));
-            System.out.println("chunks to make: " + list.ask(ChunkList::size).join() + " of " + chunks.size());
+            LOG.log(Level.INFO, "chunks to make: {0} of {1}", new Object[] {list.ask(ChunkList::size).join(), chunks.size()});
             List<CompletableFuture<Integer>> makers = new ArrayList<>();
             int number = 0;
             for (Endpoint endpoint : endpoints) {

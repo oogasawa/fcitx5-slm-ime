@@ -14,10 +14,9 @@ import java.util.TreeMap;
 import java.util.logging.Logger;
 
 /**
- * OCR結果のページ集合と読み出し位置 を保持する素のオブジェクト。アクターとして動かすのは OcrActor の役目であり、
- * 「アクターであること」はこのクラスの性質ではない（ActorSuffixAndOwnedActorRef_260722_oo01）。
- *
- * Actor that reads OCR TSV files and provides page text one page at a time.
+ * A plain object that holds the pages of an OCR result and the reading position. Running it as an actor is the
+ * business of whoever uses it; being an actor is not a property of this class. It reads OCR TSV files and gives the
+ * page text one page at a time.
  *
  * <p>OCR TSV format: hiragana TAB kanji TAB page (hiragana column is always empty).</p>
  *

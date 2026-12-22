@@ -16,10 +16,9 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * vLLMサーバへの問い合わせ を保持する素のオブジェクト。アクターとして動かすのは VllmActor の役目であり、
- * 「アクターであること」はこのクラスの性質ではない（ActorSuffixAndOwnedActorRef_260722_oo01）。
+ * A plain object that calls a vLLM server through the OpenAI-compatible chat completions API. Running it as an actor is
+ * the business of whoever uses it; being an actor is not a property of this class.
  *
- * Actor that calls a vLLM server via OpenAI-compatible chat completions API.
  *
  * <p>Provides two-step kana-kanji pair generation:</p>
  * <ol>

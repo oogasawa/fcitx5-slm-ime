@@ -22,10 +22,12 @@ public class ChunkList {
         }
     }
 
+    /** Takes the next chunk out of the list; empty when the list is empty. */
     public Optional<Path> next() {
         return Optional.ofNullable(left.poll());
     }
 
+    /** The number of chunks left. */
     public int size() {
         return left.size();
     }
