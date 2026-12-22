@@ -16,7 +16,6 @@ import java.util.regex.Pattern;
  * set, and Java and Python both match whole code points.
  */
 public final class ChunkText {
-
     /** Matches one sentence: text up to and including its closing marks, or a final piece with no ending mark. */
     private static final Pattern SENTENCE = Pattern.compile(
             "[^。！？]*[。！？]+[」』）)]*|[^。！？]+$",
@@ -34,28 +33,6 @@ public final class ChunkText {
 
     /** Not instantiable: static helpers only. */
     private ChunkText() {
-    }
-
-    /** {@code (hira, kata, kanji, ascii_alnum)} of {@code kind_counts}. */
-    static int[] kindCounts(String s) {
-        int hira = 0;
-        int kata = 0;
-        int kanji = 0;
-        int asciiAlnum = 0;
-        for (int i = 0; i < s.length(); ) {
-            int o = s.codePointAt(i);
-            i += Character.charCount(o);
-            if (o >= 0x3041 && o <= 0x309F) {
-                hira++;
-            } else if (o >= 0x30A0 && o <= 0x30FF) {
-                kata++;
-            } else if ((o >= 0x4E00 && o <= 0x9FFF) || (o >= 0x3400 && o <= 0x4DBF) || o == 0x3005 || o == 0x3006) {
-                kanji++;
-            } else if (o < 0x80 && ((o >= '0' && o <= '9') || (o >= 'A' && o <= 'Z') || (o >= 'a' && o <= 'z'))) {
-                asciiAlnum++;
-            }
-        }
-        return new int[] {hira, kata, kanji, asciiAlnum};
     }
 
     /** Null if the sentence is usable, otherwise the reason it is not. */
@@ -98,23 +75,26 @@ public final class ChunkText {
         return null;
     }
 
-    /** The sentences of a document in order; a paragraph break ends a sentence. */
-    public static List<String> sentencesOf(String text) {
-        List<String> out = new ArrayList<>();
-        for (String para : PyText.split(text, "\n")) {
-            para = PyText.strip(para);
-            if (para.isEmpty()) {
-                continue;
-            }
-            Matcher m = SENTENCE.matcher(para);
-            while (m.find()) {
-                String s = PyText.strip(m.group());
-                if (!s.isEmpty()) {
-                    out.add(s);
-                }
+    /** {@code (hira, kata, kanji, ascii_alnum)} of {@code kind_counts}. */
+    static int[] kindCounts(String s) {
+        int hira = 0;
+        int kata = 0;
+        int kanji = 0;
+        int asciiAlnum = 0;
+        for (int i = 0; i < s.length(); ) {
+            int o = s.codePointAt(i);
+            i += Character.charCount(o);
+            if (o >= 0x3041 && o <= 0x309F) {
+                hira++;
+            } else if (o >= 0x30A0 && o <= 0x30FF) {
+                kata++;
+            } else if ((o >= 0x4E00 && o <= 0x9FFF) || (o >= 0x3400 && o <= 0x4DBF) || o == 0x3005 || o == 0x3006) {
+                kanji++;
+            } else if (o < 0x80 && ((o >= '0' && o <= '9') || (o >= 'A' && o <= 'Z') || (o >= 'a' && o <= 'z'))) {
+                asciiAlnum++;
             }
         }
-        return out;
+        return new int[] {hira, kata, kanji, asciiAlnum};
     }
 
     /**
@@ -154,5 +134,24 @@ public final class ChunkText {
             run = run.subList(start, start + runLength);
         }
         return run;
+    }
+
+    /** The sentences of a document in order; a paragraph break ends a sentence. */
+    public static List<String> sentencesOf(String text) {
+        List<String> out = new ArrayList<>();
+        for (String para : PyText.split(text, "\n")) {
+            para = PyText.strip(para);
+            if (para.isEmpty()) {
+                continue;
+            }
+            Matcher m = SENTENCE.matcher(para);
+            while (m.find()) {
+                String s = PyText.strip(m.group());
+                if (!s.isEmpty()) {
+                    out.add(s);
+                }
+            }
+        }
+        return out;
     }
 }

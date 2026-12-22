@@ -9,18 +9,11 @@ import java.nio.file.Path;
 
 /** Java version of {@code eval/make_cut_tests.py}. */
 public final class MakeCutTestsOp implements Operation {
-
     private static final char SEP_CHAR = '\u001f';
 
     @Override
     public String name() {
         return "make-cut-tests";
-    }
-
-    @Override
-    public String usage() {
-        return "TEST_TSV OUT_DIR [every=3]: keeps every EVERY-th row that has a context separator and writes"
-                + " with_context.tsv, empty_context.tsv, reading_only.tsv";
     }
 
     @Override
@@ -75,5 +68,11 @@ public final class MakeCutTestsOp implements Operation {
         }
         out.print(kept + " rows in each of 3 files under " + outDir + "\n");
         out.flush();
+    }
+
+    @Override
+    public String usage() {
+        return "TEST_TSV OUT_DIR [every=3]: keeps every EVERY-th row that has a context separator and writes"
+                + " with_context.tsv, empty_context.tsv, reading_only.tsv";
     }
 }

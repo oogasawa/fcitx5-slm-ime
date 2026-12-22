@@ -37,29 +37,6 @@ public final class MozcClient {
         this.socketPath = socketPath;
     }
 
-    /** Port of {@code _find_socket}: the abstract socket of a running mozc_server, found in /proc/net/unix. */
-    public static String findSocket(double timeoutSeconds) throws IOException, InterruptedException {
-        long deadline = System.nanoTime() + (long) (timeoutSeconds * 1e9);
-        while (System.nanoTime() < deadline) {
-            try {
-                String text = new String(Files.readAllBytes(Path.of("/proc/net/unix")), StandardCharsets.UTF_8);
-                for (String line : text.split("\n", -1)) {
-                    String[] parts = line.trim().isEmpty() ? new String[0] : line.trim().split("\\s+");
-                    if (parts.length >= 8) {
-                        String path = parts[7];
-                        if (path.startsWith("@tmp/.mozc.") && path.endsWith(".session")) {
-                            return "\0" + path.substring(1);
-                        }
-                    }
-                }
-            } catch (IOException e) {
-                // like Python's "except OSError: pass"
-            }
-            Thread.sleep(200);
-        }
-        throw new IllegalStateException("mozc_server socket not found. Is mozc_server running?");
-    }
-
     /** Sends one command on a fresh connection and returns the raw response. */
     byte[] call(byte[] command) throws IOException {
         int fd = Libc.socket();
@@ -73,44 +50,12 @@ public final class MozcClient {
         }
     }
 
-    /** Creates a Mozc session and returns its id (0 if the response has none). */
-    public long createSession() throws IOException {
-        byte[] resp = call(Pb.varint(1, CREATE_SESSION));
-        Object id = Pb.first(Pb.decodeFields(resp), 1);
-        return id == null ? 0 : (Long) id;
-    }
-
-    /** Deletes the given Mozc session. */
-    public void deleteSession(long sessionId) throws IOException {
-        call(concat(Pb.varint(1, DELETE_SESSION), Pb.varint(2, sessionId)));
-    }
-
-    /** Port of {@code send_key}: sends a key (and/or special key) and returns the decoded output fields. */
-    Map<Integer, List<Object>> sendKey(long sessionId, int keyCode, int specialKey) throws IOException {
-        byte[] keyEvent = new byte[0];
-        if (keyCode != 0) {
-            keyEvent = concat(keyEvent, Pb.varint(1, keyCode));
+    private static byte[] concat(byte[]... parts) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (byte[] p : parts) {
+            out.writeBytes(p);
         }
-        if (specialKey != 0) {
-            keyEvent = concat(keyEvent, Pb.varint(3, specialKey));
-        }
-        byte[] input = concat(Pb.varint(1, SEND_KEY), Pb.varint(2, sessionId), Pb.submsg(3, keyEvent));
-        return Pb.decodeFields(call(input));
-    }
-
-    /** Strictly decodes a length-delimited field value as UTF-8. */
-    private static String utf8(Object value) {
-        try {
-            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap((byte[]) value)).toString();
-        } catch (CharacterCodingException e) {
-            throw new IllegalArgumentException("UnicodeDecodeError: " + e, e);
-        }
-    }
-
-    /** Python truthiness of a decoded field value: not null, not empty bytes, not zero. */
-    private static boolean truthy(Object o) {
-        return o != null && !(o instanceof byte[] b && b.length == 0) && !(o instanceof Long l && l == 0);
+        return out.toByteArray();
     }
 
     /**
@@ -148,17 +93,72 @@ public final class MozcClient {
         return kana;
     }
 
+    /** Creates a Mozc session and returns its id (0 if the response has none). */
+    public long createSession() throws IOException {
+        byte[] resp = call(Pb.varint(1, CREATE_SESSION));
+        Object id = Pb.first(Pb.decodeFields(resp), 1);
+        return id == null ? 0 : (Long) id;
+    }
+
+    /** Deletes the given Mozc session. */
+    public void deleteSession(long sessionId) throws IOException {
+        call(concat(Pb.varint(1, DELETE_SESSION), Pb.varint(2, sessionId)));
+    }
+
+    /** Port of {@code _find_socket}: the abstract socket of a running mozc_server, found in /proc/net/unix. */
+    public static String findSocket(double timeoutSeconds) throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + (long) (timeoutSeconds * 1e9);
+        while (System.nanoTime() < deadline) {
+            try {
+                String text = new String(Files.readAllBytes(Path.of("/proc/net/unix")), StandardCharsets.UTF_8);
+                for (String line : text.split("\n", -1)) {
+                    String[] parts = line.trim().isEmpty() ? new String[0] : line.trim().split("\\s+");
+                    if (parts.length >= 8) {
+                        String path = parts[7];
+                        if (path.startsWith("@tmp/.mozc.") && path.endsWith(".session")) {
+                            return "\0" + path.substring(1);
+                        }
+                    }
+                }
+            } catch (IOException e) {
+                // like Python's "except OSError: pass"
+            }
+            Thread.sleep(200);
+        }
+        throw new IllegalStateException("mozc_server socket not found. Is mozc_server running?");
+    }
+
     /** Port of {@code reset_session}: sends the session command that clears the session's state. */
     public void resetSession(long sessionId) throws IOException {
         byte[] sessionCmd = Pb.varint(1, 1);
         call(concat(Pb.varint(1, SEND_COMMAND), Pb.varint(2, sessionId), Pb.submsg(4, sessionCmd)));
     }
 
-    private static byte[] concat(byte[]... parts) {
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        for (byte[] p : parts) {
-            out.writeBytes(p);
+    /** Port of {@code send_key}: sends a key (and/or special key) and returns the decoded output fields. */
+    Map<Integer, List<Object>> sendKey(long sessionId, int keyCode, int specialKey) throws IOException {
+        byte[] keyEvent = new byte[0];
+        if (keyCode != 0) {
+            keyEvent = concat(keyEvent, Pb.varint(1, keyCode));
         }
-        return out.toByteArray();
+        if (specialKey != 0) {
+            keyEvent = concat(keyEvent, Pb.varint(3, specialKey));
+        }
+        byte[] input = concat(Pb.varint(1, SEND_KEY), Pb.varint(2, sessionId), Pb.submsg(3, keyEvent));
+        return Pb.decodeFields(call(input));
+    }
+
+    /** Python truthiness of a decoded field value: not null, not empty bytes, not zero. */
+    private static boolean truthy(Object o) {
+        return o != null && !(o instanceof byte[] b && b.length == 0) && !(o instanceof Long l && l == 0);
+    }
+
+    /** Strictly decodes a length-delimited field value as UTF-8. */
+    private static String utf8(Object value) {
+        try {
+            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap((byte[]) value)).toString();
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException("UnicodeDecodeError: " + e, e);
+        }
     }
 }

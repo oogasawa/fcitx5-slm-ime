@@ -24,13 +24,43 @@ import java.util.Arrays;
  * for Mozc including the session reset), so that {@code score-conversions --times} can fill {@code ms_per_row}.
  */
 public final class CompareSystemsOp implements Operation {
+    private static int anthy(String[] rest, PrintStream out, PrintStream err) throws IOException {
+        EvalTsv.Options o = EvalTsv.parse(rest, false);
+        try (Anthy anthy = new Anthy()) {
+            return EvalTsv.evaluate(o, anthy::convert, out, err, () -> { });
+        }
+    }
+
+    private static int mozc(String[] rest, PrintStream out, PrintStream err) throws Exception {
+        EvalTsv.Options o = EvalTsv.parse(rest, true);
+        String socketPath = o.socket != null ? o.socket : MozcClient.findSocket(10.0);
+        err.print("Connecting to mozc_server: " + repr40(socketPath) + "\n");
+        MozcClient client = new MozcClient(socketPath);
+        long session = client.createSession();
+        err.print("Session ID: " + Long.toUnsignedString(session) + "\n");
+        if (session == 0) {
+            err.print("ERROR: Failed to create session (session_id=0)\n");
+            return 1;
+        }
+        int rc = EvalTsv.evaluate(o, kana -> {
+            String hypothesis = client.convertKana(session, kana);
+            client.resetSession(session);
+            return hypothesis;
+        }, out, err, () -> client.deleteSession(session));
+        return rc;
+    }
+
     @Override public String name() { return "compare-systems"; }
 
-    @Override public String usage() {
-        return "systems <test.tsv> <model-hypotheses.tsv> [per-sentence-output.tsv] | "
-                + "cut <with_context.tsv> <per-sentence-output.tsv> <name>=<hypotheses.tsv>[:reading|:empty] ... | "
-                + "mozc <tsv> [--limit N] [--socket PATH] [--output FILE] [--ms-out FILE] | "
-                + "anthy <tsv> [--limit N] [--output FILE] [--ms-out FILE]";
+    private static void needArgs(String[] rest, int n) {
+        if (rest.length < n) {
+            throw new IllegalArgumentException("not enough arguments");
+        }
+    }
+
+    private static String repr40(String s) {
+        String cut = s.substring(0, Math.min(40, s.length())).replace("\0", "\\x00");
+        return "'" + cut + "'";
     }
 
     @Override public int run(String[] args) throws Exception {
@@ -63,10 +93,11 @@ public final class CompareSystemsOp implements Operation {
         }
     }
 
-    private static void needArgs(String[] rest, int n) {
-        if (rest.length < n) {
-            throw new IllegalArgumentException("not enough arguments");
-        }
+    @Override public String usage() {
+        return "systems <test.tsv> <model-hypotheses.tsv> [per-sentence-output.tsv] | "
+                + "cut <with_context.tsv> <per-sentence-output.tsv> <name>=<hypotheses.tsv>[:reading|:empty] ... | "
+                + "mozc <tsv> [--limit N] [--socket PATH] [--output FILE] [--ms-out FILE] | "
+                + "anthy <tsv> [--limit N] [--output FILE] [--ms-out FILE]";
     }
 
     /** compare_systems.py and compare_cut.py: Anthy is loaded first (an import in Python), then Mozc is found. */
@@ -84,37 +115,6 @@ public final class CompareSystemsOp implements Operation {
             Comparison.Converter anthyKana = anthy::convert;
             return systems ? Comparison.systems(rest, mozcKana, anthyKana, out, err)
                     : Comparison.cut(rest, mozcKana, anthyKana, out, err);
-        }
-    }
-
-    private static String repr40(String s) {
-        String cut = s.substring(0, Math.min(40, s.length())).replace("\0", "\\x00");
-        return "'" + cut + "'";
-    }
-
-    private static int mozc(String[] rest, PrintStream out, PrintStream err) throws Exception {
-        EvalTsv.Options o = EvalTsv.parse(rest, true);
-        String socketPath = o.socket != null ? o.socket : MozcClient.findSocket(10.0);
-        err.print("Connecting to mozc_server: " + repr40(socketPath) + "\n");
-        MozcClient client = new MozcClient(socketPath);
-        long session = client.createSession();
-        err.print("Session ID: " + Long.toUnsignedString(session) + "\n");
-        if (session == 0) {
-            err.print("ERROR: Failed to create session (session_id=0)\n");
-            return 1;
-        }
-        int rc = EvalTsv.evaluate(o, kana -> {
-            String hypothesis = client.convertKana(session, kana);
-            client.resetSession(session);
-            return hypothesis;
-        }, out, err, () -> client.deleteSession(session));
-        return rc;
-    }
-
-    private static int anthy(String[] rest, PrintStream out, PrintStream err) throws IOException {
-        EvalTsv.Options o = EvalTsv.parse(rest, false);
-        try (Anthy anthy = new Anthy()) {
-            return EvalTsv.evaluate(o, anthy::convert, out, err, () -> { });
         }
     }
 }

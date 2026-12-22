@@ -16,7 +16,6 @@ import java.util.Comparator;
 
 /** Python-compatible text file I/O and string ordering, used by the evaluation preparation operations. */
 public final class PyText {
-
     /** Orders strings by code point, as Python sorts {@code str}. */
     public static final Comparator<String> CODE_POINT_ORDER = PyText::compareCodePoints;
 
@@ -45,6 +44,22 @@ public final class PyText {
         return Integer.compare(a.length() - i, b.length() - j);
     }
 
+    /** Opens a file like Python's {@code open(path, "w", encoding="utf-8")} on Linux. */
+    public static BufferedWriter create(Path path) throws IOException {
+        CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        return new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(path), encoder), 1 << 16);
+    }
+
+    /** Opens a file like Python's {@code open(path, encoding="utf-8")}: strict UTF-8, universal newlines. */
+    public static Lines open(Path path) throws IOException {
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        return new Lines(new BufferedReader(new InputStreamReader(Files.newInputStream(path), decoder), 1 << 16));
+    }
+
     /**
      * Python's {@code line.rstrip("\n")}.
      *
@@ -59,22 +74,6 @@ public final class PyText {
         return s.substring(0, end);
     }
 
-    /** Opens a file like Python's {@code open(path, encoding="utf-8")}: strict UTF-8, universal newlines. */
-    public static Lines open(Path path) throws IOException {
-        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        return new Lines(new BufferedReader(new InputStreamReader(Files.newInputStream(path), decoder), 1 << 16));
-    }
-
-    /** Opens a file like Python's {@code open(path, "w", encoding="utf-8")} on Linux. */
-    public static BufferedWriter create(Path path) throws IOException {
-        CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        return new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(path), encoder), 1 << 16);
-    }
-
     /** Iterates lines as Python does in text mode: "\n", "\r\n" and "\r" end a line and are returned as "\n". */
     public static final class Lines implements AutoCloseable {
         private final BufferedReader reader;
@@ -82,6 +81,11 @@ public final class PyText {
         /** Wraps a reader; closing this object closes the reader. */
         Lines(BufferedReader reader) {
             this.reader = reader;
+        }
+
+        @Override
+        public void close() throws IOException {
+            reader.close();
         }
 
         /** The next line including its "\n" (absent only on an unterminated last line), or null at the end. */
@@ -108,11 +112,6 @@ public final class PyText {
                 }
                 sb.append((char) c);
             }
-        }
-
-        @Override
-        public void close() throws IOException {
-            reader.close();
         }
     }
 }

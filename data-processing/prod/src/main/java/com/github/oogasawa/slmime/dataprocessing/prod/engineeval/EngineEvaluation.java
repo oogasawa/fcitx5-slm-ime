@@ -21,7 +21,6 @@ import java.util.logging.Logger;
  * {@code N} rows that {@code eval/greedy_check.py} would choose.
  */
 public final class EngineEvaluation {
-
     private static final Logger LOG = Logger.getLogger(EngineEvaluation.class.getName());
 
     private final Path outDir;
@@ -46,34 +45,76 @@ public final class EngineEvaluation {
     }
 
     /**
-     * Chooses the rows per band of reading length instead of by a row count: up to {@code perBand} rows from each
-     * band (see {@link EngineRequestsOp}). The {@code count} arguments of the evaluate methods are ignored then and
-     * the scope of the file names is {@code bandN}.
+     * Writes the tables one under the other with the header once.
      *
-     * @param perBand the rows per band, 0 for the choice by row count
+     * @param tables the metrics tables
+     * @param out    the combined table
+     * @throws IOException if a table cannot be read or the result cannot be written
      */
-    public void setPerBand(int perBand) {
-        this.perBand = perBand;
+    public static void combine(List<Path> tables, Path out) throws IOException {
+        StringBuilder sb = new StringBuilder(ScoreConversionsOp.HEADER).append('\n');
+        for (Path table : tables) {
+            List<String> lines = Files.readAllLines(table, StandardCharsets.UTF_8);
+            if (lines.isEmpty() || !lines.get(0).equals(ScoreConversionsOp.HEADER)) {
+                throw new IOException("not a metrics table: " + table);
+            }
+            for (String line : lines.subList(1, lines.size())) {
+                sb.append(line).append('\n');
+            }
+        }
+        Files.writeString(out, sb, StandardCharsets.UTF_8);
     }
 
-    /**
-     * Gives the model hints from a table of words (the third argument of {@code conversion-dump}) in every
-     * conversion that this evaluation makes from now on. Without it the engine converts without hints.
-     *
-     * @param table the table of the words, {@code reading TAB word} lines; {@code null} for no hints
-     */
-    public void setHintTable(Path table) {
-        this.hintTable = table;
+    private static String[] concat(String[]... parts) {
+        List<String> all = new ArrayList<>();
+        for (String[] part : parts) {
+            all.addAll(List.of(part));
+        }
+        return all.toArray(new String[0]);
     }
 
-    /**
-     * Sets how many words of the table the engine gives the model at most, by the environment variable
-     * {@code SLM_IME_MOST_HINTS} of {@code conversion-dump}. The engine's own number (4) is used when it is not set.
-     *
-     * @param most the most hints of a reading, 0 for the engine's own number
-     */
-    public void setMostHints(int most) {
-        this.mostHints = most;
+    /** Sends the requests to {@link #shards} processes of {@code conversion-dump} and joins the answers in order. */
+    void converse(Path weights, Path tokenizer, Path requests, Path answers)
+            throws IOException, InterruptedException {
+        List<String> lines = Files.readAllLines(requests, StandardCharsets.UTF_8);
+        int size = (lines.size() + shards - 1) / shards;
+        List<Process> processes = new ArrayList<>();
+        List<Path> outputs = new ArrayList<>();
+        for (int i = 0; i < shards && i * size < lines.size(); i++) {
+            Path in = Path.of(answers + ".shard-" + i + ".in");
+            Path out = Path.of(answers + ".shard-" + i + ".out");
+            Files.write(in, lines.subList(i * size, Math.min(lines.size(), (i + 1) * size)), StandardCharsets.UTF_8);
+            ProcessBuilder builder = new ProcessBuilder(dumpCommand(conversionDump, weights, tokenizer, hintTable))
+                    .redirectInput(in.toFile()).redirectOutput(out.toFile())
+                    .redirectError(Path.of(answers + ".shard-" + i + ".err").toFile());
+            if (mostHints > 0) {
+                builder.environment().put("SLM_IME_MOST_HINTS", Integer.toString(mostHints));
+            }
+            processes.add(builder.start());
+            outputs.add(out);
+        }
+        try {
+            for (Process process : processes) {
+                int status = process.waitFor();
+                if (status != 0) {
+                    throw new IOException("conversion-dump ended with status " + status + "; see " + answers
+                            + ".shard-*.err");
+                }
+            }
+        } finally {
+            for (Process process : processes) {
+                process.destroy();   // a no-op for the ones that have ended
+            }
+        }
+        List<String> all = new ArrayList<>();
+        for (Path out : outputs) {
+            all.addAll(Files.readAllLines(out, StandardCharsets.UTF_8));
+        }
+        if (all.size() != lines.size()) {
+            throw new IOException("sent " + lines.size() + " requests, got " + all.size() + " answers");
+        }
+        Files.write(answers, all, StandardCharsets.UTF_8);
+        LOG.info("converted " + all.size() + " rows with " + processes.size() + " processes");
     }
 
     /**
@@ -93,24 +134,6 @@ public final class EngineEvaluation {
             command.add(hintTable.toString());
         }
         return command;
-    }
-
-    /** The scope name of a row count: {@code full} for 0, else {@code sampleN}. */
-    static String scope(int count) {
-        return count == 0 ? "full" : "sample" + count;
-    }
-
-    private String scopeName(int count) {
-        return perBand > 0 ? "band" + perBand : scope(count);
-    }
-
-    private String[] selection(int count) {
-        return perBand > 0 ? new String[] {"--per-band", Integer.toString(perBand)}
-                : new String[] {"--count", Integer.toString(count)};
-    }
-
-    private Path file(String system, String benchmark, int count, String kind) {
-        return outDir.resolve(system + "__" + benchmark + "." + scopeName(count) + "." + kind);
     }
 
     /**
@@ -174,33 +197,8 @@ public final class EngineEvaluation {
         return metrics;
     }
 
-    /**
-     * Writes the tables one under the other with the header once.
-     *
-     * @param tables the metrics tables
-     * @param out    the combined table
-     * @throws IOException if a table cannot be read or the result cannot be written
-     */
-    public static void combine(List<Path> tables, Path out) throws IOException {
-        StringBuilder sb = new StringBuilder(ScoreConversionsOp.HEADER).append('\n');
-        for (Path table : tables) {
-            List<String> lines = Files.readAllLines(table, StandardCharsets.UTF_8);
-            if (lines.isEmpty() || !lines.get(0).equals(ScoreConversionsOp.HEADER)) {
-                throw new IOException("not a metrics table: " + table);
-            }
-            for (String line : lines.subList(1, lines.size())) {
-                sb.append(line).append('\n');
-            }
-        }
-        Files.writeString(out, sb, StandardCharsets.UTF_8);
-    }
-
-    private static String[] concat(String[]... parts) {
-        List<String> all = new ArrayList<>();
-        for (String[] part : parts) {
-            all.addAll(List.of(part));
-        }
-        return all.toArray(new String[0]);
+    private Path file(String system, String benchmark, int count, String kind) {
+        return outDir.resolve(system + "__" + benchmark + "." + scopeName(count) + "." + kind);
     }
 
     private static void run(Operation operation, String... args) throws IOException {
@@ -216,47 +214,48 @@ public final class EngineEvaluation {
         }
     }
 
-    /** Sends the requests to {@link #shards} processes of {@code conversion-dump} and joins the answers in order. */
-    void converse(Path weights, Path tokenizer, Path requests, Path answers)
-            throws IOException, InterruptedException {
-        List<String> lines = Files.readAllLines(requests, StandardCharsets.UTF_8);
-        int size = (lines.size() + shards - 1) / shards;
-        List<Process> processes = new ArrayList<>();
-        List<Path> outputs = new ArrayList<>();
-        for (int i = 0; i < shards && i * size < lines.size(); i++) {
-            Path in = Path.of(answers + ".shard-" + i + ".in");
-            Path out = Path.of(answers + ".shard-" + i + ".out");
-            Files.write(in, lines.subList(i * size, Math.min(lines.size(), (i + 1) * size)), StandardCharsets.UTF_8);
-            ProcessBuilder builder = new ProcessBuilder(dumpCommand(conversionDump, weights, tokenizer, hintTable))
-                    .redirectInput(in.toFile()).redirectOutput(out.toFile())
-                    .redirectError(Path.of(answers + ".shard-" + i + ".err").toFile());
-            if (mostHints > 0) {
-                builder.environment().put("SLM_IME_MOST_HINTS", Integer.toString(mostHints));
-            }
-            processes.add(builder.start());
-            outputs.add(out);
-        }
-        try {
-            for (Process process : processes) {
-                int status = process.waitFor();
-                if (status != 0) {
-                    throw new IOException("conversion-dump ended with status " + status + "; see " + answers
-                            + ".shard-*.err");
-                }
-            }
-        } finally {
-            for (Process process : processes) {
-                process.destroy();   // a no-op for the ones that have ended
-            }
-        }
-        List<String> all = new ArrayList<>();
-        for (Path out : outputs) {
-            all.addAll(Files.readAllLines(out, StandardCharsets.UTF_8));
-        }
-        if (all.size() != lines.size()) {
-            throw new IOException("sent " + lines.size() + " requests, got " + all.size() + " answers");
-        }
-        Files.write(answers, all, StandardCharsets.UTF_8);
-        LOG.info("converted " + all.size() + " rows with " + processes.size() + " processes");
+    /** The scope name of a row count: {@code full} for 0, else {@code sampleN}. */
+    static String scope(int count) {
+        return count == 0 ? "full" : "sample" + count;
+    }
+
+    private String scopeName(int count) {
+        return perBand > 0 ? "band" + perBand : scope(count);
+    }
+
+    private String[] selection(int count) {
+        return perBand > 0 ? new String[] {"--per-band", Integer.toString(perBand)}
+                : new String[] {"--count", Integer.toString(count)};
+    }
+
+    /**
+     * Gives the model hints from a table of words (the third argument of {@code conversion-dump}) in every
+     * conversion that this evaluation makes from now on. Without it the engine converts without hints.
+     *
+     * @param table the table of the words, {@code reading TAB word} lines; {@code null} for no hints
+     */
+    public void setHintTable(Path table) {
+        this.hintTable = table;
+    }
+
+    /**
+     * Sets how many words of the table the engine gives the model at most, by the environment variable
+     * {@code SLM_IME_MOST_HINTS} of {@code conversion-dump}. The engine's own number (4) is used when it is not set.
+     *
+     * @param most the most hints of a reading, 0 for the engine's own number
+     */
+    public void setMostHints(int most) {
+        this.mostHints = most;
+    }
+
+    /**
+     * Chooses the rows per band of reading length instead of by a row count: up to {@code perBand} rows from each
+     * band (see {@link EngineRequestsOp}). The {@code count} arguments of the evaluate methods are ignored then and
+     * the scope of the file names is {@code bandN}.
+     *
+     * @param perBand the rows per band, 0 for the choice by row count
+     */
+    public void setPerBand(int perBand) {
+        this.perBand = perBand;
     }
 }

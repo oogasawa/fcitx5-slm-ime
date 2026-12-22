@@ -16,35 +16,10 @@ import java.util.stream.Stream;
 
 /** Java version of {@code fineweb/make_chunks.py}: a sample of the Japanese part of FineWeb-2 as chunk files. */
 public final class MakeChunks {
-
     /** The Hugging Face data set that is sampled. */
     public static final String REPO_ID = "HuggingFaceFW/fineweb-2";
     /** The directory of the Japanese training files in the data set. */
     public static final String DATA_DIR = "data/jpn_Jpan/train";
-
-    /** The command line options of the Python program. */
-    public static final class Config {
-        /** The directory the chunk files are written to. */
-        public Path outDir;
-        /** The revision (branch, tag or commit) of the data set. */
-        public String revision = "main";
-        /** The number of row groups sampled from each Parquet file. */
-        public int rowGroupsPerFile = 3;
-        /** The seed of the random choices. */
-        public long seed = 1;
-        /** The maximum number of sentences taken from one document. */
-        public int runLength = 10;
-        /** The number of sentences at which a chunk file is closed and the next one is started. */
-        public int chunkSentences = 450;
-        /** The total number of sentences at which the sampling stops. */
-        public long targetSentences = 3300000;
-        /** The number of Parquet files to read at most; 0 means all. */
-        public int maxFiles = 0;
-        /** The number of the first chunk file written. */
-        public int firstChunk = 0;
-        /** A directory of earlier chunks whose documents and sentences are left out; null for none. */
-        public Path exclude;
-    }
 
     /** The options. */
     private final Config cfg;
@@ -68,75 +43,6 @@ public final class MakeChunks {
         this.source = source;
         this.out = out;
         this.err = err;
-    }
-
-    /** {@code "%s" % x}: None for null. */
-    private static String str(String s) {
-        return s == null ? "None" : s;
-    }
-
-    /** An {@link IOException} of the writer, wrapped so that it is not taken for a file that cannot be read. */
-    private static final class WriteFailure extends RuntimeException {
-        WriteFailure(IOException cause) {
-            super(cause);
-        }
-    }
-
-    /** {@code ChunkWriter}. */
-    private static final class ChunkWriter {
-        final Path outDir;
-        final int limit;
-        final int first;
-        int index;
-        int count;
-        int page;
-        String name;
-        BufferedWriter chunk;
-        long totalSentences;
-        long totalRuns;
-        final BufferedWriter prov;
-
-        ChunkWriter(Path outDir, int chunkSentences, int firstChunk) throws IOException {
-            this.outDir = outDir;
-            this.limit = chunkSentences;
-            this.first = firstChunk;
-            this.index = firstChunk;
-            this.prov = Files.newBufferedWriter(outDir.resolve("provenance.tsv"));
-            prov.write("chunk\tpage\tdocument_id\turl\tdump\n");
-        }
-
-        void open() throws IOException {
-            if (chunk != null) {
-                chunk.close();
-            }
-            name = String.format("fw_%07d", index);
-            index++;
-            chunk = Files.newBufferedWriter(outDir.resolve(name + ".tsv"));
-            chunk.write("hiragana\tkanji\tpage\n");
-            count = 0;
-            page = 0;
-        }
-
-        void writeRun(List<String> run, String docId, String url, String dump) throws IOException {
-            if (chunk == null || count >= limit) {
-                open();
-            }
-            page++;
-            for (String s : run) {
-                chunk.write("\t" + s + "\t" + page + "\n");
-            }
-            count += run.size();
-            totalSentences += run.size();
-            totalRuns++;
-            prov.write(name + "\t" + page + "\t" + str(docId) + "\t" + url + "\t" + str(dump) + "\n");
-        }
-
-        void close() throws IOException {
-            if (chunk != null) {
-                chunk.close();
-            }
-            prov.close();
-        }
     }
 
     /**
@@ -273,5 +179,98 @@ public final class MakeChunks {
             sb.append('\'').append(sorted.get(i).getKey()).append("': ").append(sorted.get(i).getValue());
         }
         out.println("sentences dropped, by reason: " + sb.append('}'));
+    }
+
+    /** {@code "%s" % x}: None for null. */
+    private static String str(String s) {
+        return s == null ? "None" : s;
+    }
+
+    /** The command line options of the Python program. */
+    public static final class Config {
+        /** The directory the chunk files are written to. */
+        public Path outDir;
+        /** The revision (branch, tag or commit) of the data set. */
+        public String revision = "main";
+        /** The number of row groups sampled from each Parquet file. */
+        public int rowGroupsPerFile = 3;
+        /** The seed of the random choices. */
+        public long seed = 1;
+        /** The maximum number of sentences taken from one document. */
+        public int runLength = 10;
+        /** The number of sentences at which a chunk file is closed and the next one is started. */
+        public int chunkSentences = 450;
+        /** The total number of sentences at which the sampling stops. */
+        public long targetSentences = 3300000;
+        /** The number of Parquet files to read at most; 0 means all. */
+        public int maxFiles = 0;
+        /** The number of the first chunk file written. */
+        public int firstChunk = 0;
+        /** A directory of earlier chunks whose documents and sentences are left out; null for none. */
+        public Path exclude;
+    }
+
+    /** An {@link IOException} of the writer, wrapped so that it is not taken for a file that cannot be read. */
+    private static final class WriteFailure extends RuntimeException {
+        WriteFailure(IOException cause) {
+            super(cause);
+        }
+    }
+
+    /** {@code ChunkWriter}. */
+    private static final class ChunkWriter {
+        final Path outDir;
+        final int limit;
+        final int first;
+        int index;
+        int count;
+        int page;
+        String name;
+        BufferedWriter chunk;
+        long totalSentences;
+        long totalRuns;
+        final BufferedWriter prov;
+
+        ChunkWriter(Path outDir, int chunkSentences, int firstChunk) throws IOException {
+            this.outDir = outDir;
+            this.limit = chunkSentences;
+            this.first = firstChunk;
+            this.index = firstChunk;
+            this.prov = Files.newBufferedWriter(outDir.resolve("provenance.tsv"));
+            prov.write("chunk\tpage\tdocument_id\turl\tdump\n");
+        }
+
+        void close() throws IOException {
+            if (chunk != null) {
+                chunk.close();
+            }
+            prov.close();
+        }
+
+        void open() throws IOException {
+            if (chunk != null) {
+                chunk.close();
+            }
+            name = String.format("fw_%07d", index);
+            index++;
+            chunk = Files.newBufferedWriter(outDir.resolve(name + ".tsv"));
+            chunk.write("hiragana\tkanji\tpage\n");
+            count = 0;
+            page = 0;
+        }
+
+        void writeRun(List<String> run, String docId, String url, String dump) throws IOException {
+            if (chunk == null || count >= limit) {
+                open();
+            }
+            page++;
+            for (String s : run) {
+                chunk.write("\t" + s + "\t" + page + "\n");
+            }
+            count += run.size();
+            totalSentences += run.size();
+            totalRuns++;
+            prov.write(name + "\t" + page + "\t" + str(docId) + "\t" + url + "\t" + str(dump) + "\n");
+        }
     }
 }

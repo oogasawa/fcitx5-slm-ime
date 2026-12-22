@@ -19,30 +19,9 @@ import java.util.zip.CRC32;
  * Reads the environment variable {@code W}; takes no arguments.
  */
 public final class SplitEvalOp implements Operation {
-
     @Override
     public String name() {
         return "split-eval";
-    }
-
-    @Override
-    public String usage() {
-        return "env W=DIR; copies the evaluation chunks of DIR/wiki_input (names ending 0.tsv or 5.tsv, split_of == test)"
-                + " to DIR/eval/wiki_input and links the others into DIR/wiki_input_ends05";
-    }
-
-    /** CRC32 of the UTF-8 bytes of the chunk name, modulo 100, mapped to valid, test or train. */
-    public static String splitOf(String chunkName, int validPercent, int testPercent) {
-        CRC32 crc = new CRC32();
-        crc.update(chunkName.getBytes(StandardCharsets.UTF_8));
-        long bucket = crc.getValue() % 100;
-        if (bucket < validPercent) {
-            return "valid";
-        }
-        if (bucket < validPercent + testPercent) {
-            return "test";
-        }
-        return "train";
     }
 
     @Override
@@ -86,5 +65,25 @@ public final class SplitEvalOp implements Operation {
         }
         out.print("eval chunks " + nEval + " selected chunks " + nSelected + "\n");
         out.flush();
+    }
+
+    /** CRC32 of the UTF-8 bytes of the chunk name, modulo 100, mapped to valid, test or train. */
+    public static String splitOf(String chunkName, int validPercent, int testPercent) {
+        CRC32 crc = new CRC32();
+        crc.update(chunkName.getBytes(StandardCharsets.UTF_8));
+        long bucket = crc.getValue() % 100;
+        if (bucket < validPercent) {
+            return "valid";
+        }
+        if (bucket < validPercent + testPercent) {
+            return "test";
+        }
+        return "train";
+    }
+
+    @Override
+    public String usage() {
+        return "env W=DIR; copies the evaluation chunks of DIR/wiki_input (names ending 0.tsv or 5.tsv, split_of == test)"
+                + " to DIR/eval/wiki_input and links the others into DIR/wiki_input_ends05";
     }
 }

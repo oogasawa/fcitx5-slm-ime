@@ -14,42 +14,12 @@ import java.util.stream.Stream;
 
 /** Java version of {@code prep/drop_eval_sentences.py}. */
 public final class DropEvalSentencesOp implements Operation {
-
     private static final String DOC = """
             Drop the evaluation sentences from the training sentence files.
 
             Usage:
                 drop-eval-sentences EVAL_WIKI_DIR EVAL_FW_DIR INPUT_DIR [INPUT_DIR ...] OUT_DIR
             """;
-
-    @Override
-    public String name() {
-        return "drop-eval-sentences";
-    }
-
-    @Override
-    public String usage() {
-        return "EVAL_WIKI_DIR EVAL_FW_DIR INPUT_DIR [INPUT_DIR ...] OUT_DIR: writes the wiki_*/fw_* .tsv files of the"
-                + " input directories (except the evaluation chunks) to OUT_DIR without the rows whose kanji column"
-                + " is an evaluation sentence";
-    }
-
-    /**
-     * Returns the sentence of a row: column 2 ({@code kanji}) with the bunsetsu marks {@code |} removed.
-     *
-     * @param line a row of a pair file, with or without its line end
-     * @return the sentence, or null when the line has fewer than two columns
-     */
-    public static String sentence(String line) {
-        String stripped = PyText.rstripNewlines(line);
-        int t1 = stripped.indexOf('\t');
-        if (t1 < 0) {
-            return null;
-        }
-        int t2 = stripped.indexOf('\t', t1 + 1);
-        String col = t2 < 0 ? stripped.substring(t1 + 1) : stripped.substring(t1 + 1, t2);
-        return col.replace("|", "");
-    }
 
     /** The chunk name of a file name: the name without {@code .tsv} and without a trailing {@code _pairs}. */
     static String chunkName(String fileName) {
@@ -58,21 +28,6 @@ public final class DropEvalSentencesOp implements Operation {
             stem = stem.substring(0, stem.length() - "_pairs".length());
         }
         return stem;
-    }
-
-    /** The names of the {@code .tsv} files directly in {@code dir}, in code point order. */
-    static List<String> tsvFiles(Path dir) throws IOException {
-        List<String> names = new ArrayList<>();
-        try (Stream<Path> s = Files.list(dir)) {
-            s.forEach(p -> {
-                String n = p.getFileName().toString();
-                if (n.endsWith(".tsv")) {
-                    names.add(n);
-                }
-            });
-        }
-        names.sort(PyText.CODE_POINT_ORDER);
-        return names;
     }
 
     private static int countEvalRows(Path path, Set<String> evalSentences) throws IOException {
@@ -88,6 +43,11 @@ public final class DropEvalSentencesOp implements Operation {
             }
         }
         return n;
+    }
+
+    @Override
+    public String name() {
+        return "drop-eval-sentences";
     }
 
     @Override
@@ -188,5 +148,44 @@ public final class DropEvalSentencesOp implements Operation {
                 + " rows_written=" + written + " eval_sentences_in_output=" + inOutput + "\n");
         out.flush();
         return inOutput == 0 ? 0 : 1;
+    }
+
+    /**
+     * Returns the sentence of a row: column 2 ({@code kanji}) with the bunsetsu marks {@code |} removed.
+     *
+     * @param line a row of a pair file, with or without its line end
+     * @return the sentence, or null when the line has fewer than two columns
+     */
+    public static String sentence(String line) {
+        String stripped = PyText.rstripNewlines(line);
+        int t1 = stripped.indexOf('\t');
+        if (t1 < 0) {
+            return null;
+        }
+        int t2 = stripped.indexOf('\t', t1 + 1);
+        String col = t2 < 0 ? stripped.substring(t1 + 1) : stripped.substring(t1 + 1, t2);
+        return col.replace("|", "");
+    }
+
+    /** The names of the {@code .tsv} files directly in {@code dir}, in code point order. */
+    static List<String> tsvFiles(Path dir) throws IOException {
+        List<String> names = new ArrayList<>();
+        try (Stream<Path> s = Files.list(dir)) {
+            s.forEach(p -> {
+                String n = p.getFileName().toString();
+                if (n.endsWith(".tsv")) {
+                    names.add(n);
+                }
+            });
+        }
+        names.sort(PyText.CODE_POINT_ORDER);
+        return names;
+    }
+
+    @Override
+    public String usage() {
+        return "EVAL_WIKI_DIR EVAL_FW_DIR INPUT_DIR [INPUT_DIR ...] OUT_DIR: writes the wiki_*/fw_* .tsv files of the"
+                + " input directories (except the evaluation chunks) to OUT_DIR without the rows whose kanji column"
+                + " is an evaluation sentence";
     }
 }

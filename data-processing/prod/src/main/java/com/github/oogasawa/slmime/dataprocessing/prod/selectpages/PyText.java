@@ -14,58 +14,8 @@ import java.util.List;
 
 /** The small pieces of Python text handling that the two programs rely on, written so that they behave as in Python. */
 public final class PyText {
-
     /** Not instantiable: static helpers only. */
     private PyText() {
-    }
-
-    /** {@code str.isspace()} for one character: the Unicode whitespace of Python, which differs from Java's. */
-    public static boolean isSpace(int c) {
-        return (c >= 0x09 && c <= 0x0D) || (c >= 0x1C && c <= 0x20) || c == 0x85 || c == 0xA0 || c == 0x1680
-                || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F
-                || c == 0x3000;
-    }
-
-    /** {@code str.strip()} with no argument. */
-    public static String strip(String s) {
-        int a = 0;
-        int b = s.length();
-        while (a < b && isSpace(s.charAt(a))) {
-            a++;
-        }
-        while (b > a && isSpace(s.charAt(b - 1))) {
-            b--;
-        }
-        return s.substring(a, b);
-    }
-
-    /** {@code str.split(sep)} for a non-empty separator: keeps empty fields, like Python. */
-    public static List<String> split(String s, String sep) {
-        List<String> parts = new ArrayList<>();
-        int from = 0;
-        while (true) {
-            int at = s.indexOf(sep, from);
-            if (at < 0) {
-                parts.add(s.substring(from));
-                return parts;
-            }
-            parts.add(s.substring(from, at));
-            from = at + sep.length();
-        }
-    }
-
-    /** {@code str.rstrip("\n")}. */
-    public static String rstripNewlines(String s) {
-        int b = s.length();
-        while (b > 0 && s.charAt(b - 1) == '\n') {
-            b--;
-        }
-        return s.substring(0, b);
-    }
-
-    /** {@code len(s)}: the number of code points. */
-    public static int len(String s) {
-        return s.codePointCount(0, s.length());
     }
 
     /** Orders strings by code point, as Python does ({@code String.compareTo} orders by UTF-16 unit). */
@@ -82,41 +32,6 @@ public final class PyText {
             j += Character.charCount(y);
         }
         return Boolean.compare(i < a.length(), j < b.length());
-    }
-
-    /**
-     * The lines of a file as Python's {@code for line in open(path, encoding="utf-8")} yields them: universal
-     * newlines ({@code \r\n} and {@code \r} become {@code \n}) and every line keeps its {@code \n} except a last
-     * line that has none. Invalid UTF-8 is an error, as in Python.
-     */
-    public static List<String> readLines(Path path) throws IOException {
-        byte[] bytes = Files.readAllBytes(path);
-        return linesOf(decodeUtf8(bytes));
-    }
-
-    /** The lines of already decoded text with universal newlines. */
-    public static List<String> linesOf(String text) {
-        List<String> lines = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        int n = text.length();
-        for (int i = 0; i < n; i++) {
-            char c = text.charAt(i);
-            if (c == '\r') {
-                if (i + 1 < n && text.charAt(i + 1) == '\n') {
-                    i++;
-                }
-                c = '\n';
-            }
-            line.append(c);
-            if (c == '\n') {
-                lines.add(line.toString());
-                line.setLength(0);
-            }
-        }
-        if (line.length() > 0) {
-            lines.add(line.toString());
-        }
-        return lines;
     }
 
     /** Strict UTF-8 decoding (an error on invalid bytes). */
@@ -146,6 +61,53 @@ public final class PyText {
         } catch (java.security.NoSuchAlgorithmException | CharacterCodingException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** {@code str.isspace()} for one character: the Unicode whitespace of Python, which differs from Java's. */
+    public static boolean isSpace(int c) {
+        return (c >= 0x09 && c <= 0x0D) || (c >= 0x1C && c <= 0x20) || c == 0x85 || c == 0xA0 || c == 0x1680
+                || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F
+                || c == 0x3000;
+    }
+
+    /** {@code len(s)}: the number of code points. */
+    public static int len(String s) {
+        return s.codePointCount(0, s.length());
+    }
+
+    /** The lines of already decoded text with universal newlines. */
+    public static List<String> linesOf(String text) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        int n = text.length();
+        for (int i = 0; i < n; i++) {
+            char c = text.charAt(i);
+            if (c == '\r') {
+                if (i + 1 < n && text.charAt(i + 1) == '\n') {
+                    i++;
+                }
+                c = '\n';
+            }
+            line.append(c);
+            if (c == '\n') {
+                lines.add(line.toString());
+                line.setLength(0);
+            }
+        }
+        if (line.length() > 0) {
+            lines.add(line.toString());
+        }
+        return lines;
+    }
+
+    /**
+     * The lines of a file as Python's {@code for line in open(path, encoding="utf-8")} yields them: universal
+     * newlines ({@code \r\n} and {@code \r} become {@code \n}) and every line keeps its {@code \n} except a last
+     * line that has none. Invalid UTF-8 is an error, as in Python.
+     */
+    public static List<String> readLines(Path path) throws IOException {
+        byte[] bytes = Files.readAllBytes(path);
+        return linesOf(decodeUtf8(bytes));
     }
 
     /** {@code repr(float)} of Python (the shortest digits that read back the same; its choice of fixed or exponent). */
@@ -197,5 +159,42 @@ public final class PyText {
             sb.append(e);
         }
         return sb.toString();
+    }
+
+    /** {@code str.rstrip("\n")}. */
+    public static String rstripNewlines(String s) {
+        int b = s.length();
+        while (b > 0 && s.charAt(b - 1) == '\n') {
+            b--;
+        }
+        return s.substring(0, b);
+    }
+
+    /** {@code str.split(sep)} for a non-empty separator: keeps empty fields, like Python. */
+    public static List<String> split(String s, String sep) {
+        List<String> parts = new ArrayList<>();
+        int from = 0;
+        while (true) {
+            int at = s.indexOf(sep, from);
+            if (at < 0) {
+                parts.add(s.substring(from));
+                return parts;
+            }
+            parts.add(s.substring(from, at));
+            from = at + sep.length();
+        }
+    }
+
+    /** {@code str.strip()} with no argument. */
+    public static String strip(String s) {
+        int a = 0;
+        int b = s.length();
+        while (a < b && isSpace(s.charAt(a))) {
+            a++;
+        }
+        while (b > a && isSpace(s.charAt(b - 1))) {
+            b--;
+        }
+        return s.substring(a, b);
     }
 }

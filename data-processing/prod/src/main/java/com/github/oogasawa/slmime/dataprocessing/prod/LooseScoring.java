@@ -19,7 +19,6 @@ import java.util.regex.Pattern;
  * kana spelling against a kanji spelling. Any other place (different kanji, other characters) is counted.
  */
 public final class LooseScoring {
-
     private static final Pattern HIRAGANA = Pattern.compile("^[ぁ-ゖ]+$");
     private static final Pattern KANJI = Pattern.compile("[一-鿿々〆]");
     private static final Pattern VOWELS = Pattern.compile("[ーあいうえお]");
@@ -29,77 +28,12 @@ public final class LooseScoring {
     private LooseScoring() {
     }
 
-    /** The difference kinds that the loose scoring does not count. */
-    private enum Kind {
-        WIDTH, NUMERAL, HIRA_KATA, LONG_MARK, LONG_VOWEL, SYMBOL, OKURIGANA, KANA_KANJI, KANJI, OTHER
-    }
-
-    /**
-     * The folded text (the {@code fold} function of {@code compare_systems.py}).
-     *
-     * @param text the text
-     * @return the text after NFKC and the replacement of the quotation marks, commas and full stops
-     */
-    public static String fold(String text) {
-        String n = Normalizer.normalize(text, Normalizer.Form.NFKC);
-        StringBuilder sb = new StringBuilder(n.length());
-        n.codePoints().forEach(c -> sb.appendCodePoint(switch (c) {
-            case '『' -> '「';
-            case '』' -> '」';
-            case '，', ',' -> '、';
-            case '．', '.' -> '。';
-            case '〜', '～' -> '~';
-            default -> c;
-        }));
-        return sb.toString();
-    }
-
-    /**
-     * The number of places to correct under the loose scoring.
-     *
-     * @param reference the correct text without the bunsetsu marks
-     * @param output    the converted text without the bunsetsu marks
-     * @return the number of places that remain after the folding and the tolerated kinds
-     */
-    public static int places(String reference, String output) {
-        String ref = fold(reference);
-        String out = fold(output);
-        int[] r = ref.codePoints().toArray();
-        int[] o = out.codePoints().toArray();
-        int n = 0;
-        for (PySequenceMatcher.Opcode op : PySequenceMatcher.ofStrings(ref, out, false).getOpcodes()) {
-            if (op.tag().equals("equal")) {
-                continue;
-            }
-            Kind kind = classify(r, o, op.i1(), op.i2(), op.j1(), op.j2());
-            switch (kind) {
-                case WIDTH, NUMERAL, HIRA_KATA, LONG_MARK, LONG_VOWEL, SYMBOL, OKURIGANA, KANA_KANJI -> { }
-                default -> n++;
-            }
-        }
-        return n;
-    }
-
-    private static String text(int[] cps, int from, int to) {
-        return new String(cps, from, to - from);
-    }
-
-    private static String toKatakana(String s) {
-        StringBuilder sb = new StringBuilder();
-        s.codePoints().forEach(c -> sb.appendCodePoint('ぁ' <= c && c <= 'ゖ' ? c + 96 : c));
-        return sb.toString();
-    }
-
     private static boolean alnum(int c) {
         if (Character.isLetter(c) || Character.isDigit(c)) {
             return true;
         }
         int t = Character.getType(c);
         return t == Character.LETTER_NUMBER || t == Character.OTHER_NUMBER;
-    }
-
-    private static boolean isHiragana(String s) {
-        return HIRAGANA.matcher(s).find();
     }
 
     private static Kind classify(int[] r, int[] o, int a, int b, int c, int d) {
@@ -139,5 +73,70 @@ public final class LooseScoring {
             return Kind.KANJI;
         }
         return Kind.OTHER;
+    }
+
+    /**
+     * The folded text (the {@code fold} function of {@code compare_systems.py}).
+     *
+     * @param text the text
+     * @return the text after NFKC and the replacement of the quotation marks, commas and full stops
+     */
+    public static String fold(String text) {
+        String n = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        StringBuilder sb = new StringBuilder(n.length());
+        n.codePoints().forEach(c -> sb.appendCodePoint(switch (c) {
+            case '『' -> '「';
+            case '』' -> '」';
+            case '，', ',' -> '、';
+            case '．', '.' -> '。';
+            case '〜', '～' -> '~';
+            default -> c;
+        }));
+        return sb.toString();
+    }
+
+    private static boolean isHiragana(String s) {
+        return HIRAGANA.matcher(s).find();
+    }
+
+    /**
+     * The number of places to correct under the loose scoring.
+     *
+     * @param reference the correct text without the bunsetsu marks
+     * @param output    the converted text without the bunsetsu marks
+     * @return the number of places that remain after the folding and the tolerated kinds
+     */
+    public static int places(String reference, String output) {
+        String ref = fold(reference);
+        String out = fold(output);
+        int[] r = ref.codePoints().toArray();
+        int[] o = out.codePoints().toArray();
+        int n = 0;
+        for (PySequenceMatcher.Opcode op : PySequenceMatcher.ofStrings(ref, out, false).getOpcodes()) {
+            if (op.tag().equals("equal")) {
+                continue;
+            }
+            Kind kind = classify(r, o, op.i1(), op.i2(), op.j1(), op.j2());
+            switch (kind) {
+                case WIDTH, NUMERAL, HIRA_KATA, LONG_MARK, LONG_VOWEL, SYMBOL, OKURIGANA, KANA_KANJI -> { }
+                default -> n++;
+            }
+        }
+        return n;
+    }
+
+    private static String text(int[] cps, int from, int to) {
+        return new String(cps, from, to - from);
+    }
+
+    private static String toKatakana(String s) {
+        StringBuilder sb = new StringBuilder();
+        s.codePoints().forEach(c -> sb.appendCodePoint('ぁ' <= c && c <= 'ゖ' ? c + 96 : c));
+        return sb.toString();
+    }
+
+    /** The difference kinds that the loose scoring does not count. */
+    private enum Kind {
+        WIDTH, NUMERAL, HIRA_KATA, LONG_MARK, LONG_VOWEL, SYMBOL, OKURIGANA, KANA_KANJI, KANJI, OTHER
     }
 }

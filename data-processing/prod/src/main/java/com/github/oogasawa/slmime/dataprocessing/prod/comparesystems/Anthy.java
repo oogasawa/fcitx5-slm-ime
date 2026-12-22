@@ -55,9 +55,10 @@ public final class Anthy implements AutoCloseable {
         }
     }
 
-    /** Looks up a function in the library and binds it as a downcall handle. */
-    private static MethodHandle down(Linker linker, SymbolLookup lib, String name, FunctionDescriptor fd) {
-        return linker.downcallHandle(lib.find(name).orElseThrow(() -> new IllegalStateException("libanthyinput: " + name)), fd);
+    /** Does nothing: like the Python original, the context is never released (the process ends right after). */
+    @Override
+    public void close() {
+        // Nothing to release.
     }
 
     /** Converts a kana string with Anthy: the first candidate of every segment, joined. */
@@ -103,9 +104,8 @@ public final class Anthy implements AutoCloseable {
         }
     }
 
-    /** Does nothing: like the Python original, the context is never released (the process ends right after). */
-    @Override
-    public void close() {
-        // Nothing to release.
+    /** Looks up a function in the library and binds it as a downcall handle. */
+    private static MethodHandle down(Linker linker, SymbolLookup lib, String name, FunctionDescriptor fd) {
+        return linker.downcallHandle(lib.find(name).orElseThrow(() -> new IllegalStateException("libanthyinput: " + name)), fd);
     }
 }

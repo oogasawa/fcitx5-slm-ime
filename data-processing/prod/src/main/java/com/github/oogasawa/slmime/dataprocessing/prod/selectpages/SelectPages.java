@@ -21,7 +21,6 @@ import java.util.stream.Stream;
  * {@code select_pages.tsv} to the output directory and the summary to the given stream.
  */
 public final class SelectPages {
-
     /** The bands of the length of the reading: {lowest, highest} in characters. */
     private static final int[][] BANDS = {{20, 29}, {30, 39}, {40, 49}, {50, 59}, {60, Integer.MAX_VALUE}};
 
@@ -82,10 +81,6 @@ public final class SelectPages {
         }
         files.sort((a, b) -> PyText.compare(a.getFileName().toString(), b.getFileName().toString()));
         return files;
-    }
-
-    /** A page of a chunk: the chunk file name, the page number and the sentences of the page. */
-    private record Page(String chunk, String page, List<String> sentences) {
     }
 
     /**
@@ -274,5 +269,9 @@ public final class SelectPages {
             }
         }
         return y;
+    }
+
+    /** A page of a chunk: the chunk file name, the page number and the sentences of the page. */
+    private record Page(String chunk, String page, List<String> sentences) {
     }
 }

@@ -13,8 +13,36 @@ import java.util.List;
 
 /** Python text-handling helpers used by accuracy-by-length. */
 public final class PyText {
-
     private PyText() {
+    }
+
+    /** {@code compare_systems.fold}: NFKC, then the FOLD_TABLE translation. */
+    public static String fold(String text) {
+        String n = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        StringBuilder sb = new StringBuilder(n.length());
+        n.codePoints().forEach(cp -> {
+            switch (cp) {
+                case '『' -> sb.appendCodePoint('「');
+                case '』' -> sb.appendCodePoint('」');
+                case '，', ',' -> sb.appendCodePoint('、');
+                case '．', '.' -> sb.appendCodePoint('。');
+                case '〜', '～' -> sb.appendCodePoint('~');
+                default -> sb.appendCodePoint(cp);
+            }
+        });
+        return sb.toString();
+    }
+
+    /** Python {@code f"{s:>width}"}: width counted in code points. */
+    public static String padLeft(String s, int width) {
+        int len = s.codePointCount(0, s.length());
+        return len >= width ? s : " ".repeat(width - len) + s;
+    }
+
+    /** Python {@code f"{s:width}"} for a str: left aligned, width counted in code points. */
+    public static String padRight(String s, int width) {
+        int len = s.codePointCount(0, s.length());
+        return len >= width ? s : s + " ".repeat(width - len);
     }
 
     /**
@@ -60,34 +88,5 @@ public final class PyText {
     /** Python {@code s.split(sep)} for one character. */
     public static String[] split(String s, char sep) {
         return s.split(java.util.regex.Pattern.quote(String.valueOf(sep)), -1);
-    }
-
-    /** Python {@code f"{s:>width}"}: width counted in code points. */
-    public static String padLeft(String s, int width) {
-        int len = s.codePointCount(0, s.length());
-        return len >= width ? s : " ".repeat(width - len) + s;
-    }
-
-    /** Python {@code f"{s:width}"} for a str: left aligned, width counted in code points. */
-    public static String padRight(String s, int width) {
-        int len = s.codePointCount(0, s.length());
-        return len >= width ? s : s + " ".repeat(width - len);
-    }
-
-    /** {@code compare_systems.fold}: NFKC, then the FOLD_TABLE translation. */
-    public static String fold(String text) {
-        String n = Normalizer.normalize(text, Normalizer.Form.NFKC);
-        StringBuilder sb = new StringBuilder(n.length());
-        n.codePoints().forEach(cp -> {
-            switch (cp) {
-                case '『' -> sb.appendCodePoint('「');
-                case '』' -> sb.appendCodePoint('」');
-                case '，', ',' -> sb.appendCodePoint('、');
-                case '．', '.' -> sb.appendCodePoint('。');
-                case '〜', '～' -> sb.appendCodePoint('~');
-                default -> sb.appendCodePoint(cp);
-            }
-        });
-        return sb.toString();
     }
 }

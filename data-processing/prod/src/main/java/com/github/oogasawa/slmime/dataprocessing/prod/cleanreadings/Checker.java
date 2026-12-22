@@ -25,11 +25,6 @@ import java.util.zip.GZIPInputStream;
  * Python indexes str by code point; where an index or a length matters, this class works on code points.
  */
 public final class Checker {
-
-    /** One reading of a kanji or word and its kind: on, kun, stem, kana or word. */
-    public record Reading(String text, String kind) {
-    }
-
     /** The longest word, in code points, that is looked up in the word table. */
     private static final int LONGEST_WORD = 12;
 
@@ -49,12 +44,86 @@ public final class Checker {
     private Checker() {
     }
 
-    private static Map<Character, Character> zip(String keys, String values) {
-        Map<Character, Character> map = new HashMap<>();
-        for (int i = 0; i < keys.length(); i++) {
-            map.put(keys.charAt(i), values.charAt(i));
+    /** The readings a code point of the text may take; the iteration mark 々 repeats the code point before it. */
+    private static Set<Reading> charOptions(int[] text, int i, Map<Integer, Set<Reading>> readings) {
+        int c = text[i];
+        if (c == 0x3005 && i > 0) {
+            return charOptions(text, i - 1, readings);
         }
-        return map;
+        if (c == 'ヶ' || c == 'ケ') {
+            return Set.of(new Reading("が", "kun"), new Reading("か", "kun"), new Reading("こ", "kun"),
+                    new Reading("け", "kana"));
+        }
+        if ((c >= 0x3041 && c <= 0x3096) || (c >= 0x30A1 && c <= 0x30FA) || c == 0x30FC) {
+            return Set.of(new Reading(hiragana(new String(Character.toChars(c))), "kana"));
+        }
+        Set<Reading> found = readings.get(c);
+        if (found != null) {
+            return found;
+        }
+        return Set.of(new Reading(new String(Character.toChars(c)), "kana"));
+    }
+
+    /** Drops the last code point (Python s[:-1]). */
+    private static String dropLast(String s) {
+        return s.substring(0, s.offsetByCodePoints(s.length(), -1));
+    }
+
+    /**
+     * The forms a reading of one character (or of one word) may take at its place in the bunsetsu.
+     *
+     * @param reading the reading
+     * @param kind    on, kun, stem, kana or word
+     * @param first   true if it is at the start of the bunsetsu
+     * @param last    true if it is at the end of the bunsetsu
+     * @param before  the reading text already matched before it
+     * @return the possible forms, the reading itself first
+     */
+    static Set<String> forms(String reading, String kind, boolean first, boolean last, String before) {
+        Set<String> found = new LinkedHashSet<>();
+        found.add(reading);
+        if (!first && !reading.isEmpty()) {
+            char r0 = reading.charAt(0);
+            boolean kunLike = kind.equals("kun") || kind.equals("stem") || kind.equals("word");
+            if (kunLike && VOICED.containsKey(r0)) {
+                found.add(VOICED.get(r0) + reading.substring(1));
+            }
+            if (kind.equals("on")) {
+                if (VOICED.containsKey(r0)) {
+                    found.add(VOICED.get(r0) + reading.substring(1));
+                }
+                if ((before.endsWith("ん") || before.endsWith("っ")) && P_SOUND.containsKey(r0)) {
+                    found.add(P_SOUND.get(r0) + reading.substring(1));
+                }
+            }
+            if ((kind.equals("on") || kind.equals("kun") || kind.equals("word")) && before.endsWith("ん")
+                    && LIAISON.containsKey(r0)) {
+                for (String f : new ArrayList<>(found)) {
+                    if (!f.isEmpty() && f.charAt(0) == r0) {
+                        found.add(LIAISON.get(r0) + f.substring(1));
+                    }
+                }
+            }
+        }
+        if (!last && !kind.equals("kana")) {
+            for (String f : new ArrayList<>(found)) {
+                if (f.length() > 1 && "つくちき".indexOf(f.charAt(f.length() - 1)) >= 0) {
+                    found.add(f.substring(0, f.length() - 1) + "っ");
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * clean_readings.has_kanji: whether a text has at least one kanji code point.
+     *
+     * @param text the text
+     * @return true if it has a kanji
+     */
+    public static boolean hasKanji(String text) {
+        return text.codePoints().anyMatch(c -> (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF)
+                || c == 0x3005 || c >= 0x20000);
     }
 
     /**
@@ -84,43 +153,8 @@ public final class Checker {
                 || (c >= 0x20000 && c <= 0x3134F);
     }
 
-    /**
-     * clean_readings.has_kanji: whether a text has at least one kanji code point.
-     *
-     * @param text the text
-     * @return true if it has a kanji
-     */
-    public static boolean hasKanji(String text) {
-        return text.codePoints().anyMatch(c -> (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF)
-                || c == 0x3005 || c >= 0x20000);
-    }
-
-    /** Python {@code str.strip("-")}. */
-    private static String stripHyphen(String s) {
-        int from = 0;
-        int to = s.length();
-        while (from < to && s.charAt(from) == '-') {
-            from++;
-        }
-        while (to > from && s.charAt(to - 1) == '-') {
-            to--;
-        }
-        return s.substring(from, to);
-    }
-
-    /** Drops the last code point (Python s[:-1]). */
-    private static String dropLast(String s) {
-        return s.substring(0, s.offsetByCodePoints(s.length(), -1));
-    }
-
     private static int lastCodePoint(String s) {
         return s.codePointBefore(s.length());
-    }
-
-    private static BufferedReader openGzip(Path path) throws IOException {
-        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
-        return new BufferedReader(new InputStreamReader(new GZIPInputStream(Files.newInputStream(path)), decoder));
     }
 
     /** reading_check.load: kanji -> set of (reading, kind), kind on or kun (the name readings count as kun). */
@@ -236,74 +270,10 @@ public final class Checker {
         return words;
     }
 
-    /**
-     * The forms a reading of one character (or of one word) may take at its place in the bunsetsu.
-     *
-     * @param reading the reading
-     * @param kind    on, kun, stem, kana or word
-     * @param first   true if it is at the start of the bunsetsu
-     * @param last    true if it is at the end of the bunsetsu
-     * @param before  the reading text already matched before it
-     * @return the possible forms, the reading itself first
-     */
-    static Set<String> forms(String reading, String kind, boolean first, boolean last, String before) {
-        Set<String> found = new LinkedHashSet<>();
-        found.add(reading);
-        if (!first && !reading.isEmpty()) {
-            char r0 = reading.charAt(0);
-            boolean kunLike = kind.equals("kun") || kind.equals("stem") || kind.equals("word");
-            if (kunLike && VOICED.containsKey(r0)) {
-                found.add(VOICED.get(r0) + reading.substring(1));
-            }
-            if (kind.equals("on")) {
-                if (VOICED.containsKey(r0)) {
-                    found.add(VOICED.get(r0) + reading.substring(1));
-                }
-                if ((before.endsWith("ん") || before.endsWith("っ")) && P_SOUND.containsKey(r0)) {
-                    found.add(P_SOUND.get(r0) + reading.substring(1));
-                }
-            }
-            if ((kind.equals("on") || kind.equals("kun") || kind.equals("word")) && before.endsWith("ん")
-                    && LIAISON.containsKey(r0)) {
-                for (String f : new ArrayList<>(found)) {
-                    if (!f.isEmpty() && f.charAt(0) == r0) {
-                        found.add(LIAISON.get(r0) + f.substring(1));
-                    }
-                }
-            }
-        }
-        if (!last && !kind.equals("kana")) {
-            for (String f : new ArrayList<>(found)) {
-                if (f.length() > 1 && "つくちき".indexOf(f.charAt(f.length() - 1)) >= 0) {
-                    found.add(f.substring(0, f.length() - 1) + "っ");
-                }
-            }
-        }
-        return found;
-    }
-
-    /** The readings a code point of the text may take; the iteration mark 々 repeats the code point before it. */
-    private static Set<Reading> charOptions(int[] text, int i, Map<Integer, Set<Reading>> readings) {
-        int c = text[i];
-        if (c == 0x3005 && i > 0) {
-            return charOptions(text, i - 1, readings);
-        }
-        if (c == 'ヶ' || c == 'ケ') {
-            return Set.of(new Reading("が", "kun"), new Reading("か", "kun"), new Reading("こ", "kun"),
-                    new Reading("け", "kana"));
-        }
-        if ((c >= 0x3041 && c <= 0x3096) || (c >= 0x30A1 && c <= 0x30FA) || c == 0x30FC) {
-            return Set.of(new Reading(hiragana(new String(Character.toChars(c))), "kana"));
-        }
-        Set<Reading> found = readings.get(c);
-        if (found != null) {
-            return found;
-        }
-        return Set.of(new Reading(new String(Character.toChars(c)), "kana"));
-    }
-
-    /** A search state: the text index, the position in the reading, the last form matched and its kind. */
-    private record State(int i, int position, String before, String lastKind) {
+    private static BufferedReader openGzip(Path path) throws IOException {
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
+        return new BufferedReader(new InputStreamReader(new GZIPInputStream(Files.newInputStream(path)), decoder));
     }
 
     /**
@@ -369,5 +339,34 @@ public final class Checker {
             states = following;
         }
         return false;
+    }
+
+    /** Python {@code str.strip("-")}. */
+    private static String stripHyphen(String s) {
+        int from = 0;
+        int to = s.length();
+        while (from < to && s.charAt(from) == '-') {
+            from++;
+        }
+        while (to > from && s.charAt(to - 1) == '-') {
+            to--;
+        }
+        return s.substring(from, to);
+    }
+
+    private static Map<Character, Character> zip(String keys, String values) {
+        Map<Character, Character> map = new HashMap<>();
+        for (int i = 0; i < keys.length(); i++) {
+            map.put(keys.charAt(i), values.charAt(i));
+        }
+        return map;
+    }
+
+    /** One reading of a kanji or word and its kind: on, kun, stem, kana or word. */
+    public record Reading(String text, String kind) {
+    }
+
+    /** A search state: the text index, the position in the reading, the last form matched and its kind. */
+    private record State(int i, int position, String before, String lastKind) {
     }
 }

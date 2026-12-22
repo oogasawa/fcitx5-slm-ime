@@ -14,26 +14,6 @@ import java.util.function.Predicate;
  * A {@code String} is handled by code point, as a Python {@code str} is.
  */
 public final class PySequenceMatcher<T> {
-
-    /** A matching block (Python: Match(a, b, size)). */
-    public record Match(int a, int b, int size) implements Comparable<Match> {
-        @Override
-        public int compareTo(Match o) {
-            int c = Integer.compare(a, o.a);
-            if (c == 0) c = Integer.compare(b, o.b);
-            if (c == 0) c = Integer.compare(size, o.size);
-            return c;
-        }
-    }
-
-    /** An opcode (tag, i1, i2, j1, j2). */
-    public record Opcode(String tag, int i1, int i2, int j1, int j2) {
-        @Override
-        public String toString() {
-            return tag + "," + i1 + "," + i2 + "," + j1 + "," + j2;
-        }
-    }
-
     private final int[] a;
     private final int[] b;
     private final boolean autojunk;
@@ -50,31 +30,6 @@ public final class PySequenceMatcher<T> {
         Map<Integer, T> elements = new HashMap<>();
         for (Map.Entry<T, Integer> e : ids.entrySet()) elements.put(e.getValue(), e.getKey());
         chainB(isjunk, elements);
-    }
-
-    private static <T> int[] toIds(List<T> seq, Map<T, Integer> ids) {
-        int[] out = new int[seq.size()];
-        for (int i = 0; i < out.length; i++) {
-            Integer id = ids.get(seq.get(i));
-            if (id == null) {
-                id = ids.size();
-                ids.put(seq.get(i), id);
-            }
-            out[i] = id;
-        }
-        return out;
-    }
-
-    /** Code points of a string, as a list (what Python indexing of a str sees). */
-    public static List<Integer> codePoints(String s) {
-        List<Integer> out = new ArrayList<>(s.length());
-        s.codePoints().forEach(out::add);
-        return out;
-    }
-
-    /** {@code SequenceMatcher(None, a, b, autojunk=...)} on two strings. */
-    public static PySequenceMatcher<Integer> ofStrings(String a, String b, boolean autojunk) {
-        return new PySequenceMatcher<>(null, codePoints(a), codePoints(b), autojunk);
     }
 
     private void chainB(Predicate<T> isjunk, Map<Integer, T> elements) {
@@ -98,6 +53,13 @@ public final class PySequenceMatcher<T> {
         for (Map.Entry<Integer, List<Integer>> e : tmp.entrySet()) {
             b2j.put(e.getKey(), e.getValue().stream().mapToInt(Integer::intValue).toArray());
         }
+    }
+
+    /** Code points of a string, as a list (what Python indexing of a str sees). */
+    public static List<Integer> codePoints(String s) {
+        List<Integer> out = new ArrayList<>(s.length());
+        s.codePoints().forEach(out::add);
+        return out;
     }
 
     /** The longest matching block of the whole of both sequences ({@code find_longest_match(0, len(a), 0, len(b))}). */
@@ -204,5 +166,42 @@ public final class PySequenceMatcher<T> {
             if (size != 0) answer.add(new Opcode("equal", i - size, i, j - size, j));
         }
         return answer;
+    }
+
+    /** {@code SequenceMatcher(None, a, b, autojunk=...)} on two strings. */
+    public static PySequenceMatcher<Integer> ofStrings(String a, String b, boolean autojunk) {
+        return new PySequenceMatcher<>(null, codePoints(a), codePoints(b), autojunk);
+    }
+
+    private static <T> int[] toIds(List<T> seq, Map<T, Integer> ids) {
+        int[] out = new int[seq.size()];
+        for (int i = 0; i < out.length; i++) {
+            Integer id = ids.get(seq.get(i));
+            if (id == null) {
+                id = ids.size();
+                ids.put(seq.get(i), id);
+            }
+            out[i] = id;
+        }
+        return out;
+    }
+
+    /** A matching block (Python: Match(a, b, size)). */
+    public record Match(int a, int b, int size) implements Comparable<Match> {
+        @Override
+        public int compareTo(Match o) {
+            int c = Integer.compare(a, o.a);
+            if (c == 0) c = Integer.compare(b, o.b);
+            if (c == 0) c = Integer.compare(size, o.size);
+            return c;
+        }
+    }
+
+    /** An opcode (tag, i1, i2, j1, j2). */
+    public record Opcode(String tag, int i1, int i2, int j1, int j2) {
+        @Override
+        public String toString() {
+            return tag + "," + i1 + "," + i2 + "," + j1 + "," + j2;
+        }
     }
 }

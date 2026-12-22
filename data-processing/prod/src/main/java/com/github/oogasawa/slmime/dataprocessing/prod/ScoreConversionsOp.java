@@ -73,26 +73,144 @@ import java.util.logging.Logger;
  * to N rows per band ({@code bandN}); the table does not say which, the file name does.
  */
 public final class ScoreConversionsOp implements Operation {
-
-    private static final Logger LOG = Logger.getLogger(ScoreConversionsOp.class.getName());
-
     /** The header of the metrics table. */
     public static final String HEADER = "system\tbenchmark\tscoring\trows\tchars\tconversion_cer_percent\texact_match_percent"
             + "\tboundary_cer_percent\tms_per_row\tband\terrors_per_sentence\tclean_share_percent";
 
-    /** One scored sentence. {@code ms} is negative when the time is not known. */
-    record Row(String reading, String target, String output, double ms) {}
+    private static final Logger LOG = Logger.getLogger(ScoreConversionsOp.class.getName());
+
+    private static void appendGroups(StringBuilder sb, String system, String benchmark, String scoring,
+            List<Row> rows, boolean boundary) {
+        List<List<Row>> groups = new ArrayList<>();
+        groups.add(rows);
+        for (int b = 0; b < ReadingBands.count(); b++) {
+            groups.add(new ArrayList<>());
+        }
+        for (Row row : rows) {
+            int band = ReadingBands.bandOf(row.reading().codePointCount(0, row.reading().length()));
+            if (band >= 0) {
+                groups.get(band + 1).add(row);
+            }
+        }
+        for (int g = 0; g < groups.size(); g++) {
+            String band = g == 0 ? "all" : ReadingBands.label(g - 1);
+            sb.append(line(system, benchmark, scoring, band, groups.get(g), boundary)).append('\n');
+        }
+    }
+
+    private static String line(String system, String benchmark, String scoring, String band, List<Row> rows,
+            boolean boundary) {
+        boolean loose = scoring.equals("loose");
+        long chars = 0;
+        long errors = 0;
+        long exact = 0;
+        long boundaryChars = 0;
+        long boundaryErrors = 0;
+        long places = 0;
+        long clean = 0;
+        double ms = 0;
+        for (Row row : rows) {
+            String plainTarget = row.target().replace("|", "");
+            String plainOutput = row.output().replace("|", "");
+            errors += Py.editDistance(plainOutput, plainTarget);
+            chars += plainTarget.codePointCount(0, plainTarget.length());
+            boundaryErrors += Py.editDistance(marks(row.output()), marks(row.target()));
+            boundaryChars += row.target().codePointCount(0, row.target().length());
+            int n = loose ? LooseScoring.places(plainTarget, plainOutput)
+                    : ReadingBands.places(plainTarget, plainOutput);
+            places += n;
+            clean += n == 0 ? 1 : 0;
+            exact += (loose ? n == 0 : plainOutput.equals(plainTarget)) ? 1 : 0;
+            ms += Math.max(row.ms(), 0);
+        }
+        boolean timed = !rows.isEmpty() && rows.get(0).ms() >= 0;
+        String conversion = loose || chars == 0 ? "" : ReadingBands.fixed((double) errors / chars * 100, 2);
+        String exactMatch = rows.isEmpty() ? "" : ReadingBands.fixed((double) exact / rows.size() * 100, 1);
+        String boundaryCer = loose || !boundary || boundaryChars == 0 ? ""
+                : ReadingBands.fixed((double) boundaryErrors / boundaryChars * 100, 2);
+        String perRow = !timed ? "" : ReadingBands.fixed(ms / rows.size(), 2);
+        String perSentence = rows.isEmpty() ? "" : ReadingBands.fixed((double) places / rows.size(), 2);
+        String cleanShare = rows.isEmpty() ? "" : ReadingBands.fixed((double) clean / rows.size() * 100, 1);
+        return String.join("\t", system, benchmark, scoring, String.valueOf(rows.size()), String.valueOf(chars), conversion,
+                exactMatch, boundaryCer, perRow, band, perSentence, cleanShare);
+    }
+
+    /** The text with every character but {@code |} replaced by one symbol (greedy_check.py: marks()). */
+    static String marks(String text) {
+        StringBuilder sb = new StringBuilder();
+        text.codePoints().forEach(c -> sb.append(c == '|' ? '|' : '.'));
+        return sb.toString();
+    }
 
     @Override
     public String name() {
         return "score-conversions";
     }
 
-    @Override
-    public String usage() {
-        return "--system NAME --benchmark NAME --reference SELECTED.tsv (--answers A.jsonl | --hypotheses H.tsv)"
-                + " --output METRICS.tsv [--no-boundary] [--times FILE] [--hypotheses-out FILE] [--places-out FILE]"
-                + "  writes the metrics table";
+    /** The output and the time of every answer line of {@code conversion-dump}. */
+    private static void readAnswers(Path path, List<String> outputs, List<Double> times) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
+            if (line.isEmpty()) {
+                continue;
+            }
+            JsonNode root = mapper.readTree(line);
+            JsonNode segments = root.path("answer").path("segments");
+            if (!segments.isArray()) {
+                throw new IllegalStateException("answer without segments: " + line);
+            }
+            List<String> parts = new ArrayList<>();
+            for (JsonNode segment : segments) {
+                parts.add(segment.path("candidates").path(0).asText(""));
+            }
+            outputs.add(String.join("|", parts));
+            times.add(root.path("ms").asDouble());
+        }
+    }
+
+    /** The outputs of a hypotheses file, checked against the reference rows. */
+    private static void readHypotheses(Path path, List<String[]> refs, List<String> outputs) throws IOException {
+        List<String> lines = new ArrayList<>();
+        for (String raw : PyText.readLines(path)) {
+            lines.add(PyText.rstripNewline(raw));
+        }
+        if (!lines.isEmpty() && lines.get(0).startsWith("kana\tref\thyp\t")) {
+            lines.remove(0);
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            String[] cols = PyText.split(lines.get(i), '\t');
+            if (i >= refs.size()) {
+                throw new IllegalStateException("more hypotheses than reference rows");
+            }
+            String key = EngineRequestsOp.reading(refs.get(i)[0]);
+            if (cols.length >= 4) {
+                // compare-systems strips the white space around the kana
+                if (!cols[0].equals(key.strip())) {
+                    throw new IllegalStateException("row " + (i + 1) + ": reading differs from the reference");
+                }
+                outputs.add(cols[2]);
+            } else if (cols.length == 2) {
+                if (!cols[0].equals(refs.get(i)[0])) {
+                    throw new IllegalStateException("row " + (i + 1) + ": source differs from the reference");
+                }
+                outputs.add(cols[1]);
+            } else {
+                throw new IllegalStateException("row " + (i + 1) + ": expected 2 or 4 columns");
+            }
+        }
+    }
+
+    /** The rows of the reference as {@code {source, target}}. */
+    private static List<String[]> readReference(Path path) throws IOException {
+        List<String[]> rows = new ArrayList<>();
+        for (String raw : PyText.readLines(path)) {
+            String line = PyText.rstripNewline(raw);
+            int tab = line.indexOf('\t');
+            if (tab >= 0) {
+                rows.add(new String[] {line.substring(0, tab), line.substring(tab + 1)});
+            }
+        }
+        return rows;
     }
 
     @Override
@@ -217,132 +335,13 @@ public final class ScoreConversionsOp implements Operation {
         return sb.toString();
     }
 
-    private static void appendGroups(StringBuilder sb, String system, String benchmark, String scoring,
-            List<Row> rows, boolean boundary) {
-        List<List<Row>> groups = new ArrayList<>();
-        groups.add(rows);
-        for (int b = 0; b < ReadingBands.count(); b++) {
-            groups.add(new ArrayList<>());
-        }
-        for (Row row : rows) {
-            int band = ReadingBands.bandOf(row.reading().codePointCount(0, row.reading().length()));
-            if (band >= 0) {
-                groups.get(band + 1).add(row);
-            }
-        }
-        for (int g = 0; g < groups.size(); g++) {
-            String band = g == 0 ? "all" : ReadingBands.label(g - 1);
-            sb.append(line(system, benchmark, scoring, band, groups.get(g), boundary)).append('\n');
-        }
+    @Override
+    public String usage() {
+        return "--system NAME --benchmark NAME --reference SELECTED.tsv (--answers A.jsonl | --hypotheses H.tsv)"
+                + " --output METRICS.tsv [--no-boundary] [--times FILE] [--hypotheses-out FILE] [--places-out FILE]"
+                + "  writes the metrics table";
     }
 
-    private static String line(String system, String benchmark, String scoring, String band, List<Row> rows,
-            boolean boundary) {
-        boolean loose = scoring.equals("loose");
-        long chars = 0;
-        long errors = 0;
-        long exact = 0;
-        long boundaryChars = 0;
-        long boundaryErrors = 0;
-        long places = 0;
-        long clean = 0;
-        double ms = 0;
-        for (Row row : rows) {
-            String plainTarget = row.target().replace("|", "");
-            String plainOutput = row.output().replace("|", "");
-            errors += Py.editDistance(plainOutput, plainTarget);
-            chars += plainTarget.codePointCount(0, plainTarget.length());
-            boundaryErrors += Py.editDistance(marks(row.output()), marks(row.target()));
-            boundaryChars += row.target().codePointCount(0, row.target().length());
-            int n = loose ? LooseScoring.places(plainTarget, plainOutput)
-                    : ReadingBands.places(plainTarget, plainOutput);
-            places += n;
-            clean += n == 0 ? 1 : 0;
-            exact += (loose ? n == 0 : plainOutput.equals(plainTarget)) ? 1 : 0;
-            ms += Math.max(row.ms(), 0);
-        }
-        boolean timed = !rows.isEmpty() && rows.get(0).ms() >= 0;
-        String conversion = loose || chars == 0 ? "" : ReadingBands.fixed((double) errors / chars * 100, 2);
-        String exactMatch = rows.isEmpty() ? "" : ReadingBands.fixed((double) exact / rows.size() * 100, 1);
-        String boundaryCer = loose || !boundary || boundaryChars == 0 ? ""
-                : ReadingBands.fixed((double) boundaryErrors / boundaryChars * 100, 2);
-        String perRow = !timed ? "" : ReadingBands.fixed(ms / rows.size(), 2);
-        String perSentence = rows.isEmpty() ? "" : ReadingBands.fixed((double) places / rows.size(), 2);
-        String cleanShare = rows.isEmpty() ? "" : ReadingBands.fixed((double) clean / rows.size() * 100, 1);
-        return String.join("\t", system, benchmark, scoring, String.valueOf(rows.size()), String.valueOf(chars), conversion,
-                exactMatch, boundaryCer, perRow, band, perSentence, cleanShare);
-    }
-
-    /** The text with every character but {@code |} replaced by one symbol (greedy_check.py: marks()). */
-    static String marks(String text) {
-        StringBuilder sb = new StringBuilder();
-        text.codePoints().forEach(c -> sb.append(c == '|' ? '|' : '.'));
-        return sb.toString();
-    }
-
-    /** The rows of the reference as {@code {source, target}}. */
-    private static List<String[]> readReference(Path path) throws IOException {
-        List<String[]> rows = new ArrayList<>();
-        for (String raw : PyText.readLines(path)) {
-            String line = PyText.rstripNewline(raw);
-            int tab = line.indexOf('\t');
-            if (tab >= 0) {
-                rows.add(new String[] {line.substring(0, tab), line.substring(tab + 1)});
-            }
-        }
-        return rows;
-    }
-
-    /** The output and the time of every answer line of {@code conversion-dump}. */
-    private static void readAnswers(Path path, List<String> outputs, List<Double> times) throws IOException {
-        ObjectMapper mapper = new ObjectMapper();
-        for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
-            if (line.isEmpty()) {
-                continue;
-            }
-            JsonNode root = mapper.readTree(line);
-            JsonNode segments = root.path("answer").path("segments");
-            if (!segments.isArray()) {
-                throw new IllegalStateException("answer without segments: " + line);
-            }
-            List<String> parts = new ArrayList<>();
-            for (JsonNode segment : segments) {
-                parts.add(segment.path("candidates").path(0).asText(""));
-            }
-            outputs.add(String.join("|", parts));
-            times.add(root.path("ms").asDouble());
-        }
-    }
-
-    /** The outputs of a hypotheses file, checked against the reference rows. */
-    private static void readHypotheses(Path path, List<String[]> refs, List<String> outputs) throws IOException {
-        List<String> lines = new ArrayList<>();
-        for (String raw : PyText.readLines(path)) {
-            lines.add(PyText.rstripNewline(raw));
-        }
-        if (!lines.isEmpty() && lines.get(0).startsWith("kana\tref\thyp\t")) {
-            lines.remove(0);
-        }
-        for (int i = 0; i < lines.size(); i++) {
-            String[] cols = PyText.split(lines.get(i), '\t');
-            if (i >= refs.size()) {
-                throw new IllegalStateException("more hypotheses than reference rows");
-            }
-            String key = EngineRequestsOp.reading(refs.get(i)[0]);
-            if (cols.length >= 4) {
-                // compare-systems strips the white space around the kana
-                if (!cols[0].equals(key.strip())) {
-                    throw new IllegalStateException("row " + (i + 1) + ": reading differs from the reference");
-                }
-                outputs.add(cols[2]);
-            } else if (cols.length == 2) {
-                if (!cols[0].equals(refs.get(i)[0])) {
-                    throw new IllegalStateException("row " + (i + 1) + ": source differs from the reference");
-                }
-                outputs.add(cols[1]);
-            } else {
-                throw new IllegalStateException("row " + (i + 1) + ": expected 2 or 4 columns");
-            }
-        }
-    }
+    /** One scored sentence. {@code ms} is negative when the time is not known. */
+    record Row(String reading, String target, String output, double ms) {}
 }

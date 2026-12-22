@@ -18,16 +18,9 @@ import java.util.List;
  * The count is 300 by default; 0 means all rows. The shards are 8 by default.
  */
 public final class EvaluateEngineOp implements Operation {
-
     @Override
     public String name() {
         return "evaluate-engine";
-    }
-
-    @Override
-    public String usage() {
-        return "engine|external|combine ...  converts a benchmark test file with the engine, Mozc or Anthy and"
-                + " writes the metrics table (see the Javadoc of EvaluateEngineOp)";
     }
 
     @Override
@@ -90,5 +83,11 @@ public final class EvaluateEngineOp implements Operation {
             throw new IllegalArgumentException("usage: " + usage());
         }
         return 0;
+    }
+
+    @Override
+    public String usage() {
+        return "engine|external|combine ...  converts a benchmark test file with the engine, Mozc or Anthy and"
+                + " writes the metrics table (see the Javadoc of EvaluateEngineOp)";
     }
 }

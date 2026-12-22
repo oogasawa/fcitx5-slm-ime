@@ -18,18 +18,43 @@ import java.util.List;
 public final class EvalTsv {
     private EvalTsv() {}
 
-    /** The options of the argparse parsers of both programs. */
-    public static final class Options {
-        /** Path of the input TSV (kana, tab, expected text); required. */
-        public String tsv;
-        /** Maximum number of samples to convert; null or 0 means no limit. */
-        public Integer limit;
-        /** Mozc socket path (only parsed for the Mozc program); null if not given. */
-        public String socket;
-        /** File that gets the per-pair results (kana, reference, hypothesis, CER); null for none. */
-        public String output;
-        /** File that gets the wall-clock milliseconds of every conversion, one line per sample (optional). */
-        public String msOut;
+    /** The loop and report shared by both programs. Returns the exit status. */
+    public static int evaluate(Options o, SampleConverter converter, PrintStream out, PrintStream err,
+            After after) throws IOException {
+        double totalCer = 0.0;
+        int exact = 0;
+        int n = 0;
+        List<Sample> rows = new ArrayList<>();
+        StringBuilder times = new StringBuilder();
+        for (String line : Py.readLines(o.tsv)) {
+            int tab = line.indexOf('\t');
+            if (tab < 0) {
+                continue;
+            }
+            String kana = Py.strip(line.substring(0, tab));
+            String expected = Py.strip(line.substring(tab + 1));
+            if (kana.isEmpty() || expected.isEmpty()) {
+                continue;
+            }
+            long started = System.nanoTime();
+            String hypothesis = converter.convert(kana);
+            times.append(Py.fixed((System.nanoTime() - started) / 1.0e6, 3)).append('\n');
+            double c = Py.cer(hypothesis, expected);
+            totalCer += c;
+            if (hypothesis.equals(expected)) {
+                exact++;
+            }
+            rows.add(new Sample(kana, expected, hypothesis, c));
+            n++;
+            if (o.limit != null && o.limit != 0 && n >= o.limit) {
+                break;
+            }
+        }
+        after.run();
+        if (o.msOut != null) {
+            Files.write(Path.of(o.msOut), times.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        return report(o, totalCer, exact, n, rows, out, err);
     }
 
     /**
@@ -96,60 +121,6 @@ public final class EvalTsv {
         return o;
     }
 
-    /** What one conversion needs per sample (the mozc one also resets its session). */
-    @FunctionalInterface
-    public interface SampleConverter {
-        String convert(String kana) throws IOException;
-    }
-
-    /** Runs after the loop and before the report (eval_mozc.py deletes its session there). */
-    @FunctionalInterface
-    public interface After {
-        void run() throws IOException;
-    }
-
-    /** One converted sample with its character error rate. */
-    private record Sample(String kana, String expected, String hypothesis, double cer) {}
-
-    /** The loop and report shared by both programs. Returns the exit status. */
-    public static int evaluate(Options o, SampleConverter converter, PrintStream out, PrintStream err,
-            After after) throws IOException {
-        double totalCer = 0.0;
-        int exact = 0;
-        int n = 0;
-        List<Sample> rows = new ArrayList<>();
-        StringBuilder times = new StringBuilder();
-        for (String line : Py.readLines(o.tsv)) {
-            int tab = line.indexOf('\t');
-            if (tab < 0) {
-                continue;
-            }
-            String kana = Py.strip(line.substring(0, tab));
-            String expected = Py.strip(line.substring(tab + 1));
-            if (kana.isEmpty() || expected.isEmpty()) {
-                continue;
-            }
-            long started = System.nanoTime();
-            String hypothesis = converter.convert(kana);
-            times.append(Py.fixed((System.nanoTime() - started) / 1.0e6, 3)).append('\n');
-            double c = Py.cer(hypothesis, expected);
-            totalCer += c;
-            if (hypothesis.equals(expected)) {
-                exact++;
-            }
-            rows.add(new Sample(kana, expected, hypothesis, c));
-            n++;
-            if (o.limit != null && o.limit != 0 && n >= o.limit) {
-                break;
-            }
-        }
-        after.run();
-        if (o.msOut != null) {
-            Files.write(Path.of(o.msOut), times.toString().getBytes(StandardCharsets.UTF_8));
-        }
-        return report(o, totalCer, exact, n, rows, out, err);
-    }
-
     /** Prints the summary (and writes the per-pair file); returns 1 if there were no samples, else 0. */
     private static int report(Options o, double totalCer, int exact, int n, List<Sample> rows, PrintStream out,
             PrintStream err) throws IOException {
@@ -171,4 +142,33 @@ public final class EvalTsv {
         }
         return 0;
     }
+
+    /** The options of the argparse parsers of both programs. */
+    public static final class Options {
+        /** Path of the input TSV (kana, tab, expected text); required. */
+        public String tsv;
+        /** Maximum number of samples to convert; null or 0 means no limit. */
+        public Integer limit;
+        /** Mozc socket path (only parsed for the Mozc program); null if not given. */
+        public String socket;
+        /** File that gets the per-pair results (kana, reference, hypothesis, CER); null for none. */
+        public String output;
+        /** File that gets the wall-clock milliseconds of every conversion, one line per sample (optional). */
+        public String msOut;
+    }
+
+    /** What one conversion needs per sample (the mozc one also resets its session). */
+    @FunctionalInterface
+    public interface SampleConverter {
+        String convert(String kana) throws IOException;
+    }
+
+    /** Runs after the loop and before the report (eval_mozc.py deletes its session there). */
+    @FunctionalInterface
+    public interface After {
+        void run() throws IOException;
+    }
+
+    /** One converted sample with its character error rate. */
+    private record Sample(String kana, String expected, String hypothesis, double cer) {}
 }

@@ -14,8 +14,6 @@ import java.nio.charset.StandardCharsets;
  * starts with NUL), which java.nio cannot address.
  */
 public final class Libc {
-    private Libc() {}
-
     /** Address family of Unix-domain sockets. */
     public static final int AF_UNIX = 1;
     /** Socket type for a reliable byte stream. */
@@ -28,12 +26,6 @@ public final class Libc {
     private static final Linker LINKER = Linker.nativeLinker();
     private static final java.lang.foreign.StructLayout CAPTURE = Linker.Option.captureStateLayout();
     private static final long ERRNO_OFFSET = CAPTURE.byteOffset(java.lang.foreign.MemoryLayout.PathElement.groupElement("errno"));
-
-    /** A downcall into libc that also captures errno. The first argument of the handle is the capture segment. */
-    public static MethodHandle handle(String name, FunctionDescriptor fd) {
-        MemorySegment sym = LINKER.defaultLookup().find(name).orElseThrow(() -> new IllegalStateException("libc: " + name));
-        return LINKER.downcallHandle(sym, fd, Linker.Option.captureCallState("errno"));
-    }
 
     private static final MethodHandle SOCKET = handle("socket",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
@@ -48,40 +40,14 @@ public final class Libc {
     private static final MethodHandle CLOSE = handle("close",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
 
-    /** The errno captured by the last call that used {@code capture}. */
-    public static int errno(MemorySegment capture) {
-        return capture.get(ValueLayout.JAVA_INT, ERRNO_OFFSET);
-    }
+    private Libc() {}
 
-    /** sockaddr_un as Python's socket module builds it: a path starting with NUL is in the abstract namespace. */
-    public static MemorySegment sockaddrUn(Arena arena, String path, int[] lengthOut) {
-        byte[] p = path.getBytes(StandardCharsets.UTF_8);
-        boolean abstractName = p.length > 0 && p[0] == 0;
-        if (p.length > 108 || (!abstractName && p.length > 107)) {
-            throw new IllegalArgumentException("OSError: AF_UNIX path too long");
-        }
-        MemorySegment sa = arena.allocate(110);
-        sa.set(ValueLayout.JAVA_SHORT, 0, (short) AF_UNIX);
-        MemorySegment.copy(p, 0, sa, ValueLayout.JAVA_BYTE, 2, p.length);
-        lengthOut[0] = 2 + p.length + (abstractName ? 0 : 1);
-        return sa;
-    }
-
-    /** Builds the exception for a failed libc call. */
-    private static IOException error(String what, int errno) {
-        return new IOException(what + " failed, errno " + errno);
-    }
-
-    /** Creates a Unix-domain stream socket and returns its file descriptor. */
-    public static int socket() throws IOException {
+    /** Closes the file descriptor; the return code of {@code close} is ignored. */
+    public static void close(int fd) {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment cap = a.allocate(CAPTURE);
-            int fd = (int) SOCKET.invokeExact(cap, AF_UNIX, SOCK_STREAM, 0);
-            if (fd < 0) {
-                throw error("socket", errno(cap));
-            }
-            return fd;
-        } catch (IOException | RuntimeException | Error e) {
+            int rc = (int) CLOSE.invokeExact(cap, fd);
+        } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {
             throw new IllegalStateException(t);
@@ -102,6 +68,48 @@ public final class Libc {
                 if (errno(cap) != EINTR) {
                     throw error("connect", errno(cap));
                 }
+            }
+        } catch (IOException | RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new IllegalStateException(t);
+        }
+    }
+
+    /** The errno captured by the last call that used {@code capture}. */
+    public static int errno(MemorySegment capture) {
+        return capture.get(ValueLayout.JAVA_INT, ERRNO_OFFSET);
+    }
+
+    /** Builds the exception for a failed libc call. */
+    private static IOException error(String what, int errno) {
+        return new IOException(what + " failed, errno " + errno);
+    }
+
+    /** A downcall into libc that also captures errno. The first argument of the handle is the capture segment. */
+    public static MethodHandle handle(String name, FunctionDescriptor fd) {
+        MemorySegment sym = LINKER.defaultLookup().find(name).orElseThrow(() -> new IllegalStateException("libc: " + name));
+        return LINKER.downcallHandle(sym, fd, Linker.Option.captureCallState("errno"));
+    }
+
+    /** Reads until the peer closes the connection, using {@code chunk} bytes per receive call. */
+    public static byte[] recvAll(int fd, int chunk) throws IOException {
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment buf = a.allocate(chunk);
+            MemorySegment cap = a.allocate(CAPTURE);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            while (true) {
+                long n = (long) RECV.invokeExact(cap, fd, buf, (long) chunk, 0);
+                if (n < 0) {
+                    if (errno(cap) == EINTR) {
+                        continue;
+                    }
+                    throw error("recv", errno(cap));
+                }
+                if (n == 0) {
+                    return out.toByteArray();
+                }
+                out.write(buf.asSlice(0, n).toArray(ValueLayout.JAVA_BYTE));
             }
         } catch (IOException | RuntimeException | Error e) {
             throw e;
@@ -149,38 +157,30 @@ public final class Libc {
         }
     }
 
-    /** Reads until the peer closes the connection, using {@code chunk} bytes per receive call. */
-    public static byte[] recvAll(int fd, int chunk) throws IOException {
-        try (Arena a = Arena.ofConfined()) {
-            MemorySegment buf = a.allocate(chunk);
-            MemorySegment cap = a.allocate(CAPTURE);
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            while (true) {
-                long n = (long) RECV.invokeExact(cap, fd, buf, (long) chunk, 0);
-                if (n < 0) {
-                    if (errno(cap) == EINTR) {
-                        continue;
-                    }
-                    throw error("recv", errno(cap));
-                }
-                if (n == 0) {
-                    return out.toByteArray();
-                }
-                out.write(buf.asSlice(0, n).toArray(ValueLayout.JAVA_BYTE));
-            }
-        } catch (IOException | RuntimeException | Error e) {
-            throw e;
-        } catch (Throwable t) {
-            throw new IllegalStateException(t);
+    /** sockaddr_un as Python's socket module builds it: a path starting with NUL is in the abstract namespace. */
+    public static MemorySegment sockaddrUn(Arena arena, String path, int[] lengthOut) {
+        byte[] p = path.getBytes(StandardCharsets.UTF_8);
+        boolean abstractName = p.length > 0 && p[0] == 0;
+        if (p.length > 108 || (!abstractName && p.length > 107)) {
+            throw new IllegalArgumentException("OSError: AF_UNIX path too long");
         }
+        MemorySegment sa = arena.allocate(110);
+        sa.set(ValueLayout.JAVA_SHORT, 0, (short) AF_UNIX);
+        MemorySegment.copy(p, 0, sa, ValueLayout.JAVA_BYTE, 2, p.length);
+        lengthOut[0] = 2 + p.length + (abstractName ? 0 : 1);
+        return sa;
     }
 
-    /** Closes the file descriptor; the return code of {@code close} is ignored. */
-    public static void close(int fd) {
+    /** Creates a Unix-domain stream socket and returns its file descriptor. */
+    public static int socket() throws IOException {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment cap = a.allocate(CAPTURE);
-            int rc = (int) CLOSE.invokeExact(cap, fd);
-        } catch (RuntimeException | Error e) {
+            int fd = (int) SOCKET.invokeExact(cap, AF_UNIX, SOCK_STREAM, 0);
+            if (fd < 0) {
+                throw error("socket", errno(cap));
+            }
+            return fd;
+        } catch (IOException | RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {
             throw new IllegalStateException(t);

@@ -23,397 +23,13 @@ import java.util.zip.CRC32;
  * {@code data-processing/src/main/python/model/tokenizer.py}).
  */
 public final class ContextDataBuilder {
-
     /** The character the tokenizer reads as the [SEP] token. */
     public static final String SEP_CHAR = "\u001f";
 
-    /** The options of the Python program, with the same defaults. */
-    public static final class Options {
-        /** The percentage of chunks assigned to the valid split. */
-        public int validPercent = 1;
-        /** The percentage of chunks assigned to the test split. */
-        public int testPercent = 1;
-        /** The maximum number of characters of text before the cursor; 0 writes plain reading/kanji rows. */
-        public int contextChars = 0;
-        /** The percentage of rows whose text before the cursor is deliberately left empty. */
-        public int emptyPercent = 20;
-        /** The percentage of rows that also get a twin row stopping inside the kana tail of the last bunsetsu. */
-        public int partialEndPercent = 0;
-        /** The percentage of rows that also get a twin row starting inside the kana tail of the bunsetsu before. */
-        public int partialStartPercent = 0;
-        /** The chunk-name prefixes whose pages are separate documents (the text before the cursor resets per page). */
-        public List<String> pageIsDocument = new ArrayList<>(List.of("fw_"));
-        /** If true, the katakana of the reading are converted to hiragana. */
-        public boolean hiraganaSource = false;
-    }
-
-    /**
-     * One row of a pairs file.
-     *
-     * @param reading the reading, with {@code |} between the bunsetsu
-     * @param kanji   the kanji text, with {@code |} between the bunsetsu
-     * @param page    column 3, the page number in the chunk
-     * @param source  column 4, the chunk the row was made from, such as {@code wiki_0000010.tsv}; empty if absent
-     * @param skip    true if column 5 is {@code skip}: the row is used only as the text before the cursor
-     */
-    public record Row(String reading, String kanji, String page, String source, boolean skip) { }
-
-    private ContextDataBuilder() { }
-
-    /**
-     * Computes the CRC-32 of a string.
-     *
-     * @param s the string, taken as UTF-8
-     * @return the CRC-32 value
-     */
-    public static long crc32(String s) {
-        CRC32 c = new CRC32();
-        c.update(s.getBytes(StandardCharsets.UTF_8));
-        return c.getValue();
-    }
-
-    /**
-     * Decides the split of a chunk from the CRC-32 of its name.
-     *
-     * @param chunkName    the chunk file name
-     * @param validPercent the percentage of chunks for the valid split
-     * @param testPercent  the percentage of chunks for the test split
-     * @return {@code valid}, {@code test} or {@code train}
-     */
-    public static String splitOf(String chunkName, int validPercent, int testPercent) {
-        long bucket = crc32(chunkName) % 100;
-        if (bucket < validPercent) {
-            return "valid";
-        }
-        if (bucket < (long) validPercent + testPercent) {
-            return "test";
-        }
-        return "train";
-    }
-
-    /** Converts the katakana of a text (ァ to ヶ) to hiragana and leaves other characters as they are. */
-    public static String toHiragana(String text) {
-        StringBuilder sb = new StringBuilder(text.length());
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            sb.append(c >= 'ァ' && c <= 'ヶ' ? (char) (c - 0x60) : c);
-        }
-        return sb.toString();
-    }
-
-    /** Python's {@code str.isspace()} for one char (all of them are in the BMP). */
-    static boolean isPySpace(char c) {
-        return (c >= 0x09 && c <= 0x0d) || (c >= 0x1c && c <= 0x20) || c == 0x85 || c == 0xa0 || c == 0x1680
-                || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f
-                || c == 0x3000;
-    }
-
-    /** Python's {@code str.strip()}. */
-    static String pyStrip(String s) {
-        int a = 0;
-        int b = s.length();
-        while (a < b && isPySpace(s.charAt(a))) {
-            a++;
-        }
-        while (b > a && isPySpace(s.charAt(b - 1))) {
-            b--;
-        }
-        return s.substring(a, b);
-    }
-
-    /** {@code str.split(sep)} for a non-empty literal separator. */
-    static List<String> pySplit(String s, char sep) {
-        List<String> out = new ArrayList<>();
-        int from = 0;
-        while (true) {
-            int i = s.indexOf(sep, from);
-            if (i < 0) {
-                out.add(s.substring(from));
-                return out;
-            }
-            out.add(s.substring(from, i));
-            from = i + 1;
-        }
-    }
-
-    /** Reads the lines of a file as Python's text mode does: strict UTF-8, and \r\n, \r and \n end a line. */
-    static List<String> readLines(Path path) throws IOException {
-        List<String> lines = new ArrayList<>();
-        try (LineReader in = new LineReader(path)) {
-            for (String line = in.next(); line != null; line = in.next()) {
-                lines.add(line);
-            }
-        }
-        return lines;
-    }
-
-    /**
-     * Reads the lines of a file one at a time, as Python's text mode does: strict UTF-8, and \r\n, \r and \n end a
-     * line. The last line is returned only if it is not empty. A file of any size can be read.
-     */
-    static final class LineReader implements Closeable {
-        private final Reader reader;
-        private final char[] buffer = new char[1 << 16];
-        private int length;
-        private int position;
-        private final StringBuilder cur = new StringBuilder();
-
-        /**
-         * Opens a file.
-         *
-         * @param path the file
-         * @throws IOException if the file cannot be opened
-         */
-        LineReader(Path path) throws IOException {
-            this.reader = new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT));
-        }
-
-        /** Returns the next char, or -1 at the end of the file. */
-        private int read() throws IOException {
-            if (position == length) {
-                length = reader.read(buffer);
-                position = 0;
-                if (length <= 0) {
-                    length = 0;
-                    return -1;
-                }
-            }
-            return buffer[position++];
-        }
-
-        /** Returns the next char without taking it, or -1 at the end of the file. */
-        private int peek() throws IOException {
-            int c = read();
-            if (c >= 0) {
-                position--;
-            }
-            return c;
-        }
-
-        /**
-         * Returns the next line, without its end.
-         *
-         * @return the line, or null at the end of the file
-         * @throws IOException if the file cannot be read or is not valid UTF-8
-         */
-        String next() throws IOException {
-            cur.setLength(0);
-            while (true) {
-                int c = read();
-                if (c < 0) {
-                    return cur.length() > 0 ? cur.toString() : null;
-                }
-                if (c == '\r') {
-                    if (peek() == '\n') {
-                        read();
-                    }
-                    return cur.toString();
-                }
-                if (c == '\n') {
-                    return cur.toString();
-                }
-                cur.append((char) c);
-            }
-        }
-
-        @Override
-        public void close() throws IOException {
-            reader.close();
-        }
-    }
-
-    /**
-     * Reads the rows of a file one at a time, as {@link #rowsOf(Path)} reads them: the heading line and the lines that
-     * have no reading or no kanji text are passed over.
-     */
-    static final class RowReader implements Closeable {
-        private final LineReader lines;
-
-        /**
-         * Opens a file.
-         *
-         * @param path the file
-         * @throws IOException if the file cannot be opened
-         */
-        RowReader(Path path) throws IOException {
-            this.lines = new LineReader(path);
-        }
-
-        /**
-         * Returns the next row.
-         *
-         * @return the row, or null at the end of the file
-         * @throws IOException if the file cannot be read or is not valid UTF-8
-         */
-        Row next() throws IOException {
-            for (String line = lines.next(); line != null; line = lines.next()) {
-                List<String> columns = pySplit(line, '\t');
-                if (columns.size() < 2 || columns.get(0).equals("hiragana")) {
-                    continue;
-                }
-                String reading = pyStrip(columns.get(0));
-                String kanji = pyStrip(columns.get(1));
-                if (reading.isEmpty() || kanji.isEmpty()) {
-                    continue;
-                }
-                return new Row(reading, kanji, columns.size() > 2 ? columns.get(2) : "",
-                        columns.size() > 3 ? columns.get(3) : "", columns.size() > 4 && columns.get(4).equals("skip"));
-            }
-            return null;
-        }
-
-        @Override
-        public void close() throws IOException {
-            lines.close();
-        }
-    }
-
-    /**
-     * {@code rows_of}: the rows of a pairs file (reading with '|', kanji with '|', page, source, skip) in the order
-     * of the file; the heading line and the lines with no reading or no kanji text are left out.
-     *
-     * @param path the file
-     * @return the rows
-     * @throws IOException if the file cannot be read or is not valid UTF-8
-     */
-    public static List<Row> rowsOf(Path path) throws IOException {
-        List<Row> rows = new ArrayList<>();
-        try (RowReader in = new RowReader(path)) {
-            for (Row row = in.next(); row != null; row = in.next()) {
-                rows.add(row);
-            }
-        }
-        return rows;
-    }
-
-    /** Decides, from the chunk name and the row index, whether the text before the cursor is left empty. */
-    static boolean keepsContextEmpty(String chunkName, int index, int emptyPercent) {
-        return crc32(chunkName + ":" + index) % 100 < emptyPercent;
-    }
-
-    /** {@code cut_of}: the bunsetsu [start, end) to convert. */
-    static int[] cutOf(String chunkName, int index, int readings, int kanjis) {
-        if (readings != kanjis) {
-            return new int[] {0, kanjis};
-        }
-        PyRandom rng = new PyRandom(crc32("cut:" + chunkName + ":" + index));
-        int start = (int) rng.randrange(kanjis);
-        int end = (int) rng.randint(start + 1, kanjis);
-        return new int[] {start, end};
-    }
-
-    /** Returns true if the code points [from, to) are a non-empty run of hiragana or the long-vowel mark. */
-    static boolean isHiragana(int[] text, int from, int to) {
-        if (from >= to) {
-            return false;
-        }
-        for (int i = from; i < to; i++) {
-            int c = text[i];
-            if (!((c >= 0x3041 && c <= 0x3096) || c == 0x30fc)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** The number of kana tail code points shared by the reading and the kanji text (see partial_end_of). */
-    private static int kanaTail(int[] reading, int[] kanji) {
-        int common = 0;
-        int limit = Math.min(reading.length, kanji.length);
-        while (common < limit && reading[reading.length - 1 - common] == kanji[kanji.length - 1 - common]) {
-            common++;
-        }
-        int from = reading.length - common;
-        while (from < reading.length && !isHiragana(reading, from, reading.length)) {
-            from++;
-        }
-        return reading.length - from;
-    }
-
-    /** Builds a string from the code points [from, to). */
-    private static String str(int[] cps, int from, int to) {
-        return new String(cps, from, to - from);
-    }
-
-    /** {@code partial_end_of}: (reading, kanji) cut inside the kana tail, or null. */
-    static String[] partialEndOf(String reading, String kanji, String chunkName, int index) {
-        int[] r = reading.codePoints().toArray();
-        int[] k = kanji.codePoints().toArray();
-        int longest = Math.min(kanaTail(r, k), Math.min(r.length - 1, k.length - 1));
-        if (longest < 1) {
-            return null;
-        }
-        PyRandom rng = new PyRandom(crc32("partial:" + chunkName + ":" + index));
-        int c = (int) rng.randint(1, longest);
-        return new String[] {str(r, 0, r.length - c), str(k, 0, k.length - c)};
-    }
-
-    /** {@code partial_start_of}: (reading before, kanji before, the tail now to convert), or null. */
-    static String[] partialStartOf(String reading, String kanji, String chunkName, int index) {
-        int[] r = reading.codePoints().toArray();
-        int[] k = kanji.codePoints().toArray();
-        int longest = Math.min(kanaTail(r, k), Math.min(r.length - 1, k.length - 1));
-        if (longest < 1) {
-            return null;
-        }
-        PyRandom rng = new PyRandom(crc32("partialstart:" + chunkName + ":" + index));
-        int c = (int) rng.randint(1, longest);
-        return new String[] {str(r, 0, r.length - c), str(k, 0, k.length - c), str(r, r.length - c, r.length)};
-    }
-
-    /** {@code s[-n:]} for n &gt; 0, counted in code points. */
-    static String lastCodePoints(String s, long n) {
-        int count = s.codePointCount(0, s.length());
-        if (n >= count) {
-            return s;
-        }
-        return s.substring(s.offsetByCodePoints(0, count - (int) n));
-    }
-
-    /** Concatenates the parts [from, to) with no separator. */
-    private static String join(List<String> parts, int from, int to) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = from; i < to; i++) {
-            sb.append(parts.get(i));
-        }
-        return sb.toString();
-    }
-
-    /** Concatenates the parts [from, to) with {@code |} between them. */
-    private static String joinBar(List<String> parts, int from, int to) {
-        return String.join("|", parts.subList(from, to));
-    }
-
-    /** Compares by code point, as Python compares str. */
-    static int compareCodePoints(String a, String b) {
-        int i = 0;
-        int j = 0;
-        while (i < a.length() && j < b.length()) {
-            int x = a.codePointAt(i);
-            int y = b.codePointAt(j);
-            if (x != y) {
-                return Integer.compare(x, y);
-            }
-            i += Character.charCount(x);
-            j += Character.charCount(y);
-        }
-        return Integer.compare(a.length() - i, b.length() - j);
-    }
-
-    /** The counts of the rows written, printed at the end of a build. */
-    private static final class Counts {
-        final int[] chunks = new int[3];
-        final long[] rows = new long[3];
-        long withContext;
-        long cutInSentence;
-        long partialRows;
-        long partialStartRows;
-        long skippedRows;
-    }
-
     /** The names of the three splits, in the order of their index. */
     private static final String[] SPLITS = {"train", "valid", "test"};
+
+    private ContextDataBuilder() { }
 
     /**
      * The {@code main()} of the Python program, without the argument parsing: writes {@code train.tsv},
@@ -524,14 +140,43 @@ public final class ContextDataBuilder {
         printCounts(counts, o, stdout);
     }
 
+    /** Compares by code point, as Python compares str. */
+    static int compareCodePoints(String a, String b) {
+        int i = 0;
+        int j = 0;
+        while (i < a.length() && j < b.length()) {
+            int x = a.codePointAt(i);
+            int y = b.codePointAt(j);
+            if (x != y) {
+                return Integer.compare(x, y);
+            }
+            i += Character.charCount(x);
+            j += Character.charCount(y);
+        }
+        return Integer.compare(a.length() - i, b.length() - j);
+    }
+
     /**
-     * Returns whether a {@code source} column is the name of a chunk, such as {@code wiki_0000010.tsv}.
+     * Computes the CRC-32 of a string.
      *
-     * @param source the {@code source} column of a row
-     * @return {@code true} if it is the name of a chunk
+     * @param s the string, taken as UTF-8
+     * @return the CRC-32 value
      */
-    static boolean isChunkName(String source) {
-        return source.endsWith(".tsv");
+    public static long crc32(String s) {
+        CRC32 c = new CRC32();
+        c.update(s.getBytes(StandardCharsets.UTF_8));
+        return c.getValue();
+    }
+
+    /** {@code cut_of}: the bunsetsu [start, end) to convert. */
+    static int[] cutOf(String chunkName, int index, int readings, int kanjis) {
+        if (readings != kanjis) {
+            return new int[] {0, kanjis};
+        }
+        PyRandom rng = new PyRandom(crc32("cut:" + chunkName + ":" + index));
+        int start = (int) rng.randrange(kanjis);
+        int end = (int) rng.randint(start + 1, kanjis);
+        return new int[] {start, end};
     }
 
     /**
@@ -548,6 +193,219 @@ public final class ContextDataBuilder {
             }
         }
         throw new IllegalArgumentException("Not a split: " + split);
+    }
+
+    /**
+     * Returns whether a {@code source} column is the name of a chunk, such as {@code wiki_0000010.tsv}.
+     *
+     * @param source the {@code source} column of a row
+     * @return {@code true} if it is the name of a chunk
+     */
+    static boolean isChunkName(String source) {
+        return source.endsWith(".tsv");
+    }
+
+    /** Returns true if the code points [from, to) are a non-empty run of hiragana or the long-vowel mark. */
+    static boolean isHiragana(int[] text, int from, int to) {
+        if (from >= to) {
+            return false;
+        }
+        for (int i = from; i < to; i++) {
+            int c = text[i];
+            if (!((c >= 0x3041 && c <= 0x3096) || c == 0x30fc)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Python's {@code str.isspace()} for one char (all of them are in the BMP). */
+    static boolean isPySpace(char c) {
+        return (c >= 0x09 && c <= 0x0d) || (c >= 0x1c && c <= 0x20) || c == 0x85 || c == 0xa0 || c == 0x1680
+                || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f
+                || c == 0x3000;
+    }
+
+    /** Concatenates the parts [from, to) with no separator. */
+    private static String join(List<String> parts, int from, int to) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < to; i++) {
+            sb.append(parts.get(i));
+        }
+        return sb.toString();
+    }
+
+    /** Concatenates the parts [from, to) with {@code |} between them. */
+    private static String joinBar(List<String> parts, int from, int to) {
+        return String.join("|", parts.subList(from, to));
+    }
+
+    /** The number of kana tail code points shared by the reading and the kanji text (see partial_end_of). */
+    private static int kanaTail(int[] reading, int[] kanji) {
+        int common = 0;
+        int limit = Math.min(reading.length, kanji.length);
+        while (common < limit && reading[reading.length - 1 - common] == kanji[kanji.length - 1 - common]) {
+            common++;
+        }
+        int from = reading.length - common;
+        while (from < reading.length && !isHiragana(reading, from, reading.length)) {
+            from++;
+        }
+        return reading.length - from;
+    }
+
+    /** Decides, from the chunk name and the row index, whether the text before the cursor is left empty. */
+    static boolean keepsContextEmpty(String chunkName, int index, int emptyPercent) {
+        return crc32(chunkName + ":" + index) % 100 < emptyPercent;
+    }
+
+    /** {@code s[-n:]} for n &gt; 0, counted in code points. */
+    static String lastCodePoints(String s, long n) {
+        int count = s.codePointCount(0, s.length());
+        if (n >= count) {
+            return s;
+        }
+        return s.substring(s.offsetByCodePoints(0, count - (int) n));
+    }
+
+    /** {@code partial_end_of}: (reading, kanji) cut inside the kana tail, or null. */
+    static String[] partialEndOf(String reading, String kanji, String chunkName, int index) {
+        int[] r = reading.codePoints().toArray();
+        int[] k = kanji.codePoints().toArray();
+        int longest = Math.min(kanaTail(r, k), Math.min(r.length - 1, k.length - 1));
+        if (longest < 1) {
+            return null;
+        }
+        PyRandom rng = new PyRandom(crc32("partial:" + chunkName + ":" + index));
+        int c = (int) rng.randint(1, longest);
+        return new String[] {str(r, 0, r.length - c), str(k, 0, k.length - c)};
+    }
+
+    /** {@code partial_start_of}: (reading before, kanji before, the tail now to convert), or null. */
+    static String[] partialStartOf(String reading, String kanji, String chunkName, int index) {
+        int[] r = reading.codePoints().toArray();
+        int[] k = kanji.codePoints().toArray();
+        int longest = Math.min(kanaTail(r, k), Math.min(r.length - 1, k.length - 1));
+        if (longest < 1) {
+            return null;
+        }
+        PyRandom rng = new PyRandom(crc32("partialstart:" + chunkName + ":" + index));
+        int c = (int) rng.randint(1, longest);
+        return new String[] {str(r, 0, r.length - c), str(k, 0, k.length - c), str(r, r.length - c, r.length)};
+    }
+
+    /**
+     * Prints the counts of the rows written.
+     *
+     * @param counts the counts
+     * @param o      the options
+     * @param stdout where the counts are printed
+     */
+    private static void printCounts(Counts counts, Options o, PrintStream stdout) {
+        long total = counts.rows[0] + counts.rows[1] + counts.rows[2];
+        for (int i = 0; i < 3; i++) {
+            stdout.print(SPLITS[i] + ": " + counts.chunks[i] + " chunks, " + counts.rows[i] + " rows\n");
+        }
+        stdout.print("rows marked skip (text before the cursor only): " + counts.skippedRows + "\n");
+        if (o.contextChars > 0) {
+            stdout.print("rows with a non-empty text before the cursor: " + counts.withContext + " of " + total + "\n");
+            stdout.print("rows that start inside the sentence: " + counts.cutInSentence + " of " + total + "\n");
+            stdout.print("rows that stop inside the kana tail of the last bunsetsu: " + counts.partialRows + "\n");
+            stdout.print("rows that start inside the kana tail of the bunsetsu before: " + counts.partialStartRows
+                    + "\n");
+        }
+        stdout.flush();
+    }
+
+    /** {@code str.split(sep)} for a non-empty literal separator. */
+    static List<String> pySplit(String s, char sep) {
+        List<String> out = new ArrayList<>();
+        int from = 0;
+        while (true) {
+            int i = s.indexOf(sep, from);
+            if (i < 0) {
+                out.add(s.substring(from));
+                return out;
+            }
+            out.add(s.substring(from, i));
+            from = i + 1;
+        }
+    }
+
+    /** Python's {@code str.strip()}. */
+    static String pyStrip(String s) {
+        int a = 0;
+        int b = s.length();
+        while (a < b && isPySpace(s.charAt(a))) {
+            a++;
+        }
+        while (b > a && isPySpace(s.charAt(b - 1))) {
+            b--;
+        }
+        return s.substring(a, b);
+    }
+
+    /** Reads the lines of a file as Python's text mode does: strict UTF-8, and \r\n, \r and \n end a line. */
+    static List<String> readLines(Path path) throws IOException {
+        List<String> lines = new ArrayList<>();
+        try (LineReader in = new LineReader(path)) {
+            for (String line = in.next(); line != null; line = in.next()) {
+                lines.add(line);
+            }
+        }
+        return lines;
+    }
+
+    /**
+     * {@code rows_of}: the rows of a pairs file (reading with '|', kanji with '|', page, source, skip) in the order
+     * of the file; the heading line and the lines with no reading or no kanji text are left out.
+     *
+     * @param path the file
+     * @return the rows
+     * @throws IOException if the file cannot be read or is not valid UTF-8
+     */
+    public static List<Row> rowsOf(Path path) throws IOException {
+        List<Row> rows = new ArrayList<>();
+        try (RowReader in = new RowReader(path)) {
+            for (Row row = in.next(); row != null; row = in.next()) {
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * Decides the split of a chunk from the CRC-32 of its name.
+     *
+     * @param chunkName    the chunk file name
+     * @param validPercent the percentage of chunks for the valid split
+     * @param testPercent  the percentage of chunks for the test split
+     * @return {@code valid}, {@code test} or {@code train}
+     */
+    public static String splitOf(String chunkName, int validPercent, int testPercent) {
+        long bucket = crc32(chunkName) % 100;
+        if (bucket < validPercent) {
+            return "valid";
+        }
+        if (bucket < (long) validPercent + testPercent) {
+            return "test";
+        }
+        return "train";
+    }
+
+    /** Builds a string from the code points [from, to). */
+    private static String str(int[] cps, int from, int to) {
+        return new String(cps, from, to - from);
+    }
+
+    /** Converts the katakana of a text (ァ to ヶ) to hiragana and leaves other characters as they are. */
+    public static String toHiragana(String text) {
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            sb.append(c >= 'ァ' && c <= 'ヶ' ? (char) (c - 0x60) : c);
+        }
+        return sb.toString();
     }
 
     /**
@@ -649,26 +507,167 @@ public final class ContextDataBuilder {
         }
     }
 
+    /** The options of the Python program, with the same defaults. */
+    public static final class Options {
+        /** The percentage of chunks assigned to the valid split. */
+        public int validPercent = 1;
+        /** The percentage of chunks assigned to the test split. */
+        public int testPercent = 1;
+        /** The maximum number of characters of text before the cursor; 0 writes plain reading/kanji rows. */
+        public int contextChars = 0;
+        /** The percentage of rows whose text before the cursor is deliberately left empty. */
+        public int emptyPercent = 20;
+        /** The percentage of rows that also get a twin row stopping inside the kana tail of the last bunsetsu. */
+        public int partialEndPercent = 0;
+        /** The percentage of rows that also get a twin row starting inside the kana tail of the bunsetsu before. */
+        public int partialStartPercent = 0;
+        /** The chunk-name prefixes whose pages are separate documents (the text before the cursor resets per page). */
+        public List<String> pageIsDocument = new ArrayList<>(List.of("fw_"));
+        /** If true, the katakana of the reading are converted to hiragana. */
+        public boolean hiraganaSource = false;
+    }
+
     /**
-     * Prints the counts of the rows written.
+     * One row of a pairs file.
      *
-     * @param counts the counts
-     * @param o      the options
-     * @param stdout where the counts are printed
+     * @param reading the reading, with {@code |} between the bunsetsu
+     * @param kanji   the kanji text, with {@code |} between the bunsetsu
+     * @param page    column 3, the page number in the chunk
+     * @param source  column 4, the chunk the row was made from, such as {@code wiki_0000010.tsv}; empty if absent
+     * @param skip    true if column 5 is {@code skip}: the row is used only as the text before the cursor
      */
-    private static void printCounts(Counts counts, Options o, PrintStream stdout) {
-        long total = counts.rows[0] + counts.rows[1] + counts.rows[2];
-        for (int i = 0; i < 3; i++) {
-            stdout.print(SPLITS[i] + ": " + counts.chunks[i] + " chunks, " + counts.rows[i] + " rows\n");
+    public record Row(String reading, String kanji, String page, String source, boolean skip) { }
+
+    /**
+     * Reads the lines of a file one at a time, as Python's text mode does: strict UTF-8, and \r\n, \r and \n end a
+     * line. The last line is returned only if it is not empty. A file of any size can be read.
+     */
+    static final class LineReader implements Closeable {
+        private final Reader reader;
+        private final char[] buffer = new char[1 << 16];
+        private int length;
+        private int position;
+        private final StringBuilder cur = new StringBuilder();
+
+        /**
+         * Opens a file.
+         *
+         * @param path the file
+         * @throws IOException if the file cannot be opened
+         */
+        LineReader(Path path) throws IOException {
+            this.reader = new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT));
         }
-        stdout.print("rows marked skip (text before the cursor only): " + counts.skippedRows + "\n");
-        if (o.contextChars > 0) {
-            stdout.print("rows with a non-empty text before the cursor: " + counts.withContext + " of " + total + "\n");
-            stdout.print("rows that start inside the sentence: " + counts.cutInSentence + " of " + total + "\n");
-            stdout.print("rows that stop inside the kana tail of the last bunsetsu: " + counts.partialRows + "\n");
-            stdout.print("rows that start inside the kana tail of the bunsetsu before: " + counts.partialStartRows
-                    + "\n");
+
+        @Override
+        public void close() throws IOException {
+            reader.close();
         }
-        stdout.flush();
+
+        /**
+         * Returns the next line, without its end.
+         *
+         * @return the line, or null at the end of the file
+         * @throws IOException if the file cannot be read or is not valid UTF-8
+         */
+        String next() throws IOException {
+            cur.setLength(0);
+            while (true) {
+                int c = read();
+                if (c < 0) {
+                    return cur.length() > 0 ? cur.toString() : null;
+                }
+                if (c == '\r') {
+                    if (peek() == '\n') {
+                        read();
+                    }
+                    return cur.toString();
+                }
+                if (c == '\n') {
+                    return cur.toString();
+                }
+                cur.append((char) c);
+            }
+        }
+
+        /** Returns the next char without taking it, or -1 at the end of the file. */
+        private int peek() throws IOException {
+            int c = read();
+            if (c >= 0) {
+                position--;
+            }
+            return c;
+        }
+
+        /** Returns the next char, or -1 at the end of the file. */
+        private int read() throws IOException {
+            if (position == length) {
+                length = reader.read(buffer);
+                position = 0;
+                if (length <= 0) {
+                    length = 0;
+                    return -1;
+                }
+            }
+            return buffer[position++];
+        }
+    }
+
+    /**
+     * Reads the rows of a file one at a time, as {@link #rowsOf(Path)} reads them: the heading line and the lines that
+     * have no reading or no kanji text are passed over.
+     */
+    static final class RowReader implements Closeable {
+        private final LineReader lines;
+
+        /**
+         * Opens a file.
+         *
+         * @param path the file
+         * @throws IOException if the file cannot be opened
+         */
+        RowReader(Path path) throws IOException {
+            this.lines = new LineReader(path);
+        }
+
+        @Override
+        public void close() throws IOException {
+            lines.close();
+        }
+
+        /**
+         * Returns the next row.
+         *
+         * @return the row, or null at the end of the file
+         * @throws IOException if the file cannot be read or is not valid UTF-8
+         */
+        Row next() throws IOException {
+            for (String line = lines.next(); line != null; line = lines.next()) {
+                List<String> columns = pySplit(line, '\t');
+                if (columns.size() < 2 || columns.get(0).equals("hiragana")) {
+                    continue;
+                }
+                String reading = pyStrip(columns.get(0));
+                String kanji = pyStrip(columns.get(1));
+                if (reading.isEmpty() || kanji.isEmpty()) {
+                    continue;
+                }
+                return new Row(reading, kanji, columns.size() > 2 ? columns.get(2) : "",
+                        columns.size() > 3 ? columns.get(3) : "", columns.size() > 4 && columns.get(4).equals("skip"));
+            }
+            return null;
+        }
+    }
+
+    /** The counts of the rows written, printed at the end of a build. */
+    private static final class Counts {
+        final int[] chunks = new int[3];
+        final long[] rows = new long[3];
+        long withContext;
+        long cutInSentence;
+        long partialRows;
+        long partialStartRows;
+        long skippedRows;
     }
 }

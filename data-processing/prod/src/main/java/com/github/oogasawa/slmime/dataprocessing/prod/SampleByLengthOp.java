@@ -23,20 +23,8 @@ import java.util.stream.Stream;
  * exit status is 1.
  */
 public final class SampleByLengthOp implements Operation {
-
     /** The names of the six bands of reading length, in band index order. */
     static final String[] BAND_NAMES = {"<20", "20-29", "30-39", "40-49", "50-59", "60+"};
-
-    @Override
-    public String name() {
-        return "sample-by-length";
-    }
-
-    @Override
-    public String usage() {
-        return "REFERENCE.tsv INPUT_DIR OUT.tsv [--seed N] [--min-rows N]  chooses rows of INPUT_DIR/*_pairs.tsv"
-                + " with the reference's share of rows per band of reading length";
-    }
 
     /** The band index of a row: its reading (first column) without '|', counted in code points. */
     static int band(String line) {
@@ -50,6 +38,11 @@ public final class SampleByLengthOp implements Operation {
             return 5;
         }
         return length / 10 - 1;
+    }
+
+    @Override
+    public String name() {
+        return "sample-by-length";
     }
 
     @Override
@@ -164,5 +157,11 @@ public final class SampleByLengthOp implements Operation {
         Files.write(output, outLines, StandardCharsets.UTF_8);
         report.println("wrote " + chosen.size() + " rows to " + output + " (seed " + seed + ")");
         return 0;
+    }
+
+    @Override
+    public String usage() {
+        return "REFERENCE.tsv INPUT_DIR OUT.tsv [--seed N] [--min-rows N]  chooses rows of INPUT_DIR/*_pairs.tsv"
+                + " with the reference's share of rows per band of reading length";
     }
 }

@@ -26,11 +26,13 @@ import org.apache.parquet.format.Util;
  * data pages of versions 1 and 2; codecs UNCOMPRESSED, GZIP and ZSTD. Anything else is an error, never a guess.
  */
 public final class ParquetStrings {
-
     /** The file, read by byte ranges. */
     private final RangeSource source;
     /** The footer of the file. */
     private final FileMetaData meta;
+
+    /** Whether the column being read is optional (has definition levels); set by {@code readChunk}. */
+    private boolean optional = true;
 
     /**
      * Reads the footer of the file.
@@ -59,28 +61,68 @@ public final class ParquetStrings {
         this.meta = Util.readFileMetaData(new ByteArrayInputStream(footer));
     }
 
+    private static byte[] decompress(CompressionCodec codec, byte[] body, int uncompressed) throws IOException {
+        switch (codec) {
+            case UNCOMPRESSED:
+                return body;
+            case ZSTD: {
+                byte[] out = new byte[uncompressed];
+                long n = Zstd.decompressByteArray(out, 0, uncompressed, body, 0, body.length);
+                if (Zstd.isError(n) || n != uncompressed) {
+                    throw new IOException("zstd decompression failed");
+                }
+                return out;
+            }
+            case GZIP:
+                try (GZIPInputStream g = new GZIPInputStream(new ByteArrayInputStream(body))) {
+                    return g.readNBytes(uncompressed);
+                }
+            default:
+                throw new IOException("unsupported compression " + codec);
+        }
+    }
+
+    /**
+     * Reads the definition levels (0 or 1) of an optional column into {@code present}. For a data page of version 1 the
+     * levels have a 4-byte length in front; for version 2 their length is given. A required column has none: then
+     * every value is present.
+     */
+    private int definitionLevels(byte[] raw, int pos, int n, boolean[] present, boolean v1, int v2Len) throws IOException {
+        if (!optional) {
+            java.util.Arrays.fill(present, true);
+            return pos;
+        }
+        int len;
+        int from;
+        if (v1) {
+            len = ByteBuffer.wrap(raw, pos, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
+            from = pos + 4;
+        } else {
+            len = v2Len;
+            from = pos;
+        }
+        RleReader r = new RleReader(raw, from, from + len, 1);
+        for (int i = 0; i < n; i++) {
+            present[i] = r.next() == 1;
+        }
+        return from + len;
+    }
+
     /** The number of row groups ({@code num_row_groups}). */
     public int numRowGroups() {
         return meta.getRow_groups().size();
     }
 
-    /**
-     * Reads the values of one column of one row group; null where the value is null.
-     *
-     * @param rowGroup the index of the row group in file order
-     * @param column   the name of a top-level column
-     * @throws IOException if the column is missing or its encoding is not supported
-     */
-    public String[] readColumn(int rowGroup, String column) throws IOException {
-        RowGroup rg = meta.getRow_groups().get(rowGroup);
-        List<org.apache.parquet.format.ColumnChunk> chunks = rg.getColumns();
-        for (org.apache.parquet.format.ColumnChunk chunk : chunks) {
-            ColumnMetaData cm = chunk.getMeta_data();
-            if (cm.getPath_in_schema().size() == 1 && cm.getPath_in_schema().get(0).equals(column)) {
-                return readChunk(cm, (int) rg.getNum_rows());
-            }
+    private static String[] plainStrings(byte[] raw, int n) throws IOException {
+        ByteBuffer b = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
+        String[] out = new String[n];
+        for (int i = 0; i < n; i++) {
+            int len = b.getInt();
+            byte[] s = new byte[len];
+            b.get(s);
+            out[i] = PyText.decodeUtf8(s);
         }
-        throw new IOException("no column " + column);
+        return out;
     }
 
     private String[] readChunk(ColumnMetaData cm, int numRows) throws IOException {
@@ -153,33 +195,23 @@ public final class ParquetStrings {
     }
 
     /**
-     * Reads the definition levels (0 or 1) of an optional column into {@code present}. For a data page of version 1 the
-     * levels have a 4-byte length in front; for version 2 their length is given. A required column has none: then
-     * every value is present.
+     * Reads the values of one column of one row group; null where the value is null.
+     *
+     * @param rowGroup the index of the row group in file order
+     * @param column   the name of a top-level column
+     * @throws IOException if the column is missing or its encoding is not supported
      */
-    private int definitionLevels(byte[] raw, int pos, int n, boolean[] present, boolean v1, int v2Len) throws IOException {
-        if (!optional) {
-            java.util.Arrays.fill(present, true);
-            return pos;
+    public String[] readColumn(int rowGroup, String column) throws IOException {
+        RowGroup rg = meta.getRow_groups().get(rowGroup);
+        List<org.apache.parquet.format.ColumnChunk> chunks = rg.getColumns();
+        for (org.apache.parquet.format.ColumnChunk chunk : chunks) {
+            ColumnMetaData cm = chunk.getMeta_data();
+            if (cm.getPath_in_schema().size() == 1 && cm.getPath_in_schema().get(0).equals(column)) {
+                return readChunk(cm, (int) rg.getNum_rows());
+            }
         }
-        int len;
-        int from;
-        if (v1) {
-            len = ByteBuffer.wrap(raw, pos, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
-            from = pos + 4;
-        } else {
-            len = v2Len;
-            from = pos;
-        }
-        RleReader r = new RleReader(raw, from, from + len, 1);
-        for (int i = 0; i < n; i++) {
-            present[i] = r.next() == 1;
-        }
-        return from + len;
+        throw new IOException("no column " + column);
     }
-
-    /** Whether the column being read is optional (has definition levels); set by {@code readChunk}. */
-    private boolean optional = true;
 
     private int values(Encoding enc, byte[] raw, int pos, int end, boolean[] present, String[] dictionary,
             String[] result, int filled) throws IOException {
@@ -216,39 +248,6 @@ public final class ParquetStrings {
             default -> throw new IOException("unsupported encoding " + enc);
         }
         return filled;
-    }
-
-    private static String[] plainStrings(byte[] raw, int n) throws IOException {
-        ByteBuffer b = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-        String[] out = new String[n];
-        for (int i = 0; i < n; i++) {
-            int len = b.getInt();
-            byte[] s = new byte[len];
-            b.get(s);
-            out[i] = PyText.decodeUtf8(s);
-        }
-        return out;
-    }
-
-    private static byte[] decompress(CompressionCodec codec, byte[] body, int uncompressed) throws IOException {
-        switch (codec) {
-            case UNCOMPRESSED:
-                return body;
-            case ZSTD: {
-                byte[] out = new byte[uncompressed];
-                long n = Zstd.decompressByteArray(out, 0, uncompressed, body, 0, body.length);
-                if (Zstd.isError(n) || n != uncompressed) {
-                    throw new IOException("zstd decompression failed");
-                }
-                return out;
-            }
-            case GZIP:
-                try (GZIPInputStream g = new GZIPInputStream(new ByteArrayInputStream(body))) {
-                    return g.readNBytes(uncompressed);
-                }
-            default:
-                throw new IOException("unsupported compression " + codec);
-        }
     }
 
     /** The hybrid run-length / bit-packed encoding of Parquet. */

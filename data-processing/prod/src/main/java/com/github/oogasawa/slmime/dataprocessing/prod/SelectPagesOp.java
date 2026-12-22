@@ -13,49 +13,6 @@ import java.util.List;
  * {@code fineweb/make_chunks.py}.
  */
 public final class SelectPagesOp implements Operation {
-
-    @Override
-    public String name() {
-        return "select-pages";
-    }
-
-    @Override
-    public String usage() {
-        return "select [TARGET]  (reads sim/pairs, newfw and ~/works/kana-kanji-ime/{run_u1/pairs,run_u12/clean2}; "
-                + "writes select_P.json and select_pages.tsv in the current directory) | "
-                + "chunks OUT_DIR [--revision main] [--row-groups-per-file 3] [--seed 1] [--run-length 10] "
-                + "[--chunk-sentences 450] [--target-sentences 3300000] [--max-files N] [--first-chunk N] "
-                + "[--exclude DIR] [--local-dir DIR --local-commit SHA]";
-    }
-
-    @Override
-    public int run(String[] args) throws Exception {
-        if (args.length == 0) {
-            System.err.println("usage: select-pages " + usage());
-            return 2;
-        }
-        String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
-        switch (args[0]) {
-            case "select":
-                return select(rest);
-            case "chunks":
-                return chunks(rest);
-            default:
-                System.err.println("usage: select-pages " + usage());
-                return 2;
-        }
-    }
-
-    private static int select(String[] args) throws Exception {
-        int target = args.length > 0 ? Integer.parseInt(args[0]) : 650;
-        Path home = Path.of(System.getProperty("user.home"));
-        Path base = home.resolve("works/kana-kanji-ime");
-        new SelectPages(Path.of("sim/pairs"), Path.of("newfw"),
-                List.of(base.resolve("run_u1/pairs"), base.resolve("run_u12/clean2")), Path.of(""), System.out)
-                .run(target);
-        return 0;
-    }
-
     private static int chunks(String[] args) throws Exception {
         MakeChunks.Config cfg = new MakeChunks.Config();
         String localDir = null;
@@ -110,5 +67,47 @@ public final class SelectPagesOp implements Operation {
                 : new HfDatasetSource(MakeChunks.REPO_ID, MakeChunks.DATA_DIR);
         new MakeChunks(cfg, source, System.out, System.err).run();
         return 0;
+    }
+
+    @Override
+    public String name() {
+        return "select-pages";
+    }
+
+    @Override
+    public int run(String[] args) throws Exception {
+        if (args.length == 0) {
+            System.err.println("usage: select-pages " + usage());
+            return 2;
+        }
+        String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
+        switch (args[0]) {
+            case "select":
+                return select(rest);
+            case "chunks":
+                return chunks(rest);
+            default:
+                System.err.println("usage: select-pages " + usage());
+                return 2;
+        }
+    }
+
+    private static int select(String[] args) throws Exception {
+        int target = args.length > 0 ? Integer.parseInt(args[0]) : 650;
+        Path home = Path.of(System.getProperty("user.home"));
+        Path base = home.resolve("works/kana-kanji-ime");
+        new SelectPages(Path.of("sim/pairs"), Path.of("newfw"),
+                List.of(base.resolve("run_u1/pairs"), base.resolve("run_u12/clean2")), Path.of(""), System.out)
+                .run(target);
+        return 0;
+    }
+
+    @Override
+    public String usage() {
+        return "select [TARGET]  (reads sim/pairs, newfw and ~/works/kana-kanji-ime/{run_u1/pairs,run_u12/clean2}; "
+                + "writes select_P.json and select_pages.tsv in the current directory) | "
+                + "chunks OUT_DIR [--revision main] [--row-groups-per-file 3] [--seed 1] [--run-length 10] "
+                + "[--chunk-sentences 450] [--target-sentences 3300000] [--max-files N] [--first-chunk N] "
+                + "[--exclude DIR] [--local-dir DIR --local-commit SHA]";
     }
 }

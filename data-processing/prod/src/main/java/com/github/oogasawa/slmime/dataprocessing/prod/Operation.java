@@ -5,13 +5,12 @@ package com.github.oogasawa.slmime.dataprocessing.prod;
  * replaces.
  */
 public interface Operation {
-
     /** The name given on the command line. */
     String name();
 
-    /** One line that says what the operation reads and writes. */
-    String usage();
-
     /** Runs the operation. Returns the process exit status. */
     int run(String[] args) throws Exception;
+
+    /** One line that says what the operation reads and writes. */
+    String usage();
 }

@@ -10,12 +10,6 @@ import java.util.List;
 public final class BuildContextDataOp implements Operation {
     @Override public String name() { return "build-context-data"; }
 
-    @Override public String usage() {
-        return "pairs_dir out_dir [--valid-percent N] [--test-percent N] [--context-chars N] [--empty-percent N] "
-                + "[--partial-end-percent N] [--partial-start-percent N] [--page-is-document PREFIX...] "
-                + "[--hiragana-source]  (reads <chunk>_pairs.tsv, writes train.tsv valid.tsv test.tsv)";
-    }
-
     @Override public int run(String[] args) throws Exception {
         ContextDataBuilder.Options o = new ContextDataBuilder.Options();
         List<String> positional = new ArrayList<>();
@@ -71,6 +65,12 @@ public final class BuildContextDataOp implements Operation {
         // the statistics lines are ASCII, so the default stdout encoding does not matter
         ContextDataBuilder.build(Path.of(positional.get(0)), Path.of(positional.get(1)), o, System.out);
         return 0;
+    }
+
+    @Override public String usage() {
+        return "pairs_dir out_dir [--valid-percent N] [--test-percent N] [--context-chars N] [--empty-percent N] "
+                + "[--partial-end-percent N] [--partial-start-percent N] [--page-is-document PREFIX...] "
+                + "[--hiragana-source]  (reads <chunk>_pairs.tsv, writes train.tsv valid.tsv test.tsv)";
     }
 
     private int usageError(String message) {

@@ -20,20 +20,9 @@ import java.math.RoundingMode;
  * per sentence) or 1 decimal (shares).
  */
 public final class ReadingBands {
-
     private static final long[][] BANDS = {{20, 29}, {30, 39}, {40, 49}, {50, 59}, {60, 1_000_000_000L}};
 
     private ReadingBands() {
-    }
-
-    /** The number of bands (readings under 20 code points belong to none). */
-    public static int count() {
-        return BANDS.length;
-    }
-
-    /** The name of band {@code index}: {@code 20-29}, {@code 30-39}, {@code 40-49}, {@code 50-59} or {@code 60+}. */
-    public static String label(int index) {
-        return BANDS[index][1] > 100_000_000L ? BANDS[index][0] + "+" : BANDS[index][0] + "-" + BANDS[index][1];
     }
 
     /**
@@ -50,6 +39,21 @@ public final class ReadingBands {
         return -1;
     }
 
+    /** The number of bands (readings under 20 code points belong to none). */
+    public static int count() {
+        return BANDS.length;
+    }
+
+    /** Python {@code format(x, '.Nf')}: the exact binary value rounded half to even. */
+    public static String fixed(double x, int digits) {
+        return new BigDecimal(x).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
+    }
+
+    /** The name of band {@code index}: {@code 20-29}, {@code 30-39}, {@code 40-49}, {@code 50-59} or {@code 60+}. */
+    public static String label(int index) {
+        return BANDS[index][1] > 100_000_000L ? BANDS[index][0] + "+" : BANDS[index][0] + "-" + BANDS[index][1];
+    }
+
     /**
      * The number of opcodes other than {@code equal} that turn the reference into the output (Python:
      * {@code places()}). Both texts are given without the bunsetsu marks.
@@ -62,10 +66,5 @@ public final class ReadingBands {
             }
         }
         return n;
-    }
-
-    /** Python {@code format(x, '.Nf')}: the exact binary value rounded half to even. */
-    public static String fixed(double x, int digits) {
-        return new BigDecimal(x).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
     }
 }

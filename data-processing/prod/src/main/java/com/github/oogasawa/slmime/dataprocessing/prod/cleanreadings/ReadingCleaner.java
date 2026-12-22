@@ -19,37 +19,6 @@ import java.util.Set;
 
 /** Port of {@code prep/clean_readings.py}: the per-chunk cleaning ({@code clean_file}, {@code sudachi_readings}). */
 public final class ReadingCleaner {
-
-    /** One replaced reading: chunk, row, bunsetsu, old reading, new reading, kanji. */
-    public record Change(String chunk, int row, int bunsetsu, String oldReading, String newReading, String text) {
-        /**
-         * Formats the change as one tab-separated line.
-         *
-         * @return the line, ending with a newline
-         */
-        public String line() {
-            return String.join("\t", chunk, Integer.toString(row), Integer.toString(bunsetsu), oldReading,
-                    newReading, text) + "\n";
-        }
-    }
-
-    /**
-     * Makes the counts of one chunk, all zero, in the key order of the Python dict.
-     *
-     * @return the counts
-     */
-    public static Map<String, Long> newCounts() {
-        Map<String, Long> counts = new LinkedHashMap<>();
-        for (String key : List.of("rows", "bunsetsu", "ng", "fixed", "rows_changed", "rows_skipped")) {
-            counts.put(key, 0L);
-        }
-        return counts;
-    }
-
-    /** The outcome of cleaning one file: its counts and the readings that were replaced. */
-    public record Result(Map<String, Long> counts, List<Change> changes) {
-    }
-
     /** The readings of each kanji code point. */
     private final Map<Integer, Set<Reading>> readings;
     /** The readings of each word. */
@@ -68,118 +37,6 @@ public final class ReadingCleaner {
         this.readings = readings;
         this.words = words;
         this.segmenter = segmenter;
-    }
-
-    /** Whether the reading can be made from the text, by the tables of this cleaner. */
-    private boolean readable(String text, String reading) {
-        return Checker.readable(text, reading, readings, words);
-    }
-
-    /**
-     * The reading of every bunsetsu by Sudachi, from the whole sentence; null where a word crosses a border of the
-     * bunsetsu or has no reading. Words without kanji are written as they stand.
-     */
-    List<String> sudachiReadings(List<String> texts) {
-        StringBuilder joined = new StringBuilder();
-        int n = texts.size();
-        int[] ends = new int[n];
-        for (int i = 0; i < n; i++) {
-            joined.append(texts.get(i));
-            ends[i] = joined.length();
-        }
-        String sentence = joined.toString();
-        List<StringBuilder> pieces = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            pieces.add(new StringBuilder());
-        }
-        boolean[] broken = new boolean[n];
-        List<Segmenter.Token> tokens;
-        try {
-            tokens = segmenter.tokenize(sentence);
-        } catch (IllegalStateException e) {
-            // Sudachi cannot build a lattice for some symbol runs (e.g. "( ˘ω˘ )"); no bunsetsu gets a reading
-            List<String> none = new ArrayList<>(n);
-            for (int i = 0; i < n; i++) {
-                none.add(null);
-            }
-            return none;
-        }
-        int bunsetsu = 0;
-        for (Segmenter.Token m : tokens) {
-            int begin = m.begin();
-            int end = m.end();
-            String surface = m.surface();
-            while (bunsetsu < n && begin >= ends[bunsetsu]) {
-                bunsetsu++;
-            }
-            if (bunsetsu >= n) {
-                break;
-            }
-            if (end > ends[bunsetsu]) {
-                // a word over the border: neither bunsetsu gets a reading
-                broken[bunsetsu] = true;
-                int last = bunsetsu;
-                while (last < n && end > ends[last]) {
-                    last++;
-                    if (last < n) {
-                        broken[last] = true;
-                    }
-                }
-                continue;
-            }
-            if (Checker.hasKanji(surface)) {
-                String reading = Checker.hiragana(m.readingForm());
-                if (Checker.hasKanji(reading) || reading.isEmpty()) {
-                    broken[bunsetsu] = true;
-                    continue;
-                }
-                pieces.get(bunsetsu).append(reading);
-            } else {
-                pieces.get(bunsetsu).append(surface);
-            }
-        }
-        List<String> result = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            result.add(broken[i] ? null : pieces.get(i).toString());
-        }
-        return result;
-    }
-
-    /** Reads the lines of a file as Python's text mode does: strict UTF-8, universal newlines; lines keep "\n". */
-    static List<String> readLines(Path path) throws IOException {
-        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        String content;
-        try {
-            content = decoder.decode(ByteBuffer.wrap(Files.readAllBytes(path))).toString();
-        } catch (CharacterCodingException e) {
-            throw new IOException("not valid UTF-8: " + path, e);
-        }
-        content = content.replace("\r\n", "\n").replace('\r', '\n');
-        List<String> lines = new ArrayList<>();
-        int from = 0;
-        while (from < content.length()) {
-            int nl = content.indexOf('\n', from);
-            int to = nl < 0 ? content.length() : nl + 1;
-            lines.add(content.substring(from, to));
-            from = to;
-        }
-        return lines;
-    }
-
-    /** Python's {@code str.split(sep)} for a one-character separator. */
-    private static List<String> split(String s, char separator) {
-        List<String> parts = new ArrayList<>();
-        int from = 0;
-        while (true) {
-            int at = s.indexOf(separator, from);
-            if (at < 0) {
-                parts.add(s.substring(from));
-                return parts;
-            }
-            parts.add(s.substring(from, at));
-            from = at + 1;
-        }
     }
 
     /**
@@ -260,6 +117,148 @@ public final class ReadingCleaner {
             }
         }
         return new Result(counts, changes);
+    }
+
+    /**
+     * Makes the counts of one chunk, all zero, in the key order of the Python dict.
+     *
+     * @return the counts
+     */
+    public static Map<String, Long> newCounts() {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String key : List.of("rows", "bunsetsu", "ng", "fixed", "rows_changed", "rows_skipped")) {
+            counts.put(key, 0L);
+        }
+        return counts;
+    }
+
+    /** Whether the reading can be made from the text, by the tables of this cleaner. */
+    private boolean readable(String text, String reading) {
+        return Checker.readable(text, reading, readings, words);
+    }
+
+    /** Reads the lines of a file as Python's text mode does: strict UTF-8, universal newlines; lines keep "\n". */
+    static List<String> readLines(Path path) throws IOException {
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        String content;
+        try {
+            content = decoder.decode(ByteBuffer.wrap(Files.readAllBytes(path))).toString();
+        } catch (CharacterCodingException e) {
+            throw new IOException("not valid UTF-8: " + path, e);
+        }
+        content = content.replace("\r\n", "\n").replace('\r', '\n');
+        List<String> lines = new ArrayList<>();
+        int from = 0;
+        while (from < content.length()) {
+            int nl = content.indexOf('\n', from);
+            int to = nl < 0 ? content.length() : nl + 1;
+            lines.add(content.substring(from, to));
+            from = to;
+        }
+        return lines;
+    }
+
+    /** Python's {@code str.split(sep)} for a one-character separator. */
+    private static List<String> split(String s, char separator) {
+        List<String> parts = new ArrayList<>();
+        int from = 0;
+        while (true) {
+            int at = s.indexOf(separator, from);
+            if (at < 0) {
+                parts.add(s.substring(from));
+                return parts;
+            }
+            parts.add(s.substring(from, at));
+            from = at + 1;
+        }
+    }
+
+    /**
+     * The reading of every bunsetsu by Sudachi, from the whole sentence; null where a word crosses a border of the
+     * bunsetsu or has no reading. Words without kanji are written as they stand.
+     */
+    List<String> sudachiReadings(List<String> texts) {
+        StringBuilder joined = new StringBuilder();
+        int n = texts.size();
+        int[] ends = new int[n];
+        for (int i = 0; i < n; i++) {
+            joined.append(texts.get(i));
+            ends[i] = joined.length();
+        }
+        String sentence = joined.toString();
+        List<StringBuilder> pieces = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            pieces.add(new StringBuilder());
+        }
+        boolean[] broken = new boolean[n];
+        List<Segmenter.Token> tokens;
+        try {
+            tokens = segmenter.tokenize(sentence);
+        } catch (IllegalStateException e) {
+            // Sudachi cannot build a lattice for some symbol runs (e.g. "( ˘ω˘ )"); no bunsetsu gets a reading
+            List<String> none = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                none.add(null);
+            }
+            return none;
+        }
+        int bunsetsu = 0;
+        for (Segmenter.Token m : tokens) {
+            int begin = m.begin();
+            int end = m.end();
+            String surface = m.surface();
+            while (bunsetsu < n && begin >= ends[bunsetsu]) {
+                bunsetsu++;
+            }
+            if (bunsetsu >= n) {
+                break;
+            }
+            if (end > ends[bunsetsu]) {
+                // a word over the border: neither bunsetsu gets a reading
+                broken[bunsetsu] = true;
+                int last = bunsetsu;
+                while (last < n && end > ends[last]) {
+                    last++;
+                    if (last < n) {
+                        broken[last] = true;
+                    }
+                }
+                continue;
+            }
+            if (Checker.hasKanji(surface)) {
+                String reading = Checker.hiragana(m.readingForm());
+                if (Checker.hasKanji(reading) || reading.isEmpty()) {
+                    broken[bunsetsu] = true;
+                    continue;
+                }
+                pieces.get(bunsetsu).append(reading);
+            } else {
+                pieces.get(bunsetsu).append(surface);
+            }
+        }
+        List<String> result = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            result.add(broken[i] ? null : pieces.get(i).toString());
+        }
+        return result;
+    }
+
+    /** One replaced reading: chunk, row, bunsetsu, old reading, new reading, kanji. */
+    public record Change(String chunk, int row, int bunsetsu, String oldReading, String newReading, String text) {
+        /**
+         * Formats the change as one tab-separated line.
+         *
+         * @return the line, ending with a newline
+         */
+        public String line() {
+            return String.join("\t", chunk, Integer.toString(row), Integer.toString(bunsetsu), oldReading,
+                    newReading, text) + "\n";
+        }
+    }
+
+    /** The outcome of cleaning one file: its counts and the readings that were replaced. */
+    public record Result(Map<String, Long> counts, List<Change> changes) {
     }
 
 }

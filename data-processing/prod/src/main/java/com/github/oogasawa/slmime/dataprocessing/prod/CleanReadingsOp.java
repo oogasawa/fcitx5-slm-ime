@@ -32,64 +32,11 @@ import java.util.stream.Stream;
  * program gives with {@code --workers 1}); with more workers the Python order is not defined.
  */
 public final class CleanReadingsOp implements Operation {
-
-    @Override
-    public String name() {
-        return "clean-readings";
-    }
-
-    @Override
-    public String usage() {
-        return "PAIRS_DIR OUT_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv --sudachi-dict system.dic"
-                + " [--checker DIR] [--workers 8] [--limit 0]";
-    }
-
-    @Override
-    public int run(String[] args) throws Exception {
-        List<String> positional = new ArrayList<>();
-        Map<String, String> options = new LinkedHashMap<>();
-        for (int i = 0; i < args.length; i++) {
-            String a = args[i];
-            if (a.startsWith("--")) {
-                String key = a;
-                String value;
-                int eq = a.indexOf('=');
-                if (eq > 0) {
-                    key = a.substring(0, eq);
-                    value = a.substring(eq + 1);
-                } else if (i + 1 < args.length) {
-                    value = args[++i];
-                } else {
-                    return usageError("expected one argument: " + a);
-                }
-                if (!List.of("--kanjidic", "--jmdict", "--checker", "--workers", "--limit", "--sudachi-dict")
-                        .contains(key)) {
-                    return usageError("unrecognized arguments: " + a);
-                }
-                options.put(key, value);
-            } else {
-                positional.add(a);
-            }
-        }
-        if (positional.size() != 2) {
-            return usageError("expected PAIRS_DIR OUT_DIR");
-        }
-        for (String required : List.of("--kanjidic", "--jmdict", "--sudachi-dict")) {
-            if (!options.containsKey(required)) {
-                return usageError("the following arguments are required: " + required);
-            }
-        }
-        int workers = Integer.parseInt(options.getOrDefault("--workers", "8"));
-        int limit = Integer.parseInt(options.getOrDefault("--limit", "0"));
-        Path pairsDir = Path.of(positional.get(0));
-        Path outDir = Path.of(positional.get(1));
-
-        PrintStream stdout = new PrintStream(System.out, false, StandardCharsets.UTF_8);
-        try (SudachiSegmenter.Loaded dictionary = new SudachiSegmenter.Loaded(Path.of(options.get("--sudachi-dict")))) {
-            execute(pairsDir, outDir, Path.of(options.get("--kanjidic")), Path.of(options.get("--jmdict")), workers,
-                    limit, dictionary::newSegmenter, stdout);
-        }
-        return 0;
+    /** Python sorts str by code point. */
+    private static int compareCodePoints(String a, String b) {
+        int[] x = a.codePoints().toArray();
+        int[] y = b.codePoints().toArray();
+        return java.util.Arrays.compare(x, y);
     }
 
     /** The body of clean_readings.main; the segmenter supplier is called once per worker thread. */
@@ -171,11 +118,63 @@ public final class CleanReadingsOp implements Operation {
         return new BigDecimal(value).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
     }
 
-    /** Python sorts str by code point. */
-    private static int compareCodePoints(String a, String b) {
-        int[] x = a.codePoints().toArray();
-        int[] y = b.codePoints().toArray();
-        return java.util.Arrays.compare(x, y);
+    @Override
+    public String name() {
+        return "clean-readings";
+    }
+
+    @Override
+    public int run(String[] args) throws Exception {
+        List<String> positional = new ArrayList<>();
+        Map<String, String> options = new LinkedHashMap<>();
+        for (int i = 0; i < args.length; i++) {
+            String a = args[i];
+            if (a.startsWith("--")) {
+                String key = a;
+                String value;
+                int eq = a.indexOf('=');
+                if (eq > 0) {
+                    key = a.substring(0, eq);
+                    value = a.substring(eq + 1);
+                } else if (i + 1 < args.length) {
+                    value = args[++i];
+                } else {
+                    return usageError("expected one argument: " + a);
+                }
+                if (!List.of("--kanjidic", "--jmdict", "--checker", "--workers", "--limit", "--sudachi-dict")
+                        .contains(key)) {
+                    return usageError("unrecognized arguments: " + a);
+                }
+                options.put(key, value);
+            } else {
+                positional.add(a);
+            }
+        }
+        if (positional.size() != 2) {
+            return usageError("expected PAIRS_DIR OUT_DIR");
+        }
+        for (String required : List.of("--kanjidic", "--jmdict", "--sudachi-dict")) {
+            if (!options.containsKey(required)) {
+                return usageError("the following arguments are required: " + required);
+            }
+        }
+        int workers = Integer.parseInt(options.getOrDefault("--workers", "8"));
+        int limit = Integer.parseInt(options.getOrDefault("--limit", "0"));
+        Path pairsDir = Path.of(positional.get(0));
+        Path outDir = Path.of(positional.get(1));
+
+        PrintStream stdout = new PrintStream(System.out, false, StandardCharsets.UTF_8);
+        try (SudachiSegmenter.Loaded dictionary = new SudachiSegmenter.Loaded(Path.of(options.get("--sudachi-dict")))) {
+            execute(pairsDir, outDir, Path.of(options.get("--kanjidic")), Path.of(options.get("--jmdict")), workers,
+                    limit, dictionary::newSegmenter, stdout);
+        }
+        return 0;
+    }
+
+    @Override
+    public String usage() {
+        return "PAIRS_DIR OUT_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv --sudachi-dict system.dic"
+                + " [--checker DIR] [--workers 8] [--limit 0]";
     }
 
     private static int usageError(String message) {

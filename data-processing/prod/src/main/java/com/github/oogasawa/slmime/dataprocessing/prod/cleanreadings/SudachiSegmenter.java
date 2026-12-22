@@ -16,7 +16,6 @@ import java.util.List;
  * sudachidict_full 20261015 (only Sudachi Java 0.8.x reads this format; 0.7.5 says "invalid dictionary").
  */
 public final class SudachiSegmenter implements Segmenter, AutoCloseable {
-
     /** The system dictionary, closed by {@link #close()}. */
     private final Dictionary dictionary;
     /** The segmenter that this object delegates to. */
@@ -26,6 +25,36 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
     private SudachiSegmenter(Dictionary dictionary) {
         this.dictionary = dictionary;
         this.segmenter = new Recovering(dictionary);
+    }
+
+    @Override
+    public void close() throws Exception {
+        dictionary.close();
+    }
+
+    /** Converts Sudachi morphemes to {@link Token}s. */
+    private static List<Token> convert(List<Morpheme> morphemes) {
+        List<Token> tokens = new ArrayList<>(morphemes.size());
+        for (Morpheme m : morphemes) {
+            tokens.add(new Token(m.begin(), m.end(), m.surface(), m.readingForm()));
+        }
+        return tokens;
+    }
+
+    /**
+     * Loads a system dictionary and makes a segmenter that closes it when closed.
+     *
+     * @param systemDict the {@code system.dic} file
+     * @return the segmenter
+     * @throws IOException if the dictionary cannot be read
+     */
+    public static SudachiSegmenter open(Path systemDict) throws IOException {
+        return new SudachiSegmenter(new Loaded(systemDict).dictionary);
+    }
+
+    @Override
+    public List<Token> tokenize(String sentence) {
+        return segmenter.tokenize(sentence);
     }
 
     /** Loads the system dictionary once; call {@link #newSegmenter()} per thread. */
@@ -44,6 +73,11 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
             this.dictionary = new DictionaryFactory().create(config);
         }
 
+        @Override
+        public void close() throws Exception {
+            dictionary.close();
+        }
+
         /**
          * A segmenter for one thread (a Sudachi tokenizer is not thread-safe).
          *
@@ -51,11 +85,6 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
          */
         public Segmenter newSegmenter() {
             return new Recovering(dictionary);
-        }
-
-        @Override
-        public void close() throws Exception {
-            dictionary.close();
         }
     }
 
@@ -84,35 +113,5 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
                 throw e;
             }
         }
-    }
-
-    /** Converts Sudachi morphemes to {@link Token}s. */
-    private static List<Token> convert(List<Morpheme> morphemes) {
-        List<Token> tokens = new ArrayList<>(morphemes.size());
-        for (Morpheme m : morphemes) {
-            tokens.add(new Token(m.begin(), m.end(), m.surface(), m.readingForm()));
-        }
-        return tokens;
-    }
-
-    /**
-     * Loads a system dictionary and makes a segmenter that closes it when closed.
-     *
-     * @param systemDict the {@code system.dic} file
-     * @return the segmenter
-     * @throws IOException if the dictionary cannot be read
-     */
-    public static SudachiSegmenter open(Path systemDict) throws IOException {
-        return new SudachiSegmenter(new Loaded(systemDict).dictionary);
-    }
-
-    @Override
-    public List<Token> tokenize(String sentence) {
-        return segmenter.tokenize(sentence);
-    }
-
-    @Override
-    public void close() throws Exception {
-        dictionary.close();
     }
 }

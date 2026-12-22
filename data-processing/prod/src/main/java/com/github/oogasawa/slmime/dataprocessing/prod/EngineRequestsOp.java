@@ -34,24 +34,98 @@ import java.util.logging.Logger;
  * {@code compare-systems mozc} and {@code compare-systems anthy} operations.
  */
 public final class EngineRequestsOp implements Operation {
-
-    private static final Logger LOG = Logger.getLogger(EngineRequestsOp.class.getName());
-
     /** The separator between the context and the reading in a source. */
     static final char SEP = '\u001f';
 
     /** The default seed of the per-band choice, the seed of {@code sample-by-length}. */
     static final long DEFAULT_SEED = 20261216L;
 
+    private static final Logger LOG = Logger.getLogger(EngineRequestsOp.class.getName());
+
+    /** The chosen lines, without their line ends. Lines without a tab are skipped. */
+    static List<String> choose(List<String> lines, int count, long maxSourceLen) {
+        List<String> rows = new ArrayList<>();
+        for (String raw : lines) {
+            String line = PyText.rstripNewline(raw);
+            int tab = line.indexOf('\t');
+            if (tab < 0) {
+                continue;
+            }
+            String source = line.substring(0, tab);
+            if (maxSourceLen >= 0 && source.codePointCount(0, source.length()) > maxSourceLen) {
+                continue;
+            }
+            rows.add(line);
+        }
+        if (count == 0) {
+            return rows;
+        }
+        int step = Math.max(1, rows.size() / count);
+        List<String> chosen = new ArrayList<>();
+        for (int i = 0; i < rows.size() && chosen.size() < count; i += step) {
+            chosen.add(rows.get(i));
+        }
+        return chosen;
+    }
+
+    /**
+     * The chosen lines of a per-band choice: up to {@code perBand} rows from each band of reading length from 20 on.
+     * Lines without a tab and lines whose source is longer than {@code maxSourceLen} (when it is not negative) are
+     * skipped. The result keeps the order of the input.
+     */
+    static List<String> choosePerBand(List<String> lines, int perBand, long maxSourceLen, long seed) {
+        List<String> rows = choose(lines, 0, maxSourceLen);
+        List<List<Integer>> byBand = new ArrayList<>();
+        for (int b = 0; b <= ReadingBands.count(); b++) {
+            byBand.add(new ArrayList<>());
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            String source = rows.get(i).substring(0, rows.get(i).indexOf('\t'));
+            String reading = reading(source).replace("|", "");
+            byBand.get(ReadingBands.bandOf(reading.codePointCount(0, reading.length())) + 1).add(i);
+        }
+        Random random = new Random(seed);
+        List<Integer> picked = new ArrayList<>();
+        for (int b = 0; b < byBand.size(); b++) {
+            List<Integer> indices = byBand.get(b);
+            Collections.shuffle(indices, random);
+            if (b > 0) {
+                picked.addAll(indices.subList(0, Math.min(perBand, indices.size())));
+            }
+        }
+        Collections.sort(picked);
+        List<String> chosen = new ArrayList<>(picked.size());
+        for (int i : picked) {
+            chosen.add(rows.get(i));
+        }
+        return chosen;
+    }
+
+    /** The context of a source: the text before the last separator (empty when there is none). */
+    static String context(String source) {
+        int sep = source.lastIndexOf(SEP);
+        return sep < 0 ? "" : source.substring(0, sep);
+    }
+
     @Override
     public String name() {
         return "engine-requests";
     }
 
-    @Override
-    public String usage() {
-        return "SOURCE.tsv REQUESTS.jsonl SELECTED.tsv [--count N | --per-band N [--seed S]] [--max-source-len N]"
-                + " [--plain-out FILE]  writes engine requests for the chosen rows of a context data file";
+    /** The reading of a source: the text after the last separator. */
+    public static String reading(String source) {
+        return source.substring(source.lastIndexOf(SEP) + 1);
+    }
+
+    private static String request(ObjectMapper mapper, String source) throws IOException {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("input", reading(source));
+        request.put("context", context(source));
+        request.put("n", 1);
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("path", "/api/segment-convert");
+        line.put("request", request);
+        return mapper.writeValueAsString(line);
     }
 
     @Override
@@ -102,84 +176,9 @@ public final class EngineRequestsOp implements Operation {
         return 0;
     }
 
-    /**
-     * The chosen lines of a per-band choice: up to {@code perBand} rows from each band of reading length from 20 on.
-     * Lines without a tab and lines whose source is longer than {@code maxSourceLen} (when it is not negative) are
-     * skipped. The result keeps the order of the input.
-     */
-    static List<String> choosePerBand(List<String> lines, int perBand, long maxSourceLen, long seed) {
-        List<String> rows = choose(lines, 0, maxSourceLen);
-        List<List<Integer>> byBand = new ArrayList<>();
-        for (int b = 0; b <= ReadingBands.count(); b++) {
-            byBand.add(new ArrayList<>());
-        }
-        for (int i = 0; i < rows.size(); i++) {
-            String source = rows.get(i).substring(0, rows.get(i).indexOf('\t'));
-            String reading = reading(source).replace("|", "");
-            byBand.get(ReadingBands.bandOf(reading.codePointCount(0, reading.length())) + 1).add(i);
-        }
-        Random random = new Random(seed);
-        List<Integer> picked = new ArrayList<>();
-        for (int b = 0; b < byBand.size(); b++) {
-            List<Integer> indices = byBand.get(b);
-            Collections.shuffle(indices, random);
-            if (b > 0) {
-                picked.addAll(indices.subList(0, Math.min(perBand, indices.size())));
-            }
-        }
-        Collections.sort(picked);
-        List<String> chosen = new ArrayList<>(picked.size());
-        for (int i : picked) {
-            chosen.add(rows.get(i));
-        }
-        return chosen;
-    }
-
-    /** The chosen lines, without their line ends. Lines without a tab are skipped. */
-    static List<String> choose(List<String> lines, int count, long maxSourceLen) {
-        List<String> rows = new ArrayList<>();
-        for (String raw : lines) {
-            String line = PyText.rstripNewline(raw);
-            int tab = line.indexOf('\t');
-            if (tab < 0) {
-                continue;
-            }
-            String source = line.substring(0, tab);
-            if (maxSourceLen >= 0 && source.codePointCount(0, source.length()) > maxSourceLen) {
-                continue;
-            }
-            rows.add(line);
-        }
-        if (count == 0) {
-            return rows;
-        }
-        int step = Math.max(1, rows.size() / count);
-        List<String> chosen = new ArrayList<>();
-        for (int i = 0; i < rows.size() && chosen.size() < count; i += step) {
-            chosen.add(rows.get(i));
-        }
-        return chosen;
-    }
-
-    /** The reading of a source: the text after the last separator. */
-    public static String reading(String source) {
-        return source.substring(source.lastIndexOf(SEP) + 1);
-    }
-
-    /** The context of a source: the text before the last separator (empty when there is none). */
-    static String context(String source) {
-        int sep = source.lastIndexOf(SEP);
-        return sep < 0 ? "" : source.substring(0, sep);
-    }
-
-    private static String request(ObjectMapper mapper, String source) throws IOException {
-        Map<String, Object> request = new LinkedHashMap<>();
-        request.put("input", reading(source));
-        request.put("context", context(source));
-        request.put("n", 1);
-        Map<String, Object> line = new LinkedHashMap<>();
-        line.put("path", "/api/segment-convert");
-        line.put("request", request);
-        return mapper.writeValueAsString(line);
+    @Override
+    public String usage() {
+        return "SOURCE.tsv REQUESTS.jsonl SELECTED.tsv [--count N | --per-band N [--seed S]] [--max-source-len N]"
+                + " [--plain-out FILE]  writes engine requests for the chosen rows of a context data file";
     }
 }

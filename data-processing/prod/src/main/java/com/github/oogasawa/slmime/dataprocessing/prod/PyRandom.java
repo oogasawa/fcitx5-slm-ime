@@ -8,7 +8,6 @@ import java.util.List;
  * {@code choice} and {@code sample}, so that the same seed gives the same numbers as Python.
  */
 public final class PyRandom {
-
     private static final int N = 624;
     private static final int M = 397;
 
@@ -25,12 +24,49 @@ public final class PyRandom {
         initByArray(key);
     }
 
-    private void initGenrand(int s) {
-        mt[0] = s;
-        for (int i = 1; i < N; i++) {
-            mt[i] = 1812433253 * (mt[i - 1] ^ (mt[i - 1] >>> 30)) + i;
+    /** {@code choice(seq)}. */
+    public <T> T choice(List<T> seq) {
+        if (seq.isEmpty()) {
+            throw new IllegalArgumentException("cannot choose from an empty sequence");
         }
-        index = N;
+        return seq.get((int) randbelow(seq.size()));
+    }
+
+    private int genrandInt32() {
+        if (index >= N) {
+            int kk;
+            int y;
+            for (kk = 0; kk < N - M; kk++) {
+                y = (mt[kk] & 0x80000000) | (mt[kk + 1] & 0x7fffffff);
+                mt[kk] = mt[kk + M] ^ (y >>> 1) ^ ((y & 1) != 0 ? 0x9908b0df : 0);
+            }
+            for (; kk < N - 1; kk++) {
+                y = (mt[kk] & 0x80000000) | (mt[kk + 1] & 0x7fffffff);
+                mt[kk] = mt[kk + (M - N)] ^ (y >>> 1) ^ ((y & 1) != 0 ? 0x9908b0df : 0);
+            }
+            y = (mt[N - 1] & 0x80000000) | (mt[0] & 0x7fffffff);
+            mt[N - 1] = mt[M - 1] ^ (y >>> 1) ^ ((y & 1) != 0 ? 0x9908b0df : 0);
+            index = 0;
+        }
+        int y = mt[index++];
+        y ^= (y >>> 11);
+        y ^= (y << 7) & 0x9d2c5680;
+        y ^= (y << 15) & 0xefc60000;
+        y ^= (y >>> 18);
+        return y;
+    }
+
+    /** {@code getrandbits(k)} for 0 < k <= 63. */
+    public long getrandbits(int k) {
+        if (k <= 0 || k > 63) {
+            throw new IllegalArgumentException("k out of range: " + k);
+        }
+        if (k <= 32) {
+            return (genrandInt32() & 0xffffffffL) >>> (32 - k);
+        }
+        long low = genrandInt32() & 0xffffffffL;
+        long high = (genrandInt32() & 0xffffffffL) >>> (64 - k);
+        return low | (high << 32);
     }
 
     private void initByArray(int[] key) {
@@ -60,48 +96,12 @@ public final class PyRandom {
         index = N;
     }
 
-    private int genrandInt32() {
-        if (index >= N) {
-            int kk;
-            int y;
-            for (kk = 0; kk < N - M; kk++) {
-                y = (mt[kk] & 0x80000000) | (mt[kk + 1] & 0x7fffffff);
-                mt[kk] = mt[kk + M] ^ (y >>> 1) ^ ((y & 1) != 0 ? 0x9908b0df : 0);
-            }
-            for (; kk < N - 1; kk++) {
-                y = (mt[kk] & 0x80000000) | (mt[kk + 1] & 0x7fffffff);
-                mt[kk] = mt[kk + (M - N)] ^ (y >>> 1) ^ ((y & 1) != 0 ? 0x9908b0df : 0);
-            }
-            y = (mt[N - 1] & 0x80000000) | (mt[0] & 0x7fffffff);
-            mt[N - 1] = mt[M - 1] ^ (y >>> 1) ^ ((y & 1) != 0 ? 0x9908b0df : 0);
-            index = 0;
+    private void initGenrand(int s) {
+        mt[0] = s;
+        for (int i = 1; i < N; i++) {
+            mt[i] = 1812433253 * (mt[i - 1] ^ (mt[i - 1] >>> 30)) + i;
         }
-        int y = mt[index++];
-        y ^= (y >>> 11);
-        y ^= (y << 7) & 0x9d2c5680;
-        y ^= (y << 15) & 0xefc60000;
-        y ^= (y >>> 18);
-        return y;
-    }
-
-    /** {@code random.random()}. */
-    public double random() {
-        long a = (genrandInt32() & 0xffffffffL) >>> 5;
-        long b = (genrandInt32() & 0xffffffffL) >>> 6;
-        return (a * 67108864.0 + b) * (1.0 / 9007199254740992.0);
-    }
-
-    /** {@code getrandbits(k)} for 0 < k <= 63. */
-    public long getrandbits(int k) {
-        if (k <= 0 || k > 63) {
-            throw new IllegalArgumentException("k out of range: " + k);
-        }
-        if (k <= 32) {
-            return (genrandInt32() & 0xffffffffL) >>> (32 - k);
-        }
-        long low = genrandInt32() & 0xffffffffL;
-        long high = (genrandInt32() & 0xffffffffL) >>> (64 - k);
-        return low | (high << 32);
+        index = N;
     }
 
     /** {@code _randbelow(n)}: an integer in [0, n). */
@@ -117,6 +117,18 @@ public final class PyRandom {
         return r;
     }
 
+    /** {@code randint(a, b)}: an integer in [a, b]. */
+    public long randint(long a, long b) {
+        return randrange(a, b + 1);
+    }
+
+    /** {@code random.random()}. */
+    public double random() {
+        long a = (genrandInt32() & 0xffffffffL) >>> 5;
+        long b = (genrandInt32() & 0xffffffffL) >>> 6;
+        return (a * 67108864.0 + b) * (1.0 / 9007199254740992.0);
+    }
+
     /** {@code randrange(stop)}. */
     public long randrange(long stop) {
         return randbelow(stop);
@@ -125,29 +137,6 @@ public final class PyRandom {
     /** {@code randrange(start, stop)}. */
     public long randrange(long start, long stop) {
         return start + randbelow(stop - start);
-    }
-
-    /** {@code randint(a, b)}: an integer in [a, b]. */
-    public long randint(long a, long b) {
-        return randrange(a, b + 1);
-    }
-
-    /** {@code shuffle(x)}. */
-    public <T> void shuffle(List<T> x) {
-        for (int i = x.size() - 1; i >= 1; i--) {
-            int j = (int) randbelow(i + 1);
-            T t = x.get(i);
-            x.set(i, x.get(j));
-            x.set(j, t);
-        }
-    }
-
-    /** {@code choice(seq)}. */
-    public <T> T choice(List<T> seq) {
-        if (seq.isEmpty()) {
-            throw new IllegalArgumentException("cannot choose from an empty sequence");
-        }
-        return seq.get((int) randbelow(seq.size()));
     }
 
     /** {@code sample(population, k)}. */
@@ -183,5 +172,15 @@ public final class PyRandom {
             }
         }
         return result;
+    }
+
+    /** {@code shuffle(x)}. */
+    public <T> void shuffle(List<T> x) {
+        for (int i = x.size() - 1; i >= 1; i--) {
+            int j = (int) randbelow(i + 1);
+            T t = x.get(i);
+            x.set(i, x.get(j));
+            x.set(j, t);
+        }
     }
 }

@@ -19,7 +19,6 @@ import java.util.regex.Pattern;
 
 /** A public data set on Hugging Face, read by HTTP: the commit, the file list and byte ranges of the files. */
 public final class HfDatasetSource implements DatasetSource {
-
     /** The base URL of Hugging Face. */
     private static final String DEFAULT_HOST = "https://huggingface.co";
     /** The maximum number of tries of one HTTP request. */
@@ -28,18 +27,6 @@ public final class HfDatasetSource implements DatasetSource {
     private static final ObjectMapper JSON = new ObjectMapper();
     /** Finds the URL of the next page in a {@code Link} header. */
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
-
-    /** The wait between two attempts; a test replaces it. */
-    @FunctionalInterface
-    interface Sleeper {
-        /**
-         * Waits.
-         *
-         * @param millis the time to wait in milliseconds
-         * @throws InterruptedException if the thread is interrupted
-         */
-        void sleep(long millis) throws InterruptedException;
-    }
 
     /** The base URL of the server. */
     private final String host;
@@ -71,6 +58,14 @@ public final class HfDatasetSource implements DatasetSource {
         this.repo = repo;
         this.dataDir = dataDir;
         this.sleeper = sleeper;
+    }
+
+    /** Asks the API for the commit hash of the revision. */
+    @Override
+    public String commitOf(String revision) throws IOException {
+        String url = host + "/api/datasets/" + repo + "/revision/" + enc(revision);
+        JsonNode n = JSON.readTree(get(url, null).body());
+        return n.get("sha").asText();
     }
 
     private static String enc(String s) {
@@ -123,12 +118,26 @@ public final class HfDatasetSource implements DatasetSource {
         throw last;
     }
 
-    /** Asks the API for the commit hash of the revision. */
+    /** Returns a source that reads the file by HTTP range requests; {@code parquetFiles} must have listed it first. */
     @Override
-    public String commitOf(String revision) throws IOException {
-        String url = host + "/api/datasets/" + repo + "/revision/" + enc(revision);
-        JsonNode n = JSON.readTree(get(url, null).body());
-        return n.get("sha").asText();
+    public RangeSource open(String commit, String name) {
+        long size = sizes.get(name);
+        String url = host + "/datasets/" + repo + "/resolve/" + commit + "/" + dataDir + "/" + name;
+        return new RangeSource() {
+            @Override
+            public long length() {
+                return size;
+            }
+
+            @Override
+            public byte[] read(long offset, int len) throws IOException {
+                byte[] b = get(url, "bytes=" + offset + "-" + (offset + len - 1)).body();
+                if (b.length != len) {
+                    throw new IOException("short range read: " + b.length + " of " + len);
+                }
+                return b;
+            }
+        };
     }
 
     /** Lists the Parquet files of the data directory, following the paged reply, and records their sizes. */
@@ -155,25 +164,15 @@ public final class HfDatasetSource implements DatasetSource {
         return names;
     }
 
-    /** Returns a source that reads the file by HTTP range requests; {@code parquetFiles} must have listed it first. */
-    @Override
-    public RangeSource open(String commit, String name) {
-        long size = sizes.get(name);
-        String url = host + "/datasets/" + repo + "/resolve/" + commit + "/" + dataDir + "/" + name;
-        return new RangeSource() {
-            @Override
-            public long length() {
-                return size;
-            }
-
-            @Override
-            public byte[] read(long offset, int len) throws IOException {
-                byte[] b = get(url, "bytes=" + offset + "-" + (offset + len - 1)).body();
-                if (b.length != len) {
-                    throw new IOException("short range read: " + b.length + " of " + len);
-                }
-                return b;
-            }
-        };
+    /** The wait between two attempts; a test replaces it. */
+    @FunctionalInterface
+    interface Sleeper {
+        /**
+         * Waits.
+         *
+         * @param millis the time to wait in milliseconds
+         * @throws InterruptedException if the thread is interrupted
+         */
+        void sleep(long millis) throws InterruptedException;
     }
 }

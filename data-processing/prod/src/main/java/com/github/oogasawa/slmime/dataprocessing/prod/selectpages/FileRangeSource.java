@@ -6,7 +6,6 @@ import java.nio.file.Path;
 
 /** A local file read by byte ranges. */
 public final class FileRangeSource implements RangeSource {
-
     /** The open file. */
     private final RandomAccessFile file;
 
@@ -18,6 +17,12 @@ public final class FileRangeSource implements RangeSource {
      */
     public FileRangeSource(Path path) throws IOException {
         this.file = new RandomAccessFile(path.toFile(), "r");
+    }
+
+    /** Closes the file. */
+    @Override
+    public void close() throws IOException {
+        file.close();
     }
 
     /** Returns the size of the file; an I/O failure is rethrown as {@link IllegalStateException}. */
@@ -37,11 +42,5 @@ public final class FileRangeSource implements RangeSource {
         file.seek(offset);
         file.readFully(b);
         return b;
-    }
-
-    /** Closes the file. */
-    @Override
-    public void close() throws IOException {
-        file.close();
     }
 }

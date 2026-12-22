@@ -16,12 +16,16 @@ import java.util.Map;
  * Arguments: {@code PER_SENTENCE.tsv [--fold]}. The table goes to standard output (UTF-8, "\n").
  */
 public final class AccuracyByLengthOp implements Operation {
+    /** Python {@code format(x, '.Nf')}: the exact binary value rounded half to even. */
+    static String fixed(double x, int digits) {
+        return ReadingBands.fixed(x, digits);
+    }
 
     @Override public String name() { return "accuracy-by-length"; }
 
-    @Override public String usage() {
-        return "PER_SENTENCE.tsv [--fold]  reads the per-sentence tsv of compare_cut,"
-                + " writes the table by reading length to stdout";
+    /** Number of opcodes other than equal (Python: places()). */
+    static int places(String reference, String output) {
+        return ReadingBands.places(reference, output);
     }
 
     @Override
@@ -33,11 +37,6 @@ public final class AccuracyByLengthOp implements Operation {
             out.flush();
         }
         return 0;
-    }
-
-    /** Number of opcodes other than equal (Python: places()). */
-    static int places(String reference, String output) {
-        return ReadingBands.places(reference, output);
     }
 
     /**
@@ -107,8 +106,8 @@ public final class AccuracyByLengthOp implements Operation {
         out.print(sb);
     }
 
-    /** Python {@code format(x, '.Nf')}: the exact binary value rounded half to even. */
-    static String fixed(double x, int digits) {
-        return ReadingBands.fixed(x, digits);
+    @Override public String usage() {
+        return "PER_SENTENCE.tsv [--fold]  reads the per-sentence tsv of compare_cut,"
+                + " writes the table by reading length to stdout";
     }
 }
