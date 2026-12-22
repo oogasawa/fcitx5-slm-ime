@@ -13,6 +13,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Checks {@link HintRows} against rows made by {@code prep/add_hints.py} from the same tables: each expected row
@@ -23,7 +24,10 @@ class HintRowsTest {
     private static final String SEP = "\u001f";
 
     private static final Map<String, List<String>> WORDS =
-            Map.of("かんせいこんすい", List.of("肝性昏睡"), "よしのや", List.of("吉野家"));
+            Map.of("かんせいこんすい", List.of("肝性昏睡"), "よしのや", List.of("吉野家"), "いでんけん", List.of("遺伝研"));
+
+    private static final Map<String, List<String>> HOMOPHONES = Map.of(
+            "いでんけん", List.of("遺伝研", "遺伝兼"), "かんせいこんすい", List.of("肝性昏睡", "乾性昏睡"));
 
     private static HintRows rows(int shortest, int maxLen) {
         return new HintRows(WORDS, shortest, 4, maxLen, 0);
@@ -79,6 +83,43 @@ class HintRowsTest {
         HintRows.Counts counts = rows(6, 192).convertFile(source, out, true, 3);
         assertEquals(expected.toString(), Files.readString(out, StandardCharsets.UTF_8));
         assertEquals(new HintRows.Counts(10_000, 3_334), counts);
+    }
+
+    @Test
+    void rowGetsOnlyTheHintsThatTheAnswerHas() {
+        HintRows rows = HintRows.answerAware(HOMOPHONES, 5, 10, 192, 0);
+        assertEquals("いでんけん=遺伝研" + SEP + "ここは" + SEP + "いでんけん\tここは|遺伝研\n",
+                rows.convertTrainingLine("ここは" + SEP + "いでんけん\tここは|遺伝研"));
+        assertEquals("ここは" + SEP + "いでんけん\tここは|いでん研\n",
+                rows.convertTrainingLine("ここは" + SEP + "いでんけん\tここは|いでん研"));
+        assertEquals("ここは" + SEP + "いでんけん\tここは|いでんけん\n",
+                rows.convertTrainingLine("ここは" + SEP + "いでんけん\tここは|いでんけん"));
+    }
+
+    @Test
+    void aboutOneTenthOfTheHintedRowsGetOneWrongHomophone() {
+        HintRows rows = HintRows.answerAware(HOMOPHONES, 5, 10, 192, 10);
+        int hinted = 0;
+        int wrong = 0;
+        for (int i = 0; i < 5_000; i++) {
+            String converted = rows.convertTrainingLine("文" + i + SEP + "いでんけん\t文" + i + "|遺伝研");
+            String head = converted.substring(0, converted.indexOf(SEP));
+            hinted++;
+            assertTrue(head.contains("いでんけん=遺伝研"), head);
+            if (head.contains("遺伝兼")) {
+                wrong++;
+                assertTrue(head.contains("いでんけん=遺伝兼"), head);
+            }
+        }
+        assertEquals(5_000, hinted);
+        assertTrue(wrong > 400 && wrong < 600, "wrong hints: " + wrong);
+    }
+
+    @Test
+    void readingOfFiveKanaGetsAHint() {
+        assertEquals("いでんけん=遺伝研" + SEP + SEP + "いでんけん\t遺伝研\n",
+                rows(5, 192).convertTrainingLine(SEP + "いでんけん\t遺伝研"));
+        assertEquals(SEP + "いでんけん\t遺伝研\n", rows(6, 192).convertTrainingLine(SEP + "いでんけん\t遺伝研"));
     }
 
     @Test

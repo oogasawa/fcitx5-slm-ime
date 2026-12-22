@@ -31,6 +31,10 @@ import java.util.stream.Stream;
  *   <li>{@code strategy3-pairs ROOT URL=MODEL=WORKERS[,...]}, {@code strategy3-dict ROOT},
  *       {@code strategy3-data ROOT TEST_A TEST_B}, {@code strategy3-train ROOT}, {@code strategy3-eval ROOT}: steps 1 and 2, step 3,
  *       steps 4 and 5, step 6 and steps 7 and 8 of strategy 3 ({@link Strategy3}).</li>
+ *   <li>{@code strategy1-hint ROOT}: puts dictionary hints in the data of {@code strategy1-v2} under
+ *       {@code ROOT/strategy1} ({@link Strategy1Hint#hintData}).</li>
+ *   <li>{@code strategy1-v4-train ROOT TRAIN_DIR}: trains {@code strategy1-v4} on the hint data with
+ *       {@code train.py} of {@code TRAIN_DIR} ({@link Strategy1Hint#train}).</li>
  *   <li>{@code strategy1-train ROOT}: step 8 of strategy 1 on the context data under {@code ROOT}.</li>
  *   <li>{@code help}: prints the commands.</li>
  * </ul>
@@ -95,6 +99,19 @@ public final class StrategyMain {
         }
         if (command.equals("strategy2-v4-train") && args.length == 2) {
             Checkpoint best = Strategy2.step8Hint(new Strategy2DataLayout(Path.of(args[1])));
+            out.println("best checkpoint: " + best.file());
+            return 0;
+        }
+        if (command.equals("strategy1-hint") && args.length == 2) {
+            List<HintRows.Counts> counts = Strategy1Hint.hintData(Path.of(args[1]));
+            String[] names = {"training", "training-loss"};
+            for (int i = 0; i < names.length; i++) {
+                out.println(names[i] + ": rows=" + counts.get(i).rows() + " hinted=" + counts.get(i).hintedRows());
+            }
+            return 0;
+        }
+        if (command.equals("strategy1-v4-train") && args.length == 3) {
+            Checkpoint best = Strategy1Hint.train(Path.of(args[1]), Path.of(args[2]));
             out.println("best checkpoint: " + best.file());
             return 0;
         }
@@ -177,6 +194,9 @@ public final class StrategyMain {
         out.println("  hint-compat|hint-most ROOT CONVERSION_DUMP        how hints change the engine of version 4 (plan 070)");
         out.println("  strategy2-v4-train ROOT                           step 8 of strategy 2 on hint data ("
                 + Strategy2.HINT_RUN_NAME + ")");
+        out.println("  strategy1-hint ROOT                               dictionary hints in the data of strategy1-v2");
+        out.println("  strategy1-v4-train ROOT TRAIN_DIR                 train " + Strategy1Hint.RUN_NAME
+                + " on that data with train.py");
         out.println("  strategy1-train ROOT                              step 8 of strategy 1 (" + Strategy1.RUN_NAME
                 + ")");
         out.println("  strategy3-pairs ROOT URL=MODEL=WORKERS[,...]      steps 1 and 2 of strategy 3");

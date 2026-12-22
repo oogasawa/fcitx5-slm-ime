@@ -68,6 +68,8 @@ public final class HintRows {
     private final int most;
     private final int maxLen;
     private final int dropPercent;
+    private final boolean answerAware;
+    private final int wrongPercent;
 
     /**
      * Makes the converter of the rows.
@@ -79,10 +81,17 @@ public final class HintRows {
      * @param dropPercent    the share of the training rows, in percent, left without hints
      */
     public HintRows(Map<String, List<String>> words, int shortest, int most, int maxLen, int dropPercent) {
+        this(words, shortest, most, maxLen, dropPercent, false, 0);
+    }
+
+    private HintRows(Map<String, List<String>> words, int shortest, int most, int maxLen, int dropPercent,
+                     boolean answerAware, int wrongPercent) {
         this.words = words;
         this.most = most;
         this.maxLen = maxLen;
         this.dropPercent = dropPercent;
+        this.answerAware = answerAware;
+        this.wrongPercent = wrongPercent;
         Set<Integer> distinct = new HashSet<>();
         for (String reading : words.keySet()) {
             int n = reading.codePointCount(0, reading.length());
@@ -91,6 +100,53 @@ public final class HintRows {
             }
         }
         this.lengths = distinct.stream().sorted((a, b) -> b - a).mapToInt(Integer::intValue).toArray();
+    }
+
+    /**
+     * Adds to the hints one wrong hint, for the share {@code wrongPercent} of the rows: another word with the reading
+     * of one of the hints, which the answer does not have. The row, the hint and the place of the wrong one are chosen
+     * by the checksum of the source, the same ones every time.
+     */
+    private void addWrongHint(List<Hint> found, String answer, long key) {
+        if (key % 100 >= wrongPercent) {
+            return;
+        }
+        long pick = key / 100;
+        List<Hint> wrong = new ArrayList<>();
+        for (Hint h : found) {
+            for (String word : words.get(h.reading())) {
+                if (!answer.contains(word)) {
+                    wrong.add(new Hint(h.reading(), word, DICTIONARY_MARK));
+                }
+            }
+        }
+        if (wrong.isEmpty()) {
+            return;
+        }
+        if (found.size() >= most) {
+            found.remove(found.size() - 1);
+        }
+        found.add((int) (pick / wrong.size() % (found.size() + 1)), wrong.get((int) (pick % wrong.size())));
+    }
+
+    /**
+     * Makes the converter of the rows of strategy 1 for version 4. Its training rows get the words of the dictionary
+     * whose reading is in the typed reading <em>and</em> that the answer has (the answer without the {@code |} marks),
+     * so that the model learns to believe the hints it is given, as a user's dictionary is small and its words are
+     * meant. For the share {@code wrongPercent} of the rows that have a hint, one wrong hint is added: another word of
+     * the dictionary with the reading of a right hint, which the answer does not have. The rows of the test data
+     * ({@link #convertLine}) know no answer, and get the hints of the engine.
+     *
+     * @param words        the words of the dictionary by reading, from {@link #loadHardWords(Path, int)}
+     * @param shortest     the shortest reading of a hint, in kana
+     * @param most         the most hints in a row, wrong one included
+     * @param maxLen       the longest source, in characters
+     * @param wrongPercent the share of the hinted training rows, in percent, that get a wrong hint
+     * @return the converter
+     */
+    public static HintRows answerAware(Map<String, List<String>> words, int shortest, int most, int maxLen,
+                                       int wrongPercent) {
+        return new HintRows(words, shortest, most, maxLen, 0, true, wrongPercent);
     }
 
     private Batch convertBatch(List<String> lines, long firstRow, boolean training) {
@@ -173,11 +229,13 @@ public final class HintRows {
      */
     public String convertLine(String line) {
         int tab = tab(line);
-        return withHints(line.substring(0, tab)) + "\t" + line.substring(tab + 1) + "\n";
+        return withHints(line.substring(0, tab), null) + "\t" + line.substring(tab + 1) + "\n";
     }
 
     /**
-     * Converts a row of the training data or the validation data: dictionary hints, and no hints for the share {@code dropPercent} of the rows.
+     * Converts a row of the training data or the validation data: dictionary hints, and no hints for the share
+     * {@code dropPercent} of the rows. With {@link #answerAware}, the hints are those the answer has, and some are
+     * wrong.
      *
      * @param line a row {@code source TAB target}, without the line end
      * @return the row with hints, with a line end
@@ -190,7 +248,7 @@ public final class HintRows {
         if (crc32(source) % 100 < dropPercent) {
             return source + "\t" + target + "\n";
         }
-        return withHints(source) + "\t" + target + "\n";
+        return withHints(source, answerAware ? target.replace("|", "") : null) + "\t" + target + "\n";
     }
 
     private static int count(String s, char c) {
@@ -209,7 +267,7 @@ public final class HintRows {
         return crc.getValue();
     }
 
-    private List<Hint> hints(int[] reading) {
+    private List<Hint> hints(int[] reading, String answer) {
         List<Hint> found = new ArrayList<>();
         for (int n : lengths) {
             for (int i = 0; i + n <= reading.length; i++) {
@@ -219,7 +277,8 @@ public final class HintRows {
                     continue;
                 }
                 for (String word : candidates) {
-                    if (found.stream().noneMatch(h -> h.word().equals(word))) {
+                    if ((answer == null || answer.contains(word))
+                            && found.stream().noneMatch(h -> h.word().equals(word))) {
                         found.add(new Hint(key, word, DICTIONARY_MARK));
                         if (found.size() == most) {
                             return found;
@@ -286,14 +345,15 @@ public final class HintRows {
         }
     }
 
-    /** The source with its dictionary hints. */
-    private String withHints(String source) {
+    /** The source with its dictionary hints; with the answer, only those it has, and for some rows a wrong one. */
+    private String withHints(String source, String answer) {
         int sep = source.lastIndexOf(SEP);
         String context = sep < 0 ? "" : source.substring(0, sep);
         String reading = sep < 0 ? source : source.substring(sep + 1);
         List<Hint> found = new ArrayList<>();
-        for (Hint h : hints(reading.codePoints().toArray())) {
-            found.add(h);
+        found.addAll(hints(reading.codePoints().toArray(), answer));
+        if (answer != null && !found.isEmpty()) {
+            addWrongHint(found, answer, crc32(source));
         }
         if (found.isEmpty()) {
             return source;
