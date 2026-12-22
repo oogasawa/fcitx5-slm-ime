@@ -64,7 +64,7 @@ public record WikipediaDump(Path file) {
             LOG.log(Level.INFO, "The dump is already at {0}", file);
             return new WikipediaDump(file);
         }
-        download(file);
+        download(file, URL);
         return new WikipediaDump(file);
     }
 
@@ -73,19 +73,20 @@ public record WikipediaDump(Path file) {
      * {@code file} only after its md5 equals {@link #MD5}.
      *
      * @param file the path to write the dump to
+     * @param url  the address to download, {@link #URL} except in the tests
      * @throws IOException          if the download fails, the server does not answer 200, or the md5 is wrong
      * @throws InterruptedException if the download is interrupted
      */
-    private static void download(Path file) throws IOException, InterruptedException {
+    static void download(Path file, String url) throws IOException, InterruptedException {
         Files.createDirectories(file.getParent());
         Path partial = file.resolveSibling(file.getFileName() + ".partial");
         HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
-        HttpRequest request = HttpRequest.newBuilder(URI.create(URL)).GET().build();
-        LOG.log(Level.INFO, "Downloading {0} to {1}", new Object[] {URL, partial});
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).GET().build();
+        LOG.log(Level.INFO, "Downloading {0} to {1}", new Object[] {url, partial});
         HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() != 200) {
             response.body().close();
-            throw new IOException("Download of " + URL + " answered " + response.statusCode());
+            throw new IOException("Download of " + url + " answered " + response.statusCode());
         }
         MessageDigest md5 = newMd5();
         try (InputStream body = new DigestInputStream(response.body(), md5)) {

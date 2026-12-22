@@ -310,7 +310,7 @@ public final class Strategy2 {
      * @param sample  the directory of the sample
      * @throws IOException if the links or the table cannot be written
      */
-    private static void addToExclude(Path exclude, Path sample) throws IOException {
+    static void addToExclude(Path exclude, Path sample) throws IOException {
         Path added = exclude.resolve(".added_" + sample.getFileName());
         if (Files.exists(added)) {
             return;

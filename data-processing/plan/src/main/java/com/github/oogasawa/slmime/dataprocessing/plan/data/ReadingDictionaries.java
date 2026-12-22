@@ -112,7 +112,7 @@ public record ReadingDictionaries(Path kanjidic, Path jmdict, Path sudachiDict) 
      * @return true if the file is not there
      * @throws IOException if the directory cannot be made
      */
-    private static boolean missing(Path file) throws IOException {
+    static boolean missing(Path file) throws IOException {
         if (Files.exists(file)) {
             LOG.log(Level.INFO, "The dictionary is already at {0}", file);
             return false;

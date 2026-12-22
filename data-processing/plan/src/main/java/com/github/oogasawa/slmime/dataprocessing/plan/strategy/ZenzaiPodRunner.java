@@ -55,7 +55,7 @@ public final class ZenzaiPodRunner {
     }
 
     /** The result of a {@code kubectl} call. */
-    private record Kubectl(int status, String output) {
+    record Kubectl(int status, String output) {
     }
 
     private static Kubectl kubectl(String stdin, String... args) throws IOException, InterruptedException {
@@ -183,9 +183,39 @@ public final class ZenzaiPodRunner {
      * @throws InterruptedException if the wait is interrupted
      */
     public static int await(String name, int pollSeconds) throws IOException, InterruptedException {
+        return await(name, pollSeconds, ZenzaiPodRunner::readStatus);
+    }
+
+    private static Kubectl readStatus(String name) throws IOException, InterruptedException {
+        return kubectl(null, "exec", POD, "--", "bash", "-c", "cat " + WORK + "/" + name + ".status 2>/dev/null");
+    }
+
+    /** Looks for the status file of a detached script. */
+    interface StatusReader {
+        /**
+         * Reads the status file.
+         *
+         * @param name the name of the script
+         * @return the result of the call
+         * @throws IOException          if the call cannot be made
+         * @throws InterruptedException if the call is interrupted
+         */
+        Kubectl read(String name) throws IOException, InterruptedException;
+    }
+
+    /**
+     * Waits as {@link #await(String, int)} does, with the way to look at the status file given.
+     *
+     * @param name        the name given to {@link #startDetached(String, String)}
+     * @param pollSeconds the seconds between two looks
+     * @param reader      how the status file is read
+     * @return the exit status of the script
+     * @throws IOException          if the call fails
+     * @throws InterruptedException if the wait is interrupted
+     */
+    static int await(String name, int pollSeconds, StatusReader reader) throws IOException, InterruptedException {
         while (true) {
-            Kubectl result = kubectl(null, "exec", POD, "--", "bash", "-c", "cat " + WORK + "/" + name
-                    + ".status 2>/dev/null");
+            Kubectl result = reader.read(name);
             if (result.status() == 0 && !result.output().isBlank()) {
                 return Integer.parseInt(result.output().strip());
             }
