@@ -108,12 +108,14 @@ public final class JmdictPairs {
         Path jmdict = dir.resolve("JMdict_e.gz.partial");
         Path jmnedict = dir.resolve("JMnedict.xml.gz.partial");
         HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
-        downloadTo(client, jmdictUrl, jmdict);
-        downloadTo(client, jmnedictUrl, jmnedict);
-        int pairs = write(List.of(jmdict, jmnedict), out);
-        Files.delete(jmdict);
-        Files.delete(jmnedict);
-        return pairs;
+        try {
+            downloadTo(client, jmdictUrl, jmdict);
+            downloadTo(client, jmnedictUrl, jmnedict);
+            return write(List.of(jmdict, jmnedict), out);
+        } finally {
+            Files.deleteIfExists(jmdict);
+            Files.deleteIfExists(jmnedict);
+        }
     }
 
     /**
