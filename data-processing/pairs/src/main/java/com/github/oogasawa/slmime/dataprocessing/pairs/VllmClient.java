@@ -349,32 +349,75 @@ public class VllmClient {
         return extractContent(response.body());
     }
 
+    /**
+     * Reads {@code choices[0].message.content} of a chat completions answer.
+     *
+     * @param jsonBody the body of the answer
+     * @return the content with the escapes of JSON decoded, without the white space around it; empty when the content
+     *         is {@code null} or not a string
+     * @throws RuntimeException when the body has no {@code content}
+     */
     static String extractContent(String jsonBody) {
-        // Extract choices[0].message.content from OpenAI-compatible response
         int contentIdx = jsonBody.lastIndexOf("\"content\":");
         if (contentIdx < 0) {
             throw new RuntimeException("No content field in response: " + jsonBody.substring(0, Math.min(200, jsonBody.length())));
         }
-        int valueStart = jsonBody.indexOf('"', contentIdx + 10);
-        if (valueStart < 0) return "";
-        valueStart++;
+        int n = jsonBody.length();
+        int i = contentIdx + 10;
+        while (i < n && Character.isWhitespace(jsonBody.charAt(i))) {
+            i++;
+        }
+        if (i >= n || jsonBody.charAt(i) != '"') {
+            return "";
+        }
+        i++;
 
         StringBuilder sb = new StringBuilder();
-        for (int i = valueStart; i < jsonBody.length(); i++) {
+        while (i < n) {
             char c = jsonBody.charAt(i);
-            if (c == '"' && jsonBody.charAt(i - 1) != '\\') break;
-            if (c == '\\' && i + 1 < jsonBody.length()) {
+            if (c == '"') break;
+            if (c == '\\' && i + 1 < n) {
                 char next = jsonBody.charAt(i + 1);
+                i += 2;
                 switch (next) {
-                    case 'n' -> { sb.append('\n'); i++; continue; }
-                    case 't' -> { sb.append('\t'); i++; continue; }
-                    case '"' -> { sb.append('"'); i++; continue; }
-                    case '\\' -> { sb.append('\\'); i++; continue; }
+                    case 'n' -> sb.append('\n');
+                    case 't' -> sb.append('\t');
+                    case 'r' -> sb.append('\r');
+                    case 'b' -> sb.append('\b');
+                    case 'f' -> sb.append('\f');
+                    case '/' -> sb.append('/');
+                    case '"' -> sb.append('"');
+                    case '\\' -> sb.append('\\');
+                    case 'u' -> {
+                        int code = i + 4 <= n ? hex4(jsonBody, i) : -1;
+                        if (code >= 0) {
+                            sb.append((char) code);
+                            i += 4;
+                        } else {
+                            sb.append("\\u");
+                        }
+                    }
+                    default -> sb.append('\\').append(next);
                 }
+                continue;
             }
             sb.append(c);
+            i++;
         }
         return sb.toString().strip();
+    }
+
+    /** The value of the four hexadecimal digits of {@code text} at {@code from}, or -1 when they are not. */
+    private static int hex4(String text, int from) {
+        int value = 0;
+        for (int k = from; k < from + 4; k++) {
+            int digit = Character.digit(text.charAt(k), 16);
+            if (digit < 0) {
+                return -1;
+            }
+            value = value * 16 + digit;
+        }
+        return value;
     }
 
     static String jsonEscape(String text) {
