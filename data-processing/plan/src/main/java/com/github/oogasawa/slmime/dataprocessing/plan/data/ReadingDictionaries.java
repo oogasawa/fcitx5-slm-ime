@@ -117,7 +117,7 @@ public record ReadingDictionaries(Path kanjidic, Path jmdict, Path sudachiDict) 
             LOG.log(Level.INFO, "The dictionary is already at {0}", file);
             return false;
         }
-        Files.createDirectories(file.getParent());
+        Files.createDirectories(file.toAbsolutePath().getParent());
         return true;
     }
 

@@ -78,7 +78,7 @@ public record WikipediaDump(Path file) {
      * @throws InterruptedException if the download is interrupted
      */
     static void download(Path file, String url) throws IOException, InterruptedException {
-        Files.createDirectories(file.getParent());
+        Files.createDirectories(file.toAbsolutePath().getParent());
         Path partial = file.resolveSibling(file.getFileName() + ".partial");
         HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
         HttpRequest request = HttpRequest.newBuilder(URI.create(url)).GET().build();

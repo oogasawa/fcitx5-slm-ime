@@ -1416,7 +1416,7 @@ public final class Strategy2 {
             }
             Files.writeString(outDir.resolve(name), mapper.writeValueAsString(merged), StandardCharsets.UTF_8);
         }
-        Files.writeString(outDir.getParent().resolve("crashes.tsv"), crashes.toString(), StandardCharsets.UTF_8);
+        Files.writeString(outDir.toAbsolutePath().getParent().resolve("crashes.tsv"), crashes.toString(), StandardCharsets.UTF_8);
         return crashed;
     }
 
