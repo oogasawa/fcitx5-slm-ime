@@ -35,6 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -321,21 +322,20 @@ public final class Strategy2 {
             Files.createSymbolicLink(link, chunk.toAbsolutePath());
         }
         Path table = exclude.resolve("provenance.tsv");
-        boolean first = !Files.exists(table);
-        try (BufferedReader in = Files.newBufferedReader(sample.resolve("provenance.tsv"), StandardCharsets.UTF_8);
-             BufferedWriter out = Files.newBufferedWriter(table, StandardCharsets.UTF_8,
-                     java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            String heading = in.readLine();
-            if (first && heading != null) {
-                out.write(heading);
-                out.write('\n');
-            }
-            String line;
-            while ((line = in.readLine()) != null) {
-                out.write(line);
-                out.write('\n');
-            }
+        List<String> existing = Files.exists(table) ? Files.readAllLines(table, StandardCharsets.UTF_8) : List.of();
+        List<String> lines = Files.readAllLines(sample.resolve("provenance.tsv"), StandardCharsets.UTF_8);
+        List<String> rows = lines.isEmpty() ? List.of() : lines.subList(1, lines.size());
+        List<String> result = new ArrayList<>(existing);
+        if (existing.isEmpty() && !lines.isEmpty()) {
+            result.add(lines.get(0));
         }
+        // a run that ended after the rows were written and before the mark must not write them again
+        if (Collections.indexOfSubList(existing, rows) < 0) {
+            result.addAll(rows);
+        }
+        Path partial = exclude.resolve("provenance.tsv.partial");
+        Files.writeString(partial, result.isEmpty() ? "" : String.join("\n", result) + "\n", StandardCharsets.UTF_8);
+        Files.move(partial, table, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         Files.createFile(added);
     }
 
