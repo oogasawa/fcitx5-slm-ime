@@ -64,7 +64,12 @@ public class OcrPages {
                 String kanji = cols[1].strip();
                 String pageStr = cols[2].strip();
                 if (kanji.isEmpty() || !pageStr.matches("\\d+")) continue;
-                int pageNum = Integer.parseInt(pageStr);
+                int pageNum;
+                try {
+                    pageNum = Integer.parseInt(pageStr);
+                } catch (NumberFormatException e) {
+                    continue; // a page number too long for an int is not a page number
+                }
                 pages.computeIfAbsent(pageNum, k -> new ArrayList<>()).add(kanji);
             }
         } catch (IOException e) {
