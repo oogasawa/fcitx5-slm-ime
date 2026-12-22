@@ -349,7 +349,7 @@ public class VllmClient {
         return extractContent(response.body());
     }
 
-    private String extractContent(String jsonBody) {
+    static String extractContent(String jsonBody) {
         // Extract choices[0].message.content from OpenAI-compatible response
         int contentIdx = jsonBody.lastIndexOf("\"content\":");
         if (contentIdx < 0) {
@@ -377,7 +377,7 @@ public class VllmClient {
         return sb.toString().strip();
     }
 
-    private static String jsonEscape(String text) {
+    static String jsonEscape(String text) {
         return "\"" + text
                 .replace("\\", "\\\\")
                 .replace("\"", "\\\"")

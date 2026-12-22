@@ -89,13 +89,27 @@ public final class JmdictPairs {
      * @throws InterruptedException if a download is interrupted
      */
     public static int download(Path out) throws IOException, InterruptedException {
+        return download(out, JMDICT_URL, JMNEDICT_URL);
+    }
+
+    /**
+     * Downloads two dictionaries next to {@code out} and writes their pairs to {@code out}.
+     *
+     * @param out         the file to write, one {@code reading<TAB>word} per line
+     * @param jmdictUrl   where JMdict is downloaded from
+     * @param jmnedictUrl where JMnedict is downloaded from
+     * @return the number of pairs written
+     * @throws IOException          if a download fails, a server does not answer 200, or a file cannot be written
+     * @throws InterruptedException if a download is interrupted
+     */
+    static int download(Path out, String jmdictUrl, String jmnedictUrl) throws IOException, InterruptedException {
         Path dir = out.toAbsolutePath().getParent();
         Files.createDirectories(dir);
         Path jmdict = dir.resolve("JMdict_e.gz.partial");
         Path jmnedict = dir.resolve("JMnedict.xml.gz.partial");
         HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
-        downloadTo(client, JMDICT_URL, jmdict);
-        downloadTo(client, JMNEDICT_URL, jmnedict);
+        downloadTo(client, jmdictUrl, jmdict);
+        downloadTo(client, jmnedictUrl, jmnedict);
         int pairs = write(List.of(jmdict, jmnedict), out);
         Files.delete(jmdict);
         Files.delete(jmnedict);
