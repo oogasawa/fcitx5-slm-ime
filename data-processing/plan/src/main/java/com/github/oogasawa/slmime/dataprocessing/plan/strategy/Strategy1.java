@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
  *
  * <p>The model learns from 1/5 of the whole Japanese Wikipedia. FineWeb-2 is not used because of license concerns.
  * The methods {@link #step1()} to {@link #step10(WeightFile, SplitContextData)} are the steps of the document
- * "Strategy1の作業手順" ({@code Strategy1Overview_261219_oo01}), in its order.</p>
+ * on the work procedure of strategy 1 ({@code Strategy1Overview_261219_oo01}), in its order.</p>
  */
 public final class Strategy1 {
 

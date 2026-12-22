@@ -51,7 +51,7 @@ public final class WikipediaDataLayout {
 
     /**
      * The SHA-256 of test-A as published on 2026-12-16 (37,155 rows and the heading line), recorded in the document
-     * "SLM-IME モデル作成作業概要".
+     * the overview of the work of making the SLM-IME model.
      */
     public static final String TEST_A_SHA256 = "564f03d3c56e28a7b9eb112e84dc2b607948ee76e1189bc3fe90eae9dd6f7ded";
 
@@ -60,7 +60,7 @@ public final class WikipediaDataLayout {
 
     /**
      * The SHA-256 of test-B as published on 2026-12-16 (42,418 rows and the heading line), recorded in the document
-     * "SLM-IME モデル作成作業概要".
+     * the overview of the work of making the SLM-IME model.
      */
     public static final String TEST_B_SHA256 = "dfd642533845449193694fa3540a209195fb70a67e4858d1a6cad988bb688842";
 

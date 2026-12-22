@@ -1,6 +1,7 @@
 package com.github.oogasawa.slmime.dataprocessing.plan.strategy;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -66,7 +67,7 @@ public final class ZenzaiPodRunner {
         command.add("kubectl");
         command.addAll(List.of(args));
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        try (var input = process.getOutputStream()) {
+        try (OutputStream input = process.getOutputStream()) {
             if (stdin != null) {
                 input.write(stdin.getBytes(StandardCharsets.UTF_8));
             }

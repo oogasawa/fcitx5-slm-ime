@@ -36,6 +36,13 @@ import java.util.stream.Stream;
  *   <li>{@code strategy1-v4-train ROOT TRAIN_DIR}: trains {@code strategy1-v4} on the hint data with
  *       {@code train.py} of {@code TRAIN_DIR} ({@link Strategy1Hint#train}).</li>
  *   <li>{@code strategy1-train ROOT}: step 8 of strategy 1 on the context data under {@code ROOT}.</li>
+ *   <li>{@code hint-compat ROOT CONVERSION_DUMP}, {@code hint-most ROOT CONVERSION_DUMP}: how dictionary hints change
+ *       the conversions of the engine of version 4 ({@link HintCompatibility}).</li>
+ *   <li>{@code zenzai-local-build WORK}, {@code zenzai-local-check WORK ITEMS PREVIOUS}, {@code zenzai-inputs ROOT IN_DIR},
+ *       {@code zenzai-local-run WORK IN_DIR}, {@code zenzai-local-collect WORK IN_DIR OUT_DIR}: build, check and run
+ *       Zenzai on this machine and collect its output ({@link Strategy2#zenzaiLocalBuild}).</li>
+ *   <li>{@code zenzai-score ROOT}, {@code zenz-score ROOT}: score the output of Zenzai, or of zenz alone, and write
+ *       the table of step 10 of strategy 2 ({@link Strategy2#step10Zenzai}, {@link Strategy2#step10Zenz}).</li>
  *   <li>{@code help}: prints the commands.</li>
  * </ul>
  */

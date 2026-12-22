@@ -50,8 +50,8 @@ import java.util.stream.Stream;
 /**
  * Strategy 2: the procedure that makes the best model, from the whole Japanese Wikipedia and a sample of FineWeb-2.
  *
- * <p>The methods are the steps of the document "Strategy2の作業手順" ({@code Strategy2Overview_261219_oo01}), with its
- * numbers. Step 1 of the document, downloading FineWeb-2, has no method: {@link #step2(Path)} reads only the parquet
+ * <p>The methods are the steps of the document on the work procedure of strategy 2
+ * ({@code Strategy2Overview_261219_oo01}), with its numbers. Step 1 of the document, downloading FineWeb-2, has no method: {@link #step2(Path)} reads only the parquet
  * row groups it needs from Hugging Face, at the fixed revision {@value #FINEWEB2_REVISION}, with HTTP range requests.
  * The document has no step 3. Step 9 exports the weights and step 10 measures strategy2-v2, with a comparison with Zenzai v3.2-small.</p>
  *
@@ -657,7 +657,7 @@ public final class Strategy2 {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // Step 10, comparison with Zenzai v3.2-small (plan "戦略 2 のステップ 10：Zenzai v3.2-small と比べる計画",
+    // Step 10, comparison with Zenzai v3.2-small (the plan of step 10 of strategy 2,
     // Strategy2ZenzaiComparisonPlan_261221_oo01). This code is the one source of truth of how Zenzai is built, run
     // and scored; the manual recipe of the earlier experiment (zenzai_RECIPE.txt on 5.13) is only its reference.
     //
