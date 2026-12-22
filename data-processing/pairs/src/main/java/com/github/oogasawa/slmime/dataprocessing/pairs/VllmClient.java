@@ -89,6 +89,9 @@ public class VllmClient {
             入力テキスト:
             %s""";
 
+    private static final int BATCH_SIZE = 20;
+    private static final int MAX_LINE_RETRIES = 2;
+
     private final String vllmUrl;
     private final String model;
     private String lastResponse = "";
@@ -108,206 +111,6 @@ public class VllmClient {
         }
         this.vllmUrl = url;
         this.model = model;
-    }
-
-    /**
-     * Step 1: Send OCR text to LLM for bunsetsu segmentation.
-     * Returns the segmented kanji text (one sentence per line, bunsetsu separated by |).
-     */
-    public ActionResult segment(String ocrText) {
-        String text = ocrText == null ? "" : ocrText;
-        if (text.isBlank()) {
-            return new ActionResult(false, "OCR text is required");
-        }
-        String prompt = SEGMENT_PROMPT.formatted(text);
-        try {
-            String response = fixLoneParticles(callVllm(prompt));
-            this.lastResponse = response;
-            logger.info("Step1 segmentation: " + response.lines().count() + " lines");
-            return new ActionResult(true, response);
-        } catch (Exception e) {
-            logger.log(Level.WARNING, "vLLM call failed (segment)", e);
-            return new ActionResult(false, "vLLM error: " + e.getMessage());
-        }
-    }
-
-    /**
-     * Step 2: Convert bunsetsu-segmented kanji text to hiragana/kanji pairs.
-     *
-     * <p>Processes input in batches of {@value #BATCH_SIZE} lines. For each batch,
-     * validates that lines containing Japanese have hiragana readings. Lines that fail
-     * validation are retried individually (up to {@value #MAX_LINE_RETRIES} times).
-     * Purely ASCII/numeric lines require no hiragana and are passed through.</p>
-     *
-     * @return tab-separated hiragana-kanji pairs, one per line
-     */
-    public ActionResult toHiragana(String segmentedText) {
-        String text = segmentedText == null ? "" : segmentedText;
-        if (text.isBlank()) {
-            return new ActionResult(false, "Segmented text is required");
-        }
-        List<String> inputLines = text.lines()
-                .map(String::strip)
-                .filter(s -> !s.isBlank())
-                .toList();
-
-        List<String> results = new ArrayList<>();
-        try {
-            for (int i = 0; i < inputLines.size(); i += BATCH_SIZE) {
-                List<String> batch = inputLines.subList(i, Math.min(i + BATCH_SIZE, inputLines.size()));
-                List<String> batchResults = processBatch(batch);
-                results.addAll(batchResults);
-            }
-        } catch (Exception e) {
-            logger.log(Level.WARNING, "vLLM call failed (toHiragana)", e);
-            return new ActionResult(false, "vLLM error: " + e.getMessage());
-        }
-
-        String combined = String.join("\n", results);
-        logger.info("Step2 hiragana: " + results.size() + " lines total");
-        return new ActionResult(true, combined);
-    }
-
-    /**
-     * Lines that were split into words (a segment of only particles or punctuation) are asked once more,
-     * one line at a time. A line that is still split that way is kept, so the page is not lost.
-     */
-    private String fixLoneParticles(String response) {
-        List<String> fixed = new ArrayList<>();
-        for (String line : response.lines().toList()) {
-            if (!BunsetsuCheck.hasLoneParticle(line)) {
-                fixed.add(line);
-                continue;
-            }
-            String again = line;
-            try {
-                String reply = callVllm(SEGMENT_PROMPT.formatted(line.replace("|", "")));
-                List<String> replyLines = reply.lines().map(String::strip).filter(l -> !l.isBlank()).toList();
-                if (replyLines.size() == 1 && !BunsetsuCheck.hasLoneParticle(replyLines.get(0))) {
-                    again = replyLines.get(0);
-                } else {
-                    logger.info("Kept a line split into words: " + line);
-                }
-            } catch (Exception e) {
-                logger.log(Level.WARNING, "vLLM call failed (re-segment), keeping the line", e);
-            }
-            fixed.add(again);
-        }
-        return String.join("\n", fixed);
-    }
-
-    private static final int BATCH_SIZE = 20;
-    private static final int MAX_LINE_RETRIES = 2;
-
-    /**
-     * Processes a batch of segmented lines: calls LLM only for Japanese lines,
-     * passes through non-Japanese lines (formulas, ASCII) as-is, validates
-     * output, and retries individual failing Japanese lines.
-     */
-    private List<String> processBatch(List<String> inputLines) throws Exception {
-        // Separate Japanese lines from pass-through lines
-        List<Integer> japaneseIndices = new ArrayList<>();
-        List<String> japaneseLines = new ArrayList<>();
-        String[] results = new String[inputLines.size()];
-
-        for (int i = 0; i < inputLines.size(); i++) {
-            String line = inputLines.get(i);
-            if (containsJapanese(line)) {
-                japaneseIndices.add(i);
-                japaneseLines.add(line);
-            } else {
-                // Non-Japanese: pass through as kanji-only pair
-                results[i] = "\t" + line;
-            }
-        }
-
-        if (!japaneseLines.isEmpty()) {
-            String batchInput = String.join("\n", japaneseLines);
-            String response = callVllm(HIRAGANA_PROMPT.formatted(batchInput));
-
-            List<String> responseLines = response.lines()
-                    .map(String::strip)
-                    .filter(l -> !l.isBlank())
-                    .toList();
-
-            // Align response lines to Japanese input lines by index. When the model left a line out, the lines
-            // after it are not where they belong, so every line is asked again one by one.
-            boolean aligned = responseLines.size() >= japaneseLines.size();
-            for (int j = 0; j < japaneseLines.size(); j++) {
-                String inputLine = japaneseLines.get(j);
-                String responseLine = aligned ? responseLines.get(j) : "";
-                int origIndex = japaneseIndices.get(j);
-
-                if (isAcceptable(inputLine, responseLine)) {
-                    results[origIndex] = responseLine.isEmpty() ? "\t" + inputLine : responseLine;
-                } else {
-                    results[origIndex] = retryLine(inputLine);
-                }
-            }
-        }
-
-        List<String> out = new ArrayList<>(java.util.Arrays.asList(results));
-        logger.info("Batch of " + inputLines.size() + " lines processed ("
-                + japaneseLines.size() + " Japanese, "
-                + (inputLines.size() - japaneseLines.size()) + " pass-through)");
-        return out;
-    }
-
-    /**
-     * Checks whether a response line is acceptable for the given input line.
-     * Lines with Japanese kanji must have a hiragana reading in the left column.
-     * Purely ASCII/numeric lines are always acceptable.
-     */
-    private boolean isAcceptable(String inputLine, String responseLine) {
-        if (!containsJapanese(inputLine)) {
-            return true; // No Japanese → no reading required
-        }
-        if (responseLine.isBlank() || !responseLine.contains("\t")) {
-            return false;
-        }
-        String[] columns = responseLine.split("\t", 2);
-        return containsHiragana(columns[0]) && BunsetsuCheck.sameBoundaryCount(columns[0], columns[1]);
-    }
-
-    /**
-     * Retries a single input line up to MAX_LINE_RETRIES times.
-     * Returns the best result (or the input line as fallback).
-     */
-    private String retryLine(String inputLine) throws Exception {
-        for (int attempt = 1; attempt <= MAX_LINE_RETRIES; attempt++) {
-            logger.info("Retrying line (attempt " + attempt + "): " + inputLine);
-            String response = callVllm(HIRAGANA_PROMPT.formatted(inputLine));
-            String line = response.lines()
-                    .map(String::strip)
-                    .filter(l -> !l.isBlank())
-                    .findFirst()
-                    .orElse("");
-            if (isAcceptable(inputLine, line)) {
-                return line;
-            }
-        }
-        // Give up: return input as kanji-only pair (empty hiragana)
-        logger.warning("Giving up on line after " + MAX_LINE_RETRIES + " retries: " + inputLine);
-        return "\t" + inputLine;
-    }
-
-    private static boolean containsJapanese(String text) {
-        for (char c : text.toCharArray()) {
-            if ((c >= '\u3041' && c <= '\u3096') // hiragana
-                    || (c >= '\u30A1' && c <= '\u30F6') // katakana
-                    || (c >= '\u4E00' && c <= '\u9FFF') // CJK unified ideographs
-                    || (c >= '\u3400' && c <= '\u4DBF')) { // CJK extension A
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean containsHiragana(String text) {
-        for (char c : text.toCharArray()) {
-            if (c >= '\u3041' && c <= '\u3096') return true;
-        }
-        return false;
     }
 
     private String callVllm(String prompt) throws Exception {
@@ -348,6 +151,25 @@ public class VllmClient {
         }
 
         return extractContent(response.body());
+    }
+
+    private static boolean containsHiragana(String text) {
+        for (char c : text.toCharArray()) {
+            if (c >= '\u3041' && c <= '\u3096') return true;
+        }
+        return false;
+    }
+
+    private static boolean containsJapanese(String text) {
+        for (char c : text.toCharArray()) {
+            if ((c >= '\u3041' && c <= '\u3096') // hiragana
+                    || (c >= '\u30A1' && c <= '\u30F6') // katakana
+                    || (c >= '\u4E00' && c <= '\u9FFF') // CJK unified ideographs
+                    || (c >= '\u3400' && c <= '\u4DBF')) { // CJK extension A
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -408,6 +230,34 @@ public class VllmClient {
         return sb.toString().strip();
     }
 
+    /**
+     * Lines that were split into words (a segment of only particles or punctuation) are asked once more,
+     * one line at a time. A line that is still split that way is kept, so the page is not lost.
+     */
+    private String fixLoneParticles(String response) {
+        List<String> fixed = new ArrayList<>();
+        for (String line : response.lines().toList()) {
+            if (!BunsetsuCheck.hasLoneParticle(line)) {
+                fixed.add(line);
+                continue;
+            }
+            String again = line;
+            try {
+                String reply = callVllm(SEGMENT_PROMPT.formatted(line.replace("|", "")));
+                List<String> replyLines = reply.lines().map(String::strip).filter(l -> !l.isBlank()).toList();
+                if (replyLines.size() == 1 && !BunsetsuCheck.hasLoneParticle(replyLines.get(0))) {
+                    again = replyLines.get(0);
+                } else {
+                    logger.info("Kept a line split into words: " + line);
+                }
+            } catch (Exception e) {
+                logger.log(Level.WARNING, "vLLM call failed (re-segment), keeping the line", e);
+            }
+            fixed.add(again);
+        }
+        return String.join("\n", fixed);
+    }
+
     /** The value of the four hexadecimal digits of {@code text} at {@code from}, or -1 when they are not. */
     private static int hex4(String text, int from) {
         int value = 0;
@@ -419,6 +269,22 @@ public class VllmClient {
             value = value * 16 + digit;
         }
         return value;
+    }
+
+    /**
+     * Checks whether a response line is acceptable for the given input line.
+     * Lines with Japanese kanji must have a hiragana reading in the left column.
+     * Purely ASCII/numeric lines are always acceptable.
+     */
+    private boolean isAcceptable(String inputLine, String responseLine) {
+        if (!containsJapanese(inputLine)) {
+            return true; // No Japanese → no reading required
+        }
+        if (responseLine.isBlank() || !responseLine.contains("\t")) {
+            return false;
+        }
+        String[] columns = responseLine.split("\t", 2);
+        return containsHiragana(columns[0]) && BunsetsuCheck.sameBoundaryCount(columns[0], columns[1]);
     }
 
     /**
@@ -449,6 +315,140 @@ public class VllmClient {
             }
         }
         return sb.append('"').toString();
+    }
+
+    /**
+     * Processes a batch of segmented lines: calls LLM only for Japanese lines,
+     * passes through non-Japanese lines (formulas, ASCII) as-is, validates
+     * output, and retries individual failing Japanese lines.
+     */
+    private List<String> processBatch(List<String> inputLines) throws Exception {
+        // Separate Japanese lines from pass-through lines
+        List<Integer> japaneseIndices = new ArrayList<>();
+        List<String> japaneseLines = new ArrayList<>();
+        String[] results = new String[inputLines.size()];
+
+        for (int i = 0; i < inputLines.size(); i++) {
+            String line = inputLines.get(i);
+            if (containsJapanese(line)) {
+                japaneseIndices.add(i);
+                japaneseLines.add(line);
+            } else {
+                // Non-Japanese: pass through as kanji-only pair
+                results[i] = "\t" + line;
+            }
+        }
+
+        if (!japaneseLines.isEmpty()) {
+            String batchInput = String.join("\n", japaneseLines);
+            String response = callVllm(HIRAGANA_PROMPT.formatted(batchInput));
+
+            List<String> responseLines = response.lines()
+                    .map(String::strip)
+                    .filter(l -> !l.isBlank())
+                    .toList();
+
+            // Align response lines to Japanese input lines by index. When the model left a line out, the lines
+            // after it are not where they belong, so every line is asked again one by one.
+            boolean aligned = responseLines.size() >= japaneseLines.size();
+            for (int j = 0; j < japaneseLines.size(); j++) {
+                String inputLine = japaneseLines.get(j);
+                String responseLine = aligned ? responseLines.get(j) : "";
+                int origIndex = japaneseIndices.get(j);
+
+                if (isAcceptable(inputLine, responseLine)) {
+                    results[origIndex] = responseLine.isEmpty() ? "\t" + inputLine : responseLine;
+                } else {
+                    results[origIndex] = retryLine(inputLine);
+                }
+            }
+        }
+
+        List<String> out = new ArrayList<>(java.util.Arrays.asList(results));
+        logger.info("Batch of " + inputLines.size() + " lines processed ("
+                + japaneseLines.size() + " Japanese, "
+                + (inputLines.size() - japaneseLines.size()) + " pass-through)");
+        return out;
+    }
+
+    /**
+     * Retries a single input line up to MAX_LINE_RETRIES times.
+     * Returns the best result (or the input line as fallback).
+     */
+    private String retryLine(String inputLine) throws Exception {
+        for (int attempt = 1; attempt <= MAX_LINE_RETRIES; attempt++) {
+            logger.info("Retrying line (attempt " + attempt + "): " + inputLine);
+            String response = callVllm(HIRAGANA_PROMPT.formatted(inputLine));
+            String line = response.lines()
+                    .map(String::strip)
+                    .filter(l -> !l.isBlank())
+                    .findFirst()
+                    .orElse("");
+            if (isAcceptable(inputLine, line)) {
+                return line;
+            }
+        }
+        // Give up: return input as kanji-only pair (empty hiragana)
+        logger.warning("Giving up on line after " + MAX_LINE_RETRIES + " retries: " + inputLine);
+        return "\t" + inputLine;
+    }
+
+    /**
+     * Step 1: Send OCR text to LLM for bunsetsu segmentation.
+     * Returns the segmented kanji text (one sentence per line, bunsetsu separated by |).
+     */
+    public ActionResult segment(String ocrText) {
+        String text = ocrText == null ? "" : ocrText;
+        if (text.isBlank()) {
+            return new ActionResult(false, "OCR text is required");
+        }
+        String prompt = SEGMENT_PROMPT.formatted(text);
+        try {
+            String response = fixLoneParticles(callVllm(prompt));
+            this.lastResponse = response;
+            logger.info("Step1 segmentation: " + response.lines().count() + " lines");
+            return new ActionResult(true, response);
+        } catch (Exception e) {
+            logger.log(Level.WARNING, "vLLM call failed (segment)", e);
+            return new ActionResult(false, "vLLM error: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Step 2: Convert bunsetsu-segmented kanji text to hiragana/kanji pairs.
+     *
+     * <p>Processes input in batches of {@value #BATCH_SIZE} lines. For each batch,
+     * validates that lines containing Japanese have hiragana readings. Lines that fail
+     * validation are retried individually (up to {@value #MAX_LINE_RETRIES} times).
+     * Purely ASCII/numeric lines require no hiragana and are passed through.</p>
+     *
+     * @return tab-separated hiragana-kanji pairs, one per line
+     */
+    public ActionResult toHiragana(String segmentedText) {
+        String text = segmentedText == null ? "" : segmentedText;
+        if (text.isBlank()) {
+            return new ActionResult(false, "Segmented text is required");
+        }
+        List<String> inputLines = text.lines()
+                .map(String::strip)
+                .filter(s -> !s.isBlank())
+                .toList();
+
+        List<String> results = new ArrayList<>();
+        try {
+            for (int i = 0; i < inputLines.size(); i += BATCH_SIZE) {
+                List<String> batch = inputLines.subList(i, Math.min(i + BATCH_SIZE, inputLines.size()));
+                List<String> batchResults = processBatch(batch);
+                results.addAll(batchResults);
+            }
+        } catch (Exception e) {
+            logger.log(Level.WARNING, "vLLM call failed (toHiragana)", e);
+            return new ActionResult(false, "vLLM error: " + e.getMessage());
+        }
+
+        String combined = String.join("\n", results);
+        logger.info("Step2 hiragana: " + results.size() + " lines total");
+        return new ActionResult(true, combined);
     }
 
 }

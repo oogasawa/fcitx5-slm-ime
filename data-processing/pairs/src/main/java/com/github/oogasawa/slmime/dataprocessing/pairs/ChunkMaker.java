@@ -64,6 +64,10 @@ public class ChunkMaker {
         return made;
     }
 
+    private void log(Level level, String message) {
+        LOG.log(level, "[{0}] {1}", new Object[] {tag, message});
+    }
+
     /** The pairs of one chunk; false when none were made. */
     public boolean make(Path chunk) {
         Path out = pairsOf.apply(chunk);
@@ -126,9 +130,5 @@ public class ChunkMaker {
         } finally {
             writer.closeOutput();
         }
-    }
-
-    private void log(Level level, String message) {
-        LOG.log(level, "[{0}] {1}", new Object[] {tag, message});
     }
 }

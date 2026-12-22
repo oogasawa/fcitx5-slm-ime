@@ -39,6 +39,31 @@ public class OcrPages {
     private int currentPageNum = -1;
 
     /**
+     * Get metadata about the current page: "pageNum\tsourceFile".
+     */
+    public ActionResult getPageInfo() {
+        if (currentPageNum < 0) {
+            return new ActionResult(false, "No page loaded");
+        }
+        return new ActionResult(true, currentPageNum + "\t" + sourceFile);
+    }
+
+    /**
+     * Get the OCR text of the current page (fragments joined by newlines).
+     */
+    public ActionResult getPageText() {
+        if (currentPageNum < 0) {
+            return new ActionResult(false, "No page loaded. Call nextPage first.");
+        }
+        List<String> lines = pages.get(currentPageNum);
+        if (lines == null || lines.isEmpty()) {
+            return new ActionResult(false, "Page " + currentPageNum + " has no content");
+        }
+        String text = String.join("\n", lines);
+        return new ActionResult(true, text);
+    }
+
+    /**
      * Load an OCR TSV file. Groups kanji-column text by page number.
      */
     public ActionResult loadFile(String filePath) {
@@ -93,31 +118,6 @@ public class OcrPages {
         int lineCount = pages.get(currentPageNum).size();
         logger.info("Advancing to page " + currentPageNum + " (" + lineCount + " lines)");
         return new ActionResult(true, "Page " + currentPageNum);
-    }
-
-    /**
-     * Get the OCR text of the current page (fragments joined by newlines).
-     */
-    public ActionResult getPageText() {
-        if (currentPageNum < 0) {
-            return new ActionResult(false, "No page loaded. Call nextPage first.");
-        }
-        List<String> lines = pages.get(currentPageNum);
-        if (lines == null || lines.isEmpty()) {
-            return new ActionResult(false, "Page " + currentPageNum + " has no content");
-        }
-        String text = String.join("\n", lines);
-        return new ActionResult(true, text);
-    }
-
-    /**
-     * Get metadata about the current page: "pageNum\tsourceFile".
-     */
-    public ActionResult getPageInfo() {
-        if (currentPageNum < 0) {
-            return new ActionResult(false, "No page loaded");
-        }
-        return new ActionResult(true, currentPageNum + "\t" + sourceFile);
     }
 
 }

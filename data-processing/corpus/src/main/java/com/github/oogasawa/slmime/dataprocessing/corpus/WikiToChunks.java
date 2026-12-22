@@ -32,29 +32,6 @@ public class WikiToChunks {
     }
 
     /**
-     * Writes one chunk file: the header, then one row per sentence; the paragraphs are the pages 1, 2, ... of the
-     * chunk.
-     */
-    public static void writeChunk(Path file, List<String> paragraphs) throws IOException {
-        try (PrintStream out = new PrintStream(new BufferedOutputStream(Files.newOutputStream(file)), false, "UTF-8")) {
-            out.println("hiragana\tkanji\tpage");
-            int page = 0;
-            for (String para : paragraphs) {
-                page++;
-                // Split the paragraph into sentences at 。 so no single line is huge;
-                // each sentence becomes one row, all rows of a paragraph share one page.
-                for (String sentence : splitSentences(para)) {
-                    out.print('\t');                // empty hiragana column
-                    out.print(sentence);
-                    out.print('\t');
-                    out.println(page);
-                }
-            }
-            if (out.checkError()) throw new IOException("failed to write " + file);
-        }
-    }
-
-    /**
      * Runs the tool; the class comment says what the arguments are.
      *
      * @param args the arguments of the tool
@@ -112,5 +89,28 @@ public class WikiToChunks {
             if (!s.isEmpty()) out.add(s);
         }
         return out;
+    }
+
+    /**
+     * Writes one chunk file: the header, then one row per sentence; the paragraphs are the pages 1, 2, ... of the
+     * chunk.
+     */
+    public static void writeChunk(Path file, List<String> paragraphs) throws IOException {
+        try (PrintStream out = new PrintStream(new BufferedOutputStream(Files.newOutputStream(file)), false, "UTF-8")) {
+            out.println("hiragana\tkanji\tpage");
+            int page = 0;
+            for (String para : paragraphs) {
+                page++;
+                // Split the paragraph into sentences at 。 so no single line is huge;
+                // each sentence becomes one row, all rows of a paragraph share one page.
+                for (String sentence : splitSentences(para)) {
+                    out.print('\t');                // empty hiragana column
+                    out.print(sentence);
+                    out.print('\t');
+                    out.println(page);
+                }
+            }
+            if (out.checkError()) throw new IOException("failed to write " + file);
+        }
     }
 }

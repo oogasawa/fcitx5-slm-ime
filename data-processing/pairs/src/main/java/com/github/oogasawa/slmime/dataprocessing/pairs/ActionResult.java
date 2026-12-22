@@ -6,13 +6,13 @@ package com.github.oogasawa.slmime.dataprocessing.pairs;
  */
 public record ActionResult(boolean success, String result) {
 
-    /** Whether the step succeeded. */
-    public boolean isSuccess() {
-        return success;
-    }
-
     /** The text of the result. */
     public String getResult() {
         return result;
+    }
+
+    /** Whether the step succeeded. */
+    public boolean isSuccess() {
+        return success;
     }
 }

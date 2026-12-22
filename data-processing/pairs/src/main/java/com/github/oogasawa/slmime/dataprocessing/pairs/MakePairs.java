@@ -31,12 +31,6 @@ public final class MakePairs {
     private MakePairs() {
     }
 
-    /** The file of the pairs of a chunk. */
-    public static Path pairsOf(Path chunk, Path outDir) {
-        String name = chunk.getFileName().toString().replaceFirst("\\.tsv$", "");
-        return outDir.resolve(name + "_pairs.tsv");
-    }
-
     /**
      * Makes the pairs of the chunks in an order file; see the class comment for the arguments.
      *
@@ -88,6 +82,47 @@ public final class MakePairs {
     }
 
     /**
+     * Makes the pairs of every chunk at {@code pairsOf.apply(chunk)} for the chunks whose pairs are not there yet,
+     * sending chunks to several servers at once: every endpoint has its own makers, and all makers take chunks from
+     * one list. A maker whose server stops answering gives up after three chunks in a row, and the other makers
+     * go on with the rest of the list.
+     *
+     * @param endpoints the servers, with the number of chunks sent to each at a time
+     * @param chunks    the chunks
+     * @param pairsOf   gives the file of the pairs of a chunk
+     * @return the number of chunks made
+     */
+    public static int make(List<Endpoint> endpoints, List<Path> chunks, Function<Path, Path> pairsOf) {
+        int total = endpoints.stream().mapToInt(Endpoint::workers).sum();
+        ActorSystem system = new ActorSystem("pairs", total);
+        try {
+            ActorRef<ChunkList> list = system.actorOf("chunks", new ChunkList(chunks, pairsOf));
+            LOG.log(Level.INFO, "chunks to make: {0} of {1}", new Object[] {list.ask(ChunkList::size).join(), chunks.size()});
+            List<CompletableFuture<Integer>> makers = new ArrayList<>();
+            int number = 0;
+            for (Endpoint endpoint : endpoints) {
+                for (int i = 0; i < endpoint.workers(); i++) {
+                    number++;
+                    ActorRef<ChunkMaker> maker = system.actorOf("maker-" + number,
+                            new ChunkMaker(endpoint.url(), endpoint.model(), pairsOf, "w" + number));
+                    makers.add(maker.ask(m -> m.drain(list)));
+                }
+            }
+            int made = makers.stream().mapToInt(CompletableFuture::join).sum();
+            System.out.println("chunks made: " + made + ", left: " + list.ask(ChunkList::size).join());
+            return made;
+        } finally {
+            system.terminate();
+        }
+    }
+
+    /** The file of the pairs of a chunk. */
+    public static Path pairsOf(Path chunk, Path outDir) {
+        String name = chunk.getFileName().toString().replaceFirst("\\.tsv$", "");
+        return outDir.resolve(name + "_pairs.tsv");
+    }
+
+    /**
      * A server that answers chat completions, and how many chunks are sent to it at a time.
      *
      * @param url     the chat completions URL of an OpenAI-compatible server
@@ -121,41 +156,6 @@ public final class MakePairs {
             }
             int workers = Integer.parseInt(text.substring(last + 1).trim());
             return new Endpoint(text.substring(0, middle).trim(), text.substring(middle + 1, last).trim(), workers);
-        }
-    }
-
-    /**
-     * Makes the pairs of every chunk at {@code pairsOf.apply(chunk)} for the chunks whose pairs are not there yet,
-     * sending chunks to several servers at once: every endpoint has its own makers, and all makers take chunks from
-     * one list. A maker whose server stops answering gives up after three chunks in a row, and the other makers
-     * go on with the rest of the list.
-     *
-     * @param endpoints the servers, with the number of chunks sent to each at a time
-     * @param chunks    the chunks
-     * @param pairsOf   gives the file of the pairs of a chunk
-     * @return the number of chunks made
-     */
-    public static int make(List<Endpoint> endpoints, List<Path> chunks, Function<Path, Path> pairsOf) {
-        int total = endpoints.stream().mapToInt(Endpoint::workers).sum();
-        ActorSystem system = new ActorSystem("pairs", total);
-        try {
-            ActorRef<ChunkList> list = system.actorOf("chunks", new ChunkList(chunks, pairsOf));
-            LOG.log(Level.INFO, "chunks to make: {0} of {1}", new Object[] {list.ask(ChunkList::size).join(), chunks.size()});
-            List<CompletableFuture<Integer>> makers = new ArrayList<>();
-            int number = 0;
-            for (Endpoint endpoint : endpoints) {
-                for (int i = 0; i < endpoint.workers(); i++) {
-                    number++;
-                    ActorRef<ChunkMaker> maker = system.actorOf("maker-" + number,
-                            new ChunkMaker(endpoint.url(), endpoint.model(), pairsOf, "w" + number));
-                    makers.add(maker.ask(m -> m.drain(list)));
-                }
-            }
-            int made = makers.stream().mapToInt(CompletableFuture::join).sum();
-            System.out.println("chunks made: " + made + ", left: " + list.ask(ChunkList::size).join());
-            return made;
-        } finally {
-            system.terminate();
         }
     }
 }

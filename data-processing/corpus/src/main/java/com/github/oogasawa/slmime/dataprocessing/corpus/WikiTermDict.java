@@ -45,6 +45,45 @@ public class WikiTermDict {
     private static final Pattern HIRAGANA_ONLY =
         Pattern.compile("^[\\u3041-\\u3096\\u30FC]+$");
 
+    static boolean emit(String title, String text, PrintStream out) {
+        String t = text.stripLeading();
+        if (t.startsWith("#REDIRECT") || t.startsWith("#redirect")
+                || t.startsWith("#転送") || t.startsWith("#リダイレクト")) return false;
+
+        // reading(s) from the first kana parenthesis in the lead
+        List<String> rs = new ArrayList<>();
+        Matcher m = LEAD_READING.matcher(text);
+        if (m.find()) {
+            for (String part : m.group(1).split("[、 　]")) {
+                String p = kataToHira(part.replace("・", "").trim());
+                if (!p.isEmpty() && HIRAGANA_ONLY.matcher(p).matches()) rs.add(p);
+            }
+        }
+        String readings = String.join(",", rs);
+
+        // defaultsort (coarse, seion) for cross-check
+        String ds = "";
+        Matcher d = DEFAULTSORT.matcher(text);
+        if (d.find()) ds = kataToHira(d.group(1).trim());
+
+        if (readings.isEmpty() && ds.isEmpty()) return false;
+        out.print(title); out.print('\t');
+        out.print(readings); out.print('\t');
+        out.println(ds);
+        return true;
+    }
+
+    // Katakana -> hiragana (readings are sometimes written in katakana).
+    private static String kataToHira(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 'ァ' && c <= 'ヶ') c -= 0x60;
+            b.append(c);
+        }
+        return b.toString();
+    }
+
     /**
      * Runs the tool; the class comment says what the arguments are.
      *
@@ -95,44 +134,5 @@ public class WikiTermDict {
         }
         out.flush();
         LOG.info("pages=" + pages + " emitted=" + emitted);
-    }
-
-    static boolean emit(String title, String text, PrintStream out) {
-        String t = text.stripLeading();
-        if (t.startsWith("#REDIRECT") || t.startsWith("#redirect")
-                || t.startsWith("#転送") || t.startsWith("#リダイレクト")) return false;
-
-        // reading(s) from the first kana parenthesis in the lead
-        List<String> rs = new ArrayList<>();
-        Matcher m = LEAD_READING.matcher(text);
-        if (m.find()) {
-            for (String part : m.group(1).split("[、 　]")) {
-                String p = kataToHira(part.replace("・", "").trim());
-                if (!p.isEmpty() && HIRAGANA_ONLY.matcher(p).matches()) rs.add(p);
-            }
-        }
-        String readings = String.join(",", rs);
-
-        // defaultsort (coarse, seion) for cross-check
-        String ds = "";
-        Matcher d = DEFAULTSORT.matcher(text);
-        if (d.find()) ds = kataToHira(d.group(1).trim());
-
-        if (readings.isEmpty() && ds.isEmpty()) return false;
-        out.print(title); out.print('\t');
-        out.print(readings); out.print('\t');
-        out.println(ds);
-        return true;
-    }
-
-    // Katakana -> hiragana (readings are sometimes written in katakana).
-    private static String kataToHira(String s) {
-        StringBuilder b = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c >= 'ァ' && c <= 'ヶ') c -= 0x60;
-            b.append(c);
-        }
-        return b.toString();
     }
 }

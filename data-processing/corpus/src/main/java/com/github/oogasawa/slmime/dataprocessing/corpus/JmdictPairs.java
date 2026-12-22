@@ -58,25 +58,35 @@ public final class JmdictPairs {
     }
 
     /**
-     * Downloads JMdict and JMnedict and writes their pairs to the file given as the only argument. An existing file
-     * is kept as it is.
+     * Adds the text of every match of a tag pattern, without the surrounding white space.
      *
-     * @param args the file to write, such as {@code jmdict_pairs.tsv}
-     * @throws IOException          if a download fails, a server does not answer 200, or the file cannot be written
-     * @throws InterruptedException if a download is interrupted
+     * @param matcher the matcher of {@link #KEB} or {@link #REB} on one line
+     * @param values  the list to add to
      */
-    public static void main(String[] args) throws IOException, InterruptedException {
-        if (args.length != 1) {
-            LOG.severe("usage: java -cp corpus-VERSION-shaded.jar "
-                    + "com.github.oogasawa.slmime.dataprocessing.corpus.JmdictPairs OUT.tsv");
-            System.exit(2);
+    private static void addAll(Matcher matcher, List<String> values) {
+        while (matcher.find()) {
+            values.add(matcher.group(1).strip());
         }
-        Path out = Path.of(args[0]);
-        if (Files.exists(out)) {
-            LOG.log(Level.INFO, "{0} already exists; it is kept as it is", out);
-            return;
+    }
+
+    /**
+     * Adds the pairs of one entry: each kanji form that has a kanji with each reading that has only kana.
+     *
+     * @param kanjiForms the kanji forms of the entry
+     * @param readings   the readings of the entry
+     * @param pairs      the list to add the pairs to
+     */
+    private static void addPairs(List<String> kanjiForms, List<String> readings, List<String> pairs) {
+        for (String kanji : kanjiForms) {
+            if (!hasKanji(kanji)) {
+                continue;
+            }
+            for (String reading : readings) {
+                if (isKana(reading)) {
+                    pairs.add(toHiragana(reading) + "\t" + kanji);
+                }
+            }
         }
-        download(out);
     }
 
     /**
@@ -141,35 +151,6 @@ public final class JmdictPairs {
     }
 
     /**
-     * Reads gzipped JMdict or JMnedict files and writes their pairs, each pair once, to {@code out}.
-     *
-     * @param gzXmlFiles the gzipped XML files, such as {@code JMdict_e.gz} and {@code JMnedict.xml.gz}, in the
-     *                   order their pairs are to be written
-     * @param out        the file to write, one {@code reading<TAB>word} per line
-     * @return the number of pairs written
-     * @throws IOException if a file cannot be read or {@code out} cannot be written
-     */
-    public static int write(List<Path> gzXmlFiles, Path out) throws IOException {
-        SequencedSet<String> unique = new LinkedHashSet<>();
-        for (Path file : gzXmlFiles) {
-            List<String> pairs;
-            try (InputStream in = new GZIPInputStream(Files.newInputStream(file), 1 << 16)) {
-                pairs = extract(new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)));
-            }
-            LOG.log(Level.INFO, "{0}: {1} pairs", new Object[] {file.getFileName(), pairs.size()});
-            unique.addAll(pairs);
-        }
-        try (BufferedWriter writer = Files.newBufferedWriter(out, StandardCharsets.UTF_8)) {
-            for (String pair : unique) {
-                writer.write(pair);
-                writer.write('\n');
-            }
-        }
-        LOG.log(Level.INFO, "Wrote {0} unique pairs to {1}", new Object[] {unique.size(), out});
-        return unique.size();
-    }
-
-    /**
      * Extracts the pairs of every {@code <entry>} of a JMdict or JMnedict XML, in the order they appear.
      *
      * @param xml the XML text
@@ -201,35 +182,13 @@ public final class JmdictPairs {
     }
 
     /**
-     * Adds the text of every match of a tag pattern, without the surrounding white space.
+     * Tells whether a text has at least one kanji.
      *
-     * @param matcher the matcher of {@link #KEB} or {@link #REB} on one line
-     * @param values  the list to add to
+     * @param text the text
+     * @return true if some character is in U+4E00 to U+9FFF or U+3400 to U+4DBF
      */
-    private static void addAll(Matcher matcher, List<String> values) {
-        while (matcher.find()) {
-            values.add(matcher.group(1).strip());
-        }
-    }
-
-    /**
-     * Adds the pairs of one entry: each kanji form that has a kanji with each reading that has only kana.
-     *
-     * @param kanjiForms the kanji forms of the entry
-     * @param readings   the readings of the entry
-     * @param pairs      the list to add the pairs to
-     */
-    private static void addPairs(List<String> kanjiForms, List<String> readings, List<String> pairs) {
-        for (String kanji : kanjiForms) {
-            if (!hasKanji(kanji)) {
-                continue;
-            }
-            for (String reading : readings) {
-                if (isKana(reading)) {
-                    pairs.add(toHiragana(reading) + "\t" + kanji);
-                }
-            }
-        }
+    static boolean hasKanji(String text) {
+        return text.codePoints().anyMatch(c -> (0x4E00 <= c && c <= 0x9FFF) || (0x3400 <= c && c <= 0x4DBF));
     }
 
     /**
@@ -243,13 +202,25 @@ public final class JmdictPairs {
     }
 
     /**
-     * Tells whether a text has at least one kanji.
+     * Downloads JMdict and JMnedict and writes their pairs to the file given as the only argument. An existing file
+     * is kept as it is.
      *
-     * @param text the text
-     * @return true if some character is in U+4E00 to U+9FFF or U+3400 to U+4DBF
+     * @param args the file to write, such as {@code jmdict_pairs.tsv}
+     * @throws IOException          if a download fails, a server does not answer 200, or the file cannot be written
+     * @throws InterruptedException if a download is interrupted
      */
-    static boolean hasKanji(String text) {
-        return text.codePoints().anyMatch(c -> (0x4E00 <= c && c <= 0x9FFF) || (0x3400 <= c && c <= 0x4DBF));
+    public static void main(String[] args) throws IOException, InterruptedException {
+        if (args.length != 1) {
+            LOG.severe("usage: java -cp corpus-VERSION-shaded.jar "
+                    + "com.github.oogasawa.slmime.dataprocessing.corpus.JmdictPairs OUT.tsv");
+            System.exit(2);
+        }
+        Path out = Path.of(args[0]);
+        if (Files.exists(out)) {
+            LOG.log(Level.INFO, "{0} already exists; it is kept as it is", out);
+            return;
+        }
+        download(out);
     }
 
     /**
@@ -262,5 +233,34 @@ public final class JmdictPairs {
         StringBuilder result = new StringBuilder(text.length());
         text.codePoints().forEach(c -> result.appendCodePoint(0x30A1 <= c && c <= 0x30F6 ? c - 0x60 : c));
         return result.toString();
+    }
+
+    /**
+     * Reads gzipped JMdict or JMnedict files and writes their pairs, each pair once, to {@code out}.
+     *
+     * @param gzXmlFiles the gzipped XML files, such as {@code JMdict_e.gz} and {@code JMnedict.xml.gz}, in the
+     *                   order their pairs are to be written
+     * @param out        the file to write, one {@code reading<TAB>word} per line
+     * @return the number of pairs written
+     * @throws IOException if a file cannot be read or {@code out} cannot be written
+     */
+    public static int write(List<Path> gzXmlFiles, Path out) throws IOException {
+        SequencedSet<String> unique = new LinkedHashSet<>();
+        for (Path file : gzXmlFiles) {
+            List<String> pairs;
+            try (InputStream in = new GZIPInputStream(Files.newInputStream(file), 1 << 16)) {
+                pairs = extract(new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)));
+            }
+            LOG.log(Level.INFO, "{0}: {1} pairs", new Object[] {file.getFileName(), pairs.size()});
+            unique.addAll(pairs);
+        }
+        try (BufferedWriter writer = Files.newBufferedWriter(out, StandardCharsets.UTF_8)) {
+            for (String pair : unique) {
+                writer.write(pair);
+                writer.write('\n');
+            }
+        }
+        LOG.log(Level.INFO, "Wrote {0} unique pairs to {1}", new Object[] {unique.size(), out});
+        return unique.size();
     }
 }

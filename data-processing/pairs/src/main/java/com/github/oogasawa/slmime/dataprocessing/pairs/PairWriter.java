@@ -35,50 +35,6 @@ public class PairWriter {
     private int totalPairs = 0;
 
     /**
-     * Open the output TSV file. Appends if file exists, creates if not.
-     * Writes header row on creation.
-     */
-    public ActionResult openOutput(String filePath) {
-        if (filePath == null || filePath.isBlank()) {
-            return new ActionResult(false, "Output file path is required");
-        }
-        closeOutput();
-        Path path = Path.of(filePath);
-        boolean exists = Files.exists(path);
-        try {
-            writer = Files.newBufferedWriter(path,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-            if (!exists) {
-                writer.write("hiragana\tkanji\tpage\tsource\n");
-                writer.flush();
-            }
-            return new ActionResult(true, "Output opened: " + filePath);
-        } catch (IOException e) {
-            return new ActionResult(false, "Failed to open output: " + e.getMessage());
-        }
-    }
-
-    /**
-     * Set page metadata (page number and source filename) for subsequent writePairs calls.
-     * Argument format: "pageNum\tsourceFile"
-     */
-    public ActionResult setPageInfo(String pageInfo) {
-        String info = pageInfo == null ? "" : pageInfo;
-        if (info.isBlank()) {
-            return new ActionResult(false, "Page info is required");
-        }
-        String[] parts = info.split("\t", 2);
-        if (parts.length == 2) {
-            currentPage = parts[0];
-            currentSource = parts[1];
-        } else {
-            currentPage = info;
-            currentSource = "";
-        }
-        return new ActionResult(true, "Page info set: page=" + currentPage + " source=" + currentSource);
-    }
-
-    /**
      * Validate that the LLM response has proper tab-separated format and
      * that the hiragana column actually contains hiragana characters.
      *
@@ -126,6 +82,85 @@ public class PairWriter {
     }
 
     /**
+     * Close the output file.
+     */
+    public ActionResult closeOutput() {
+        if (writer == null) {
+            return new ActionResult(true, "Output already closed");
+        }
+        try {
+            writer.close();
+            writer = null;
+            return new ActionResult(true, "Output closed. Total pairs written: " + totalPairs);
+        } catch (IOException e) {
+            return new ActionResult(false, "Close failed: " + e.getMessage());
+        }
+    }
+
+    private static boolean containsHiragana(String text) {
+        for (char c : text.toCharArray()) {
+            if (c >= '\u3041' && c <= '\u3096') return true;
+        }
+        return false;
+    }
+
+    private static boolean containsJapanese(String text) {
+        for (char c : text.toCharArray()) {
+            if ((c >= '\u3041' && c <= '\u3096')
+                    || (c >= '\u30A1' && c <= '\u30F6')
+                    || (c >= '\u4E00' && c <= '\u9FFF')
+                    || (c >= '\u3400' && c <= '\u4DBF')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Open the output TSV file. Appends if file exists, creates if not.
+     * Writes header row on creation.
+     */
+    public ActionResult openOutput(String filePath) {
+        if (filePath == null || filePath.isBlank()) {
+            return new ActionResult(false, "Output file path is required");
+        }
+        closeOutput();
+        Path path = Path.of(filePath);
+        boolean exists = Files.exists(path);
+        try {
+            writer = Files.newBufferedWriter(path,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            if (!exists) {
+                writer.write("hiragana\tkanji\tpage\tsource\n");
+                writer.flush();
+            }
+            return new ActionResult(true, "Output opened: " + filePath);
+        } catch (IOException e) {
+            return new ActionResult(false, "Failed to open output: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Set page metadata (page number and source filename) for subsequent writePairs calls.
+     * Argument format: "pageNum\tsourceFile"
+     */
+    public ActionResult setPageInfo(String pageInfo) {
+        String info = pageInfo == null ? "" : pageInfo;
+        if (info.isBlank()) {
+            return new ActionResult(false, "Page info is required");
+        }
+        String[] parts = info.split("\t", 2);
+        if (parts.length == 2) {
+            currentPage = parts[0];
+            currentSource = parts[1];
+        } else {
+            currentPage = info;
+            currentSource = "";
+        }
+        return new ActionResult(true, "Page info set: page=" + currentPage + " source=" + currentSource);
+    }
+
+    /**
      * Write tab-separated pairs from the LLM response to the output file.
      * Appends page and source columns. Skips lines without a tab.
      */
@@ -159,41 +194,6 @@ public class PairWriter {
         totalPairs += written.size();
         logger.info("Wrote " + written.size() + " pairs (total: " + totalPairs + ")");
         return new ActionResult(true, String.valueOf(written.size()));
-    }
-
-    /**
-     * Close the output file.
-     */
-    public ActionResult closeOutput() {
-        if (writer == null) {
-            return new ActionResult(true, "Output already closed");
-        }
-        try {
-            writer.close();
-            writer = null;
-            return new ActionResult(true, "Output closed. Total pairs written: " + totalPairs);
-        } catch (IOException e) {
-            return new ActionResult(false, "Close failed: " + e.getMessage());
-        }
-    }
-
-    private static boolean containsJapanese(String text) {
-        for (char c : text.toCharArray()) {
-            if ((c >= '\u3041' && c <= '\u3096')
-                    || (c >= '\u30A1' && c <= '\u30F6')
-                    || (c >= '\u4E00' && c <= '\u9FFF')
-                    || (c >= '\u3400' && c <= '\u4DBF')) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean containsHiragana(String text) {
-        for (char c : text.toCharArray()) {
-            if (c >= '\u3041' && c <= '\u3096') return true;
-        }
-        return false;
     }
 
 }

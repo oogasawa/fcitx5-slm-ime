@@ -58,6 +58,122 @@ public class WikiTextExtractor {
     private static final Pattern EXT_LINK   = Pattern.compile("\\[https?://\\S+\\]");
     private static final Pattern WS         = Pattern.compile("[ \\t\\x0B\\f\\r]+");
 
+    /** The articles of a .bz2 dump, in dump order; closing the stream closes the dump. */
+    public static Stream<Article> articles(Path dump) throws IOException {
+        Articles articles = new Articles(dump);
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(articles, Spliterator.ORDERED), false)
+            .onClose(() -> {
+                try {
+                    articles.close();
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+    }
+
+    private static boolean isMediaOrCat(String inner) {
+        int c = inner.indexOf(':');
+        if (c < 0) return false;
+        String p = inner.substring(0, c).trim().toLowerCase();
+        return p.equals("file") || p.equals("image") || p.equals("media") || p.equals("category")
+            || p.equals("ファイル") || p.equals("画像") || p.equals("カテゴリ") || p.equals("メディア");
+    }
+
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
+    public static void main(String[] args) throws Exception {
+        long maxArticles = (args.length > 1) ? Long.parseLong(args[1]) : Long.MAX_VALUE;
+
+        PrintStream out = new PrintStream(new BufferedOutputStream(System.out, 1 << 20), false, "UTF-8");
+        long pages, emitted = 0, paras = 0;
+        try (Articles articles = new Articles(Path.of(args[0]))) {
+            while (emitted < maxArticles && articles.hasNext()) {
+                Article a = articles.next();
+                String titleTab = a.title() + "\t";
+                for (String p : a.paragraphs()) {
+                    out.print(titleTab);
+                    out.println(p);
+                    paras++;
+                }
+                emitted++;
+            }
+            pages = articles.pages();
+        }
+        out.flush();
+        LOG.info("pages=" + pages + " articles=" + emitted + " paragraphs=" + paras);
+    }
+
+    /** The prose paragraphs of an article's wikitext, markup stripped, in order. */
+    public static List<String> paragraphsOf(String wikitext) {
+        String s = wikitext;
+        s = COMMENT.matcher(s).replaceAll("");
+        s = REF_BLOCK.matcher(s).replaceAll("");
+        s = REF_SELF.matcher(s).replaceAll("");
+        s = MATH_BLOCK.matcher(s).replaceAll(String.valueOf(FORMULA_MARK));  // mark formulas
+        s = TAG_BLOCK.matcher(s).replaceAll("");
+        // tables and templates can nest: strip innermost repeatedly
+        for (int i = 0; i < 8; i++)  { String t = TABLE.matcher(s).replaceAll("");    if (t.equals(s)) break; s = t; }
+        for (int i = 0; i < 12; i++) { String t = TEMPLATE.matcher(s).replaceAll(""); if (t.equals(s)) break; s = t; }
+        s = stripLinks(s);                          // [[...]] incl. File/Category, nesting-safe
+        s = EXT_LINK_T.matcher(s).replaceAll("$1");
+        s = EXT_LINK.matcher(s).replaceAll("");
+        s = HTML_TAG.matcher(s).replaceAll("");
+        s = s.replace("'''''", "").replace("'''", "").replace("''", "");
+
+        List<String> paragraphs = new ArrayList<>();
+        for (String line : s.split("\n")) {
+            String t = line.strip();
+            if (t.isEmpty()) continue;
+            char c0 = t.charAt(0);
+            // drop headings, list/table/definition markers, leftover braces/pipes
+            if (c0 == '=' || c0 == '|' || c0 == '!' || c0 == '*' || c0 == '#'
+                    || c0 == ':' || c0 == ';' || c0 == '{' || c0 == '}') continue;
+            t = WS.matcher(t).replaceAll(" ").strip();
+            // drop paragraphs that contained a formula, a stray file ref, or a URL
+            if (t.indexOf(FORMULA_MARK) >= 0 || t.contains("File:") || t.contains("http")) continue;
+            // safety net: drop any line still carrying markup residue
+            if (t.indexOf('[') >= 0 || t.indexOf(']') >= 0 || t.indexOf('{') >= 0
+                    || t.indexOf('}') >= 0 || t.indexOf('<') >= 0 || t.indexOf('>') >= 0) continue;
+            // keep only lines that actually contain Japanese and are prose-length
+            if (t.length() < 8) continue;
+            if (!HAS_KANJI.matcher(t).find()) continue;
+            paragraphs.add(t);
+        }
+        return paragraphs;
+    }
+
+    // Remove [[...]] wiki links with correct nesting. File/Image/Category links are
+    // dropped whole (caption and all); ordinary links become their display text.
+    private static String stripLinks(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        int i = 0, n = s.length();
+        while (i < n) {
+            if (i + 1 < n && s.charAt(i) == '[' && s.charAt(i + 1) == '[') {
+                int depth = 1, j = i + 2, innerStart = j;
+                while (j < n && depth > 0) {
+                    if (j + 1 < n && s.charAt(j) == '[' && s.charAt(j + 1) == '[') { depth++; j += 2; }
+                    else if (j + 1 < n && s.charAt(j) == ']' && s.charAt(j + 1) == ']') { depth--; j += 2; }
+                    else j++;
+                }
+                String inner = s.substring(innerStart, Math.max(innerStart, j - 2));
+                if (!isMediaOrCat(inner)) {
+                    String disp = stripLinks(inner);          // resolve nested links in caption/text
+                    int p = disp.lastIndexOf('|');
+                    b.append(p >= 0 ? disp.substring(p + 1) : disp);
+                }
+                i = j;
+            } else {
+                b.append(s.charAt(i));
+                i++;
+            }
+        }
+        return b.toString();
+    }
+
     /** A main-namespace, non-redirect article of the dump: its title and its wikitext. */
     public record Article(String title, String wikitext) {
 
@@ -166,121 +282,5 @@ public class WikiTextExtractor {
                 in.close();
             }
         }
-    }
-
-    /** The articles of a .bz2 dump, in dump order; closing the stream closes the dump. */
-    public static Stream<Article> articles(Path dump) throws IOException {
-        Articles articles = new Articles(dump);
-        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(articles, Spliterator.ORDERED), false)
-            .onClose(() -> {
-                try {
-                    articles.close();
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            });
-    }
-
-    /**
-     * Runs the tool; the class comment says what the arguments are.
-     *
-     * @param args the arguments of the tool
-     * @throws Exception if a file cannot be read or written
-     */
-    public static void main(String[] args) throws Exception {
-        long maxArticles = (args.length > 1) ? Long.parseLong(args[1]) : Long.MAX_VALUE;
-
-        PrintStream out = new PrintStream(new BufferedOutputStream(System.out, 1 << 20), false, "UTF-8");
-        long pages, emitted = 0, paras = 0;
-        try (Articles articles = new Articles(Path.of(args[0]))) {
-            while (emitted < maxArticles && articles.hasNext()) {
-                Article a = articles.next();
-                String titleTab = a.title() + "\t";
-                for (String p : a.paragraphs()) {
-                    out.print(titleTab);
-                    out.println(p);
-                    paras++;
-                }
-                emitted++;
-            }
-            pages = articles.pages();
-        }
-        out.flush();
-        LOG.info("pages=" + pages + " articles=" + emitted + " paragraphs=" + paras);
-    }
-
-    // Remove [[...]] wiki links with correct nesting. File/Image/Category links are
-    // dropped whole (caption and all); ordinary links become their display text.
-    private static String stripLinks(String s) {
-        StringBuilder b = new StringBuilder(s.length());
-        int i = 0, n = s.length();
-        while (i < n) {
-            if (i + 1 < n && s.charAt(i) == '[' && s.charAt(i + 1) == '[') {
-                int depth = 1, j = i + 2, innerStart = j;
-                while (j < n && depth > 0) {
-                    if (j + 1 < n && s.charAt(j) == '[' && s.charAt(j + 1) == '[') { depth++; j += 2; }
-                    else if (j + 1 < n && s.charAt(j) == ']' && s.charAt(j + 1) == ']') { depth--; j += 2; }
-                    else j++;
-                }
-                String inner = s.substring(innerStart, Math.max(innerStart, j - 2));
-                if (!isMediaOrCat(inner)) {
-                    String disp = stripLinks(inner);          // resolve nested links in caption/text
-                    int p = disp.lastIndexOf('|');
-                    b.append(p >= 0 ? disp.substring(p + 1) : disp);
-                }
-                i = j;
-            } else {
-                b.append(s.charAt(i));
-                i++;
-            }
-        }
-        return b.toString();
-    }
-
-    private static boolean isMediaOrCat(String inner) {
-        int c = inner.indexOf(':');
-        if (c < 0) return false;
-        String p = inner.substring(0, c).trim().toLowerCase();
-        return p.equals("file") || p.equals("image") || p.equals("media") || p.equals("category")
-            || p.equals("ファイル") || p.equals("画像") || p.equals("カテゴリ") || p.equals("メディア");
-    }
-
-    /** The prose paragraphs of an article's wikitext, markup stripped, in order. */
-    public static List<String> paragraphsOf(String wikitext) {
-        String s = wikitext;
-        s = COMMENT.matcher(s).replaceAll("");
-        s = REF_BLOCK.matcher(s).replaceAll("");
-        s = REF_SELF.matcher(s).replaceAll("");
-        s = MATH_BLOCK.matcher(s).replaceAll(String.valueOf(FORMULA_MARK));  // mark formulas
-        s = TAG_BLOCK.matcher(s).replaceAll("");
-        // tables and templates can nest: strip innermost repeatedly
-        for (int i = 0; i < 8; i++)  { String t = TABLE.matcher(s).replaceAll("");    if (t.equals(s)) break; s = t; }
-        for (int i = 0; i < 12; i++) { String t = TEMPLATE.matcher(s).replaceAll(""); if (t.equals(s)) break; s = t; }
-        s = stripLinks(s);                          // [[...]] incl. File/Category, nesting-safe
-        s = EXT_LINK_T.matcher(s).replaceAll("$1");
-        s = EXT_LINK.matcher(s).replaceAll("");
-        s = HTML_TAG.matcher(s).replaceAll("");
-        s = s.replace("'''''", "").replace("'''", "").replace("''", "");
-
-        List<String> paragraphs = new ArrayList<>();
-        for (String line : s.split("\n")) {
-            String t = line.strip();
-            if (t.isEmpty()) continue;
-            char c0 = t.charAt(0);
-            // drop headings, list/table/definition markers, leftover braces/pipes
-            if (c0 == '=' || c0 == '|' || c0 == '!' || c0 == '*' || c0 == '#'
-                    || c0 == ':' || c0 == ';' || c0 == '{' || c0 == '}') continue;
-            t = WS.matcher(t).replaceAll(" ").strip();
-            // drop paragraphs that contained a formula, a stray file ref, or a URL
-            if (t.indexOf(FORMULA_MARK) >= 0 || t.contains("File:") || t.contains("http")) continue;
-            // safety net: drop any line still carrying markup residue
-            if (t.indexOf('[') >= 0 || t.indexOf(']') >= 0 || t.indexOf('{') >= 0
-                    || t.indexOf('}') >= 0 || t.indexOf('<') >= 0 || t.indexOf('>') >= 0) continue;
-            // keep only lines that actually contain Japanese and are prose-length
-            if (t.length() < 8) continue;
-            if (!HAS_KANJI.matcher(t).find()) continue;
-            paragraphs.add(t);
-        }
-        return paragraphs;
     }
 }

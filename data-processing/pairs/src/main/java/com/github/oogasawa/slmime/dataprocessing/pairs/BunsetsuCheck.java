@@ -24,6 +24,16 @@ public final class BunsetsuCheck {
     private BunsetsuCheck() {
     }
 
+    private static int count(String line) {
+        int n = 0;
+        for (int i = 0; i < line.length(); i++) {
+            if (line.charAt(i) == '|') {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** True if some segment is only particles or punctuation, so it should be part of the segment before it. */
     public static boolean hasLoneParticle(String line) {
         for (String segment : line.split("\\|", -1)) {
@@ -41,16 +51,6 @@ public final class BunsetsuCheck {
     /** True if both lines have the same number of {@code |}, so segment n of one answers segment n of the other. */
     public static boolean sameBoundaryCount(String reading, String kanji) {
         return count(reading) == count(kanji);
-    }
-
-    private static int count(String line) {
-        int n = 0;
-        for (int i = 0; i < line.length(); i++) {
-            if (line.charAt(i) == '|') {
-                n++;
-            }
-        }
-        return n;
     }
 
     private static String stripPunctuation(String segment) {
