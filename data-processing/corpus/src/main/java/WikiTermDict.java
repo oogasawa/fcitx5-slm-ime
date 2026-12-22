@@ -86,7 +86,7 @@ public class WikiTermDict {
         System.err.println("pages=" + pages + " emitted=" + emitted);
     }
 
-    private static boolean emit(String title, String text, PrintStream out) {
+    static boolean emit(String title, String text, PrintStream out) {
         String t = text.stripLeading();
         if (t.startsWith("#REDIRECT") || t.startsWith("#redirect")
                 || t.startsWith("#転送") || t.startsWith("#リダイレクト")) return false;
