@@ -236,10 +236,17 @@ public final class EngineEvaluation {
             processes.add(builder.start());
             outputs.add(out);
         }
-        for (Process process : processes) {
-            int status = process.waitFor();
-            if (status != 0) {
-                throw new IOException("conversion-dump ended with status " + status + "; see " + answers + ".shard-*.err");
+        try {
+            for (Process process : processes) {
+                int status = process.waitFor();
+                if (status != 0) {
+                    throw new IOException("conversion-dump ended with status " + status + "; see " + answers
+                            + ".shard-*.err");
+                }
+            }
+        } finally {
+            for (Process process : processes) {
+                process.destroy();   // a no-op for the ones that have ended
             }
         }
         List<String> all = new ArrayList<>();
