@@ -40,6 +40,9 @@ public class WikiTermDict {
     private static final Pattern HIRAGANA_ONLY =
         Pattern.compile("^[\\u3041-\\u3096\\u30FC]+$");
 
+    // A line that starts a section: the lead ends there.
+    private static final Pattern SECTION_HEADING = Pattern.compile("(?m)^=+[^=\\n]+=+[ \\t]*$");
+
     public static void main(String[] args) throws Exception {
         // Input: a .bz2 dump file (arg 0) decompressed in-process, or stdin.
         InputStream raw;
@@ -93,7 +96,7 @@ public class WikiTermDict {
 
         // reading(s) from the first kana parenthesis in the lead
         List<String> rs = new ArrayList<>();
-        Matcher m = LEAD_READING.matcher(text);
+        Matcher m = LEAD_READING.matcher(lead(text));
         if (m.find()) {
             for (String part : m.group(1).split("[、 　]")) {
                 String p = kataToHira(part.replace("・", "").trim());
@@ -112,6 +115,12 @@ public class WikiTermDict {
         out.print(readings); out.print('\t');
         out.println(ds);
         return true;
+    }
+
+    /** The lead of an article: the text before its first section heading. */
+    private static String lead(String text) {
+        Matcher h = SECTION_HEADING.matcher(text);
+        return h.find() ? text.substring(0, h.start()) : text;
     }
 
     // Katakana -> hiragana (readings are sometimes written in katakana).
