@@ -51,6 +51,16 @@ int main() {
     check("a1b right 2", movedByOneKana("a1b", 2, +1), 3);
 
     // where the cursor is shown, in bytes of the shown text (one hiragana is three bytes)
+    // a doubled consonant: the first letter is a っ and ends at a border of its own (the k|ka of kka)
+    check("kka right from 0", movedByOneKana("kka", 0, +1), 1);
+    check("kka right from 1", movedByOneKana("kka", 1, +1), 3);
+    check("kka left from end", movedByOneKana("kka", 3, -1), 1);
+    check("kka left from 1", movedByOneKana("kka", 1, -1), 0);
+    check("kka shown cursor at 1", shownCursorBytes("kka", 1), 3);
+    check("kka shown cursor at 2", shownCursorBytes("kka", 2), 3);
+    check("kkka right from 1", movedByOneKana("kkka", 1, +1), 2);
+    check("kakka right from 2", movedByOneKana("kakka", 2, +1), 3);
+
     check("shown cursor at 0", shownCursorBytes("kaki", 0), 0);
     check("shown cursor at 2", shownCursorBytes("kaki", 2), 3);
     check("shown cursor at 4", shownCursorBytes("kaki", 4), 6);
