@@ -26,7 +26,6 @@ std::u32string segmentText(anthy_context_t context, int segment, int candidate) 
     int written = anthy_get_segment(context, segment, candidate, buffer, kBufferBytes);
     return written > 0 ? toU32(std::string(buffer, static_cast<size_t>(written))) : std::u32string();
 }
-
 } // namespace
 
 AnthyCandidates::AnthyCandidates() {
@@ -39,12 +38,6 @@ AnthyCandidates::AnthyCandidates() {
     }
     anthy_context_set_encoding(context, ANTHY_UTF8_ENCODING);
     context_ = context;
-}
-
-AnthyCandidates::~AnthyCandidates() {
-    if (context_ != nullptr) {
-        anthy_release_context(ctx(context_));
-    }
 }
 
 std::vector<std::u32string> AnthyCandidates::candidates(const std::u32string &reading, size_t limit) {
@@ -82,4 +75,9 @@ std::vector<std::u32string> AnthyCandidates::candidates(const std::u32string &re
     return found;
 }
 
+AnthyCandidates::~AnthyCandidates() {
+    if (context_ != nullptr) {
+        anthy_release_context(ctx(context_));
+    }
+}
 } // namespace llmime::conversion

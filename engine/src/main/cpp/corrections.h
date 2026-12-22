@@ -11,6 +11,7 @@ namespace llmime {
 // One bunsetsu: its reading and the text that stands for it.
 struct Choice {
     std::string reading;
+
     std::string text;
 };
 
@@ -69,5 +70,4 @@ inline std::string turnedDown(const std::vector<Choice> &offered, const Choice &
     }
     return "";
 }
-
 } // namespace llmime

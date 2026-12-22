@@ -28,7 +28,6 @@ std::string keysCell(const std::vector<std::string> &keys,
     }
     return cell + "</td>";
 }
-
 } // namespace
 
 // Builds the page: a header row, then for each operation a row of its label, the keys in effect and the keys of each
@@ -72,5 +71,4 @@ std::string keyTableHtml(const KeyTableText &text, const std::vector<std::vector
     }
     return html + "</table>\n</body></html>\n";
 }
-
 } // namespace llmime

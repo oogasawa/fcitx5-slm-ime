@@ -58,13 +58,28 @@ enum ActionModes {
 // What is known about one operation: its names, the modes it works in, and its keys in each fixed profile.
 struct ActionInfo {
     Action action;
+
     const char *name;   // the name in the configuration file
+
     const char *label;  // the label in the configuration tool
+
     int modes;
+
     std::vector<std::string> defaultKeys;
+
     std::vector<std::string> msimeKeys;
+
     std::vector<std::string> atokKeys;
 };
+
+// The group of an operation, as the configuration tool and the table of the keys show them: 0 while typing the
+// reading, 1 while converting, 2 in both (the groups of Action).
+inline int actionGroup(Action action) {
+    if (action <= Action::CaretLast) {
+        return 0;
+    }
+    return action <= Action::ShrinkSegment ? 1 : 2;
+}
 
 // Every operation, in the order of the configuration tool. In each mode one key starts at most one operation (the
 // test checks it), so the order does not decide anything.
@@ -130,15 +145,6 @@ inline const std::vector<ActionInfo> &actionInfos() {
     return infos;
 }
 
-// The group of an operation, as the configuration tool and the table of the keys show them: 0 while typing the
-// reading, 1 while converting, 2 in both (the groups of Action).
-inline int actionGroup(Action action) {
-    if (action <= Action::CaretLast) {
-        return 0;
-    }
-    return action <= Action::ShrinkSegment ? 1 : 2;
-}
-
 // The keys of an operation in a profile. Custom has no keys of its own: they are in the configuration.
 inline const std::vector<std::string> &profileKeys(const ActionInfo &info, KeyProfile profile) {
     static const std::vector<std::string> none;
@@ -154,5 +160,4 @@ inline const std::vector<std::string> &profileKeys(const ActionInfo &info, KeyPr
     }
     return none;
 }
-
 } // namespace llmime

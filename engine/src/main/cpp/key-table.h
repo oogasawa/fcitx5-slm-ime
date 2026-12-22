@@ -13,12 +13,19 @@ namespace llmime {
 // The words of the page, already translated.
 struct KeyTableText {
     std::string title;
+
     std::string operation;  // the header of the column of the operations
+
     std::string inEffect;   // the header of the column of the keys in effect
+
     std::string current;    // put after the name of the profile in effect
+
     std::string typing;     // the group of the operations while typing the reading
+
     std::string converting; // while converting
+
     std::string both;       // in both
+
     std::function<std::string(const char *)> translate; // the labels of the operations and the names of the profiles
 };
 
@@ -26,5 +33,4 @@ struct KeyTableText {
 // profile in effect, whose column is marked; `keyName` gives the name of a key as the configuration tool shows it.
 std::string keyTableHtml(const KeyTableText &text, const std::vector<std::vector<std::string>> &inEffect,
                          KeyProfile profile, const std::function<std::string(const std::string &)> &keyName);
-
 } // namespace llmime

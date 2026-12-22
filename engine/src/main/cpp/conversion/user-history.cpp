@@ -16,7 +16,6 @@ constexpr size_t kLongest = 64;
 bool acceptable(const std::u32string &text) {
     return !text.empty() && text.size() <= kLongest && text.find_first_of(U"\t\n\r") == std::u32string::npos;
 }
-
 } // namespace
 
 UserHistory::UserHistory(std::string path) : path_(std::move(path)) {
@@ -37,6 +36,34 @@ UserHistory::UserHistory(std::string path) : path_(std::move(path)) {
     }
 }
 
+std::optional<std::u32string> UserHistory::preferredLocked(const std::u32string &reading) const {
+    auto it = choices_.find(reading);
+    if (it == choices_.end() || it->second.empty()) {
+        return std::nullopt;
+    }
+    const std::u32string *best = nullptr;
+    const Choice *bestChoice = nullptr;
+    for (const auto &[text, choice] : it->second) {
+        if (bestChoice == nullptr || choice.count > bestChoice->count ||
+            (choice.count == bestChoice->count && choice.order > bestChoice->order)) {
+            best = &text;
+            bestChoice = &choice;
+        }
+    }
+    return *best;
+}
+
+std::optional<std::u32string> UserHistory::preferred(const std::u32string &reading) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return preferredLocked(reading);
+}
+
+void UserHistory::remember(const std::u32string &reading, const std::u32string &chosen) {
+    Choice &choice = choices_[reading][chosen];
+    choice.count++;
+    choice.order = ++clock_;
+}
+
 bool UserHistory::learn(const std::u32string &reading, const std::u32string &chosen) {
     if (!acceptable(reading) || !acceptable(chosen)) {
         return true;
@@ -50,18 +77,6 @@ bool UserHistory::learn(const std::u32string &reading, const std::u32string &cho
     out << toU8(reading) << '\t' << toU8(chosen) << '\n';
     out.flush();
     return static_cast<bool>(out);
-}
-
-void UserHistory::forget(const std::u32string &reading, const std::u32string &chosen) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    auto it = choices_.find(reading);
-    if (it == choices_.end() || it->second.erase(chosen) == 0) {
-        return;
-    }
-    if (it->second.empty()) {
-        choices_.erase(it);
-    }
-    rewrite();
 }
 
 // Each choice is written as many times as it was made, in the order it was made last, so that reading the file
@@ -95,26 +110,21 @@ void UserHistory::rewrite() const {
     std::rename(temporary.c_str(), path_.c_str());
 }
 
-std::optional<std::u32string> UserHistory::preferred(const std::u32string &reading) const {
+void UserHistory::forget(const std::u32string &reading, const std::u32string &chosen) {
     std::lock_guard<std::mutex> lock(mutex_);
-    return preferredLocked(reading);
+    auto it = choices_.find(reading);
+    if (it == choices_.end() || it->second.erase(chosen) == 0) {
+        return;
+    }
+    if (it->second.empty()) {
+        choices_.erase(it);
+    }
+    rewrite();
 }
 
-std::optional<std::u32string> UserHistory::preferredLocked(const std::u32string &reading) const {
-    auto it = choices_.find(reading);
-    if (it == choices_.end() || it->second.empty()) {
-        return std::nullopt;
-    }
-    const std::u32string *best = nullptr;
-    const Choice *bestChoice = nullptr;
-    for (const auto &[text, choice] : it->second) {
-        if (bestChoice == nullptr || choice.count > bestChoice->count ||
-            (choice.count == bestChoice->count && choice.order > bestChoice->order)) {
-            best = &text;
-            bestChoice = &choice;
-        }
-    }
-    return *best;
+size_t UserHistory::size() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return choices_.size();
 }
 
 std::vector<UserHistory::Match> UserHistory::matchesIn(const std::u32string &reading, size_t shortest) const {
@@ -148,16 +158,4 @@ std::vector<UserHistory::Match> UserHistory::matchesIn(const std::u32string &rea
     std::sort(taken.begin(), taken.end(), [](const Match &a, const Match &b) { return a.start < b.start; });
     return taken;
 }
-
-size_t UserHistory::size() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return choices_.size();
-}
-
-void UserHistory::remember(const std::u32string &reading, const std::u32string &chosen) {
-    Choice &choice = choices_[reading][chosen];
-    choice.count++;
-    choice.order = ++clock_;
-}
-
 } // namespace llmime::conversion

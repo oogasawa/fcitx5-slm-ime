@@ -15,18 +15,31 @@ namespace {
 
 // The user can pick among at least this many candidates for a bunsetsu, whatever the engine asked for.
 constexpr size_t kAtLeastCandidates = 50;
+
 // The model's answer is checked against the reading only if it cannot be explained better than this.
 constexpr double kUnexplainedCost = 3.0;
+
 // A reading explains the answer well if it costs no more than this.
 constexpr double kExplainedCost = 1.0;
+
 // The most characters of the end of a reading that are put back.
 constexpr size_t kMostPutBack = 3;
+
 // The longest reading the model converts in one run. The source (the context, SEP, the reading, EOS) and the answer
 // (the text with '|' between the bunsetsu) must both fit in max_len positions; a longer reading is converted in
 // pieces of at most this many characters.
 constexpr size_t kLongestPiece = 64;
+
 // A piece is cut after a punctuation mark when there is one in the last characters it may take.
 constexpr size_t kLookBackForPunctuation = 32;
+
+std::u32string joined(const std::vector<std::u32string> &parts) {
+    std::u32string all;
+    for (const auto &p : parts) {
+        all += p;
+    }
+    return all;
+}
 
 // Where the piece of `reading` that starts at `start` ends: after the last punctuation mark within reach, else at
 // the longest piece.
@@ -44,6 +57,19 @@ size_t pieceEnd(const std::u32string &reading, size_t start) {
     return end;
 }
 
+nlohmann::json strings(const std::vector<std::u32string> &values) {
+    nlohmann::json array = nlohmann::json::array();
+    for (const auto &v : values) {
+        array.push_back(toU8(v));
+    }
+    return array;
+}
+
+std::u32string text(const nlohmann::json &object, const char *name) {
+    auto it = object.find(name);
+    return it != object.end() && it->is_string() ? toU32(it->get<std::string>()) : std::u32string();
+}
+
 bool onlyJapanese(const std::u32string &text) {
     static const std::u32string extra = U"ー々、。！？「」『』（）…・";
     for (char32_t c : text) {
@@ -57,19 +83,6 @@ bool onlyJapanese(const std::u32string &text) {
     return true;
 }
 
-std::u32string joined(const std::vector<std::u32string> &parts) {
-    std::u32string all;
-    for (const auto &p : parts) {
-        all += p;
-    }
-    return all;
-}
-
-std::u32string text(const nlohmann::json &object, const char *name) {
-    auto it = object.find(name);
-    return it != object.end() && it->is_string() ? toU32(it->get<std::string>()) : std::u32string();
-}
-
 size_t wanted(const nlohmann::json &request) {
     auto it = request.find("n");
     size_t asked = it != request.end() && it->is_number_integer() && it->get<long>() > 0
@@ -77,16 +90,16 @@ size_t wanted(const nlohmann::json &request) {
                        : 0;
     return std::max(asked, kAtLeastCandidates);
 }
-
-nlohmann::json strings(const std::vector<std::u32string> &values) {
-    nlohmann::json array = nlohmann::json::array();
-    for (const auto &v : values) {
-        array.push_back(toU8(v));
-    }
-    return array;
-}
-
 } // namespace
+
+Converter::Converter(const ConverterSettings &settings, std::unique_ptr<CandidateSource> source)
+    : settings_(settings),
+      tokenizer_(settings.tokenizerPath),
+      model_(settings.weightsPath),
+      history_(settings.historyPath.empty() ? UserHistory() : UserHistory(settings.historyPath)),
+      historyUsed_(settings.historyUsed),
+      source_(std::move(source)),
+      barId_(tokenizer_.idOf(U'|')) {}
 
 std::u32string covered(const std::u32string &reading, const std::u32string &answer) {
     if (answer.empty() || reading.size() < 2) {
@@ -109,14 +122,50 @@ std::u32string covered(const std::u32string &reading, const std::u32string &answ
     return answer;
 }
 
-Converter::Converter(const ConverterSettings &settings, std::unique_ptr<CandidateSource> source)
-    : settings_(settings),
-      tokenizer_(settings.tokenizerPath),
-      model_(settings.weightsPath),
-      history_(settings.historyPath.empty() ? UserHistory() : UserHistory(settings.historyPath)),
-      historyUsed_(settings.historyUsed),
-      source_(std::move(source)),
-      barId_(tokenizer_.idOf(U'|')) {}
+std::vector<std::u32string> Converter::modelSegments(const std::u32string &input,
+                                                     const std::u32string &translated) const {
+    std::u32string answer = covered(input, translated);
+    std::vector<std::u32string> segments;
+    size_t start = 0;
+    while (start <= answer.size()) {
+        size_t bar = answer.find(U'|', start);
+        size_t end = bar == std::u32string::npos ? answer.size() : bar;
+        if (end > start) {
+            segments.push_back(answer.substr(start, end - start));
+        }
+        if (bar == std::u32string::npos) {
+            break;
+        }
+        start = bar + 1;
+    }
+    if (segments.empty()) {
+        segments.push_back(input);
+    }
+    return segments;
+}
+
+void Converter::record(const std::u32string &reading, const std::u32string &chosen,
+                       const std::u32string &turnedDown) {
+    if (!historyUsed_) {
+        return;
+    }
+    if (!turnedDown.empty()) {
+        auto preferred = history_.preferred(reading);
+        if (preferred && *preferred == turnedDown) {
+            history_.forget(reading, turnedDown);
+        }
+        // A choice put in for a stretch of the reading (要るの in 要るのかな) that the user's text does not keep
+        for (const auto &m : history_.matchesIn(reading, kShortestHistoryReading)) {
+            if (m.end - m.start < reading.size() && turnedDown.find(m.chosen) != std::u32string::npos &&
+                chosen.find(m.chosen) == std::u32string::npos) {
+                history_.forget(reading.substr(m.start, m.end - m.start), m.chosen);
+            }
+        }
+    }
+    if (!history_.learn(reading, chosen)) {
+        std::fprintf(stderr, "slm-ime: the history file could not be written; the choice is kept until exit\n");
+    }
+}
 
 std::vector<int> Converter::sourceIds(const std::u32string &input, const std::u32string &context) const {
     // As many characters before the cursor as the model was trained to read (in the header of its weights).
@@ -168,26 +217,8 @@ std::u32string Converter::answerOf(const std::vector<int> &ids, const std::u32st
     });
 }
 
-std::vector<std::u32string> Converter::modelSegments(const std::u32string &input,
-                                                     const std::u32string &translated) const {
-    std::u32string answer = covered(input, translated);
-    std::vector<std::u32string> segments;
-    size_t start = 0;
-    while (start <= answer.size()) {
-        size_t bar = answer.find(U'|', start);
-        size_t end = bar == std::u32string::npos ? answer.size() : bar;
-        if (end > start) {
-            segments.push_back(answer.substr(start, end - start));
-        }
-        if (bar == std::u32string::npos) {
-            break;
-        }
-        start = bar + 1;
-    }
-    if (segments.empty()) {
-        segments.push_back(input);
-    }
-    return segments;
+std::u32string Converter::convert(const std::u32string &input, const std::u32string &context) {
+    return joined(substituteHistory(input, modelSegments(input, translate(input, context)), historyInUse()).texts);
 }
 
 std::vector<std::u32string> Converter::withAlternatives(const std::u32string &own, const std::u32string &original,
@@ -241,17 +272,6 @@ std::vector<std::u32string> Converter::withAlternatives(const std::u32string &ow
     return all;
 }
 
-std::vector<Converter::Segment> Converter::segmentConvert(const std::u32string &input, const std::u32string &context,
-                                                          size_t wanted) {
-    Substituted answer = substituteHistory(input, modelSegments(input, translate(input, context)), historyInUse());
-    std::vector<Segment> segments;
-    for (size_t i = 0; i < answer.texts.size(); i++) {
-        segments.push_back({answer.readings[i], withAlternatives(answer.texts[i], answer.originals[i],
-                                                                 answer.readings[i], nullptr, wanted)});
-    }
-    return segments;
-}
-
 std::vector<std::u32string> Converter::segmentCandidates(const std::u32string &input, const std::u32string &context,
                                                          size_t wanted, std::u32string *output) {
     // One run of the encoder for the conversion and for the scores of the dictionary candidates. A reading too long
@@ -273,31 +293,15 @@ std::vector<std::u32string> Converter::segmentCandidates(const std::u32string &i
     return withAlternatives(own, joined(answer.originals), input, memory.get(), wanted);
 }
 
-std::u32string Converter::convert(const std::u32string &input, const std::u32string &context) {
-    return joined(substituteHistory(input, modelSegments(input, translate(input, context)), historyInUse()).texts);
-}
-
-void Converter::record(const std::u32string &reading, const std::u32string &chosen,
-                       const std::u32string &turnedDown) {
-    if (!historyUsed_) {
-        return;
+std::vector<Converter::Segment> Converter::segmentConvert(const std::u32string &input, const std::u32string &context,
+                                                          size_t wanted) {
+    Substituted answer = substituteHistory(input, modelSegments(input, translate(input, context)), historyInUse());
+    std::vector<Segment> segments;
+    for (size_t i = 0; i < answer.texts.size(); i++) {
+        segments.push_back({answer.readings[i], withAlternatives(answer.texts[i], answer.originals[i],
+                                                                 answer.readings[i], nullptr, wanted)});
     }
-    if (!turnedDown.empty()) {
-        auto preferred = history_.preferred(reading);
-        if (preferred && *preferred == turnedDown) {
-            history_.forget(reading, turnedDown);
-        }
-        // A choice put in for a stretch of the reading (要るの in 要るのかな) that the user's text does not keep
-        for (const auto &m : history_.matchesIn(reading, kShortestHistoryReading)) {
-            if (m.end - m.start < reading.size() && turnedDown.find(m.chosen) != std::u32string::npos &&
-                chosen.find(m.chosen) == std::u32string::npos) {
-                history_.forget(reading.substr(m.start, m.end - m.start), m.chosen);
-            }
-        }
-    }
-    if (!history_.learn(reading, chosen)) {
-        std::fprintf(stderr, "slm-ime: the history file could not be written; the choice is kept until exit\n");
-    }
+    return segments;
 }
 
 nlohmann::json Converter::post(const std::string &path, const nlohmann::json &request) {
@@ -331,5 +335,4 @@ nlohmann::json Converter::post(const std::string &path, const nlohmann::json &re
     }
     return nlohmann::json::array();
 }
-
 } // namespace llmime::conversion

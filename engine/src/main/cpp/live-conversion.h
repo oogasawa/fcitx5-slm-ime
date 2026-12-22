@@ -14,6 +14,7 @@ namespace llmime {
 // A conversion of the start of the reading: the reading it was made from and the text the server gave for it.
 struct LiveConversion {
     std::string reading;
+
     std::string text;
 };
 
@@ -55,8 +56,15 @@ inline bool wantsPausedConversion(const std::string &reading, const std::string 
 // One bunsetsu of the answer of the server: its reading and the text the model gives for it.
 struct LiveBunsetsu {
     std::string reading;
+
     std::string text;
 };
+
+// Whether the conversion is still one of the start of `reading`: the user may have erased into it since.
+inline bool liveConversionApplies(const std::string &reading, const LiveConversion &live) {
+    return !live.reading.empty() && !live.text.empty() && reading.size() >= live.reading.size() &&
+           reading.compare(0, live.reading.size(), live.reading) == 0;
+}
 
 // The conversion to show for the bunsetsu of an answer. The last bunsetsu is left out, so that it stays kana: the next
 // key the user types can change where it ends and what it is, and a conversion that changes under the user's eyes at
@@ -76,12 +84,6 @@ inline LiveConversion liveConversionOf(const std::vector<LiveBunsetsu> &bunsetsu
     return live;
 }
 
-// Whether the conversion is still one of the start of `reading`: the user may have erased into it since.
-inline bool liveConversionApplies(const std::string &reading, const LiveConversion &live) {
-    return !live.reading.empty() && !live.text.empty() && reading.size() >= live.reading.size() &&
-           reading.compare(0, live.reading.size(), live.reading) == 0;
-}
-
 // What is shown for `reading`: the conversion of its start, then the kana typed after it; the reading itself when
 // there is no conversion of its start.
 inline std::string liveShown(const std::string &reading, const LiveConversion &live) {
@@ -90,5 +92,4 @@ inline std::string liveShown(const std::string &reading, const LiveConversion &l
     }
     return live.text + reading.substr(live.reading.size());
 }
-
 } // namespace llmime

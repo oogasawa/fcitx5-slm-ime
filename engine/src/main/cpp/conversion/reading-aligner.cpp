@@ -10,18 +10,26 @@ namespace llmime::conversion {
 namespace {
 
 constexpr double kInfinity = std::numeric_limits<double>::max() / 4;
+
 constexpr double kKanaMismatch = 4.0;
+
 constexpr double kOtherMismatch = 1.0;
+
 constexpr double kLongestPlausiblePerKanji = 5;
+
 constexpr double kPreferredPerKanji = 2.2;
+
 constexpr double kSpreadCost = 0.3;
+
 constexpr double kGiveUpPerToken = 1.5;
 
 enum class Kind { Kana, Kanji, Other };
 
 struct Token {
     Kind kind;
+
     std::u32string text;
+
     size_t segment;
 };
 
@@ -49,6 +57,7 @@ std::vector<Token> tokenize(const std::vector<std::u32string> &segments) {
 
 struct Alignment {
     std::vector<size_t> ends;  // where every token ends in the reading
+
     double cost;
 };
 
@@ -121,8 +130,12 @@ std::vector<std::u32string> proportional(const std::u32string &reading, const st
     }
     return result;
 }
-
 } // namespace
+
+double alignmentCost(const std::u32string &reading, const std::u32string &text) {
+    auto alignment = cheapest(reading, tokenize({text}));
+    return alignment ? alignment->cost : std::numeric_limits<double>::infinity();
+}
 
 std::vector<std::u32string> alignReadings(const std::u32string &reading, const std::vector<std::u32string> &segments) {
     if (segments.empty()) {
@@ -151,10 +164,4 @@ std::vector<std::u32string> alignReadings(const std::u32string &reading, const s
     }
     return result;
 }
-
-double alignmentCost(const std::u32string &reading, const std::u32string &text) {
-    auto alignment = cheapest(reading, tokenize({text}));
-    return alignment ? alignment->cost : std::numeric_limits<double>::infinity();
-}
-
 } // namespace llmime::conversion

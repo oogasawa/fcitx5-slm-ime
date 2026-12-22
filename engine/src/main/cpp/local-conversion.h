@@ -20,9 +20,15 @@ namespace llm_ime {
 
 // The conversion server of version 1 run inside the engine; the model is read on another thread at construction.
 class LocalConversion {
+    // The converter, ready when the model has been read (or holding the error of reading it)
+    std::shared_future<std::shared_ptr<llmime::conversion::Converter>> converter_;
+
+    // Whether the choices of the user are used and added to; may be changed from another thread
+    std::atomic<bool> historyUsed_{true};
 public:
     // Starts reading the model in the background, so that the first conversion does not wait for it.
     LocalConversion();
+
     // Defined in the .cpp so that Converter is a complete type where the pointer to it is destroyed.
     ~LocalConversion();
 
@@ -32,12 +38,5 @@ public:
     // Whether the choices of the user are used and added to (Converter::setHistoryUsed). May be called at any time,
     // also before the model is read; it takes effect with the next post().
     void setHistoryUsed(bool used) { historyUsed_ = used; }
-
-private:
-    // The converter, ready when the model has been read (or holding the error of reading it)
-    std::shared_future<std::shared_ptr<llmime::conversion::Converter>> converter_;
-    // Whether the choices of the user are used and added to; may be changed from another thread
-    std::atomic<bool> historyUsed_{true};
 };
-
 } // namespace llm_ime

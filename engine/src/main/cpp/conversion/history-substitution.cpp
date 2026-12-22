@@ -30,7 +30,6 @@ long pieceEndingAt(const std::vector<size_t> &begin, size_t end, size_t from) {
     }
     return -1;
 }
-
 } // namespace
 
 std::vector<std::u32string> historyPieces(const std::u32string &text) {
@@ -125,5 +124,4 @@ Substituted substituteHistory(const std::u32string &reading, const std::vector<s
     }
     return result;
 }
-
 } // namespace llmime::conversion

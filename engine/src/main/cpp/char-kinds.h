@@ -10,17 +10,6 @@
 
 namespace llmime {
 
-// Whether text is one kanji: one ideograph, or the repetition mark 々 (the candidates of SingleKanji)
-inline bool isOneKanji(const std::string &text) {
-    std::u32string s = conversion::toU32(text);
-    if (s.size() != 1) {
-        return false;
-    }
-    char32_t c = s[0];
-    return (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0xF900 && c <= 0xFAFF) ||
-           (c >= 0x20000 && c <= 0x2FFFF) || c == U'々';
-}
-
 // Hiragana (and the iteration marks ゝ ゞ) in full-width katakana; other characters stay as they are.
 inline std::string hiraganaToKatakana(const std::string &text) {
     std::u32string s = conversion::toU32(text);
@@ -34,6 +23,17 @@ inline std::string hiraganaToKatakana(const std::string &text) {
     return conversion::toU8(s);
 }
 
+// Whether text is one kanji: one ideograph, or the repetition mark 々 (the candidates of SingleKanji)
+inline bool isOneKanji(const std::string &text) {
+    std::u32string s = conversion::toU32(text);
+    if (s.size() != 1) {
+        return false;
+    }
+    char32_t c = s[0];
+    return (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0xF900 && c <= 0xFAFF) ||
+           (c >= 0x20000 && c <= 0x2FFFF) || c == U'々';
+}
+
 // Full-width katakana (and the iteration marks ヽ ヾ) in hiragana; other characters stay as they are.
 inline std::string katakanaToHiragana(const std::string &text) {
     std::u32string s = conversion::toU32(text);
@@ -43,51 +43,6 @@ inline std::string katakanaToHiragana(const std::string &text) {
         }
     }
     return conversion::toU8(s);
-}
-
-// Hiragana and katakana in half-width katakana; the voiced kana take a second character (ガ: ｶﾞ). Characters that
-// have no half-width form stay as they are.
-inline std::string toHalfKatakana(const std::string &text) {
-    static const std::u32string full = U"。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノ"
-                                       U"ハヒフヘホマミムメモヤユヨラリルレロワン゛゜";
-    static const std::u32string voiced = U"ガギグゲゴザジズゼゾダヂヅデドバビブベボ";
-    static const std::u32string unvoiced = U"カキクケコサシスセソタチツテトハヒフヘホ";
-    static const std::u32string semiVoiced = U"パピプペポ";
-    static const std::u32string plain = U"ハヒフヘホ";
-    std::u32string out;
-    for (char32_t c : conversion::toU32(hiraganaToKatakana(text))) {
-        size_t at;
-        if ((at = full.find(c)) != std::u32string::npos) {
-            out.push_back(0xFF61 + static_cast<char32_t>(at));
-        } else if ((at = voiced.find(c)) != std::u32string::npos) {
-            out.push_back(0xFF61 + static_cast<char32_t>(full.find(unvoiced[at])));
-            out.push_back(U'ﾞ');
-        } else if ((at = semiVoiced.find(c)) != std::u32string::npos) {
-            out.push_back(0xFF61 + static_cast<char32_t>(full.find(plain[at])));
-            out.push_back(U'ﾟ');
-        } else if (c == U'ヴ') {
-            out.push_back(U'ｳ');
-            out.push_back(U'ﾞ');
-        } else {
-            out.push_back(c);
-        }
-    }
-    return conversion::toU8(out);
-}
-
-// ASCII in full-width forms; the space is the ideographic space.
-inline std::string toWideLatin(const std::string &text) {
-    std::u32string out;
-    for (char32_t c : conversion::toU32(text)) {
-        if (c == U' ') {
-            out.push_back(0x3000);
-        } else if (c > 0x20 && c < 0x7F) {
-            out.push_back(c + 0xFEE0);
-        } else {
-            out.push_back(c);
-        }
-    }
-    return conversion::toU8(out);
 }
 
 // Hiragana written back in the letters that type it with romajiTable: かんじ is kanji, きって is kitte. Each kana
@@ -170,4 +125,48 @@ inline std::string nextLatinForm(const std::string &lower, const std::string &sh
     return lower;
 }
 
+// Hiragana and katakana in half-width katakana; the voiced kana take a second character (ガ: ｶﾞ). Characters that
+// have no half-width form stay as they are.
+inline std::string toHalfKatakana(const std::string &text) {
+    static const std::u32string full = U"。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノ"
+                                       U"ハヒフヘホマミムメモヤユヨラリルレロワン゛゜";
+    static const std::u32string voiced = U"ガギグゲゴザジズゼゾダヂヅデドバビブベボ";
+    static const std::u32string unvoiced = U"カキクケコサシスセソタチツテトハヒフヘホ";
+    static const std::u32string semiVoiced = U"パピプペポ";
+    static const std::u32string plain = U"ハヒフヘホ";
+    std::u32string out;
+    for (char32_t c : conversion::toU32(hiraganaToKatakana(text))) {
+        size_t at;
+        if ((at = full.find(c)) != std::u32string::npos) {
+            out.push_back(0xFF61 + static_cast<char32_t>(at));
+        } else if ((at = voiced.find(c)) != std::u32string::npos) {
+            out.push_back(0xFF61 + static_cast<char32_t>(full.find(unvoiced[at])));
+            out.push_back(U'ﾞ');
+        } else if ((at = semiVoiced.find(c)) != std::u32string::npos) {
+            out.push_back(0xFF61 + static_cast<char32_t>(full.find(plain[at])));
+            out.push_back(U'ﾟ');
+        } else if (c == U'ヴ') {
+            out.push_back(U'ｳ');
+            out.push_back(U'ﾞ');
+        } else {
+            out.push_back(c);
+        }
+    }
+    return conversion::toU8(out);
+}
+
+// ASCII in full-width forms; the space is the ideographic space.
+inline std::string toWideLatin(const std::string &text) {
+    std::u32string out;
+    for (char32_t c : conversion::toU32(text)) {
+        if (c == U' ') {
+            out.push_back(0x3000);
+        } else if (c > 0x20 && c < 0x7F) {
+            out.push_back(c + 0xFEE0);
+        } else {
+            out.push_back(c);
+        }
+    }
+    return conversion::toU8(out);
+}
 } // namespace llmime

@@ -15,8 +15,11 @@ namespace llm_ime {
 namespace {
 
 using llmime::conversion::AnthyCandidates;
+
 using llmime::conversion::CandidateSource;
+
 using llmime::conversion::Converter;
+
 using llmime::conversion::ConverterSettings;
 
 // The value of the environment variable `name`; `otherwise` when it is unset or empty.
@@ -60,7 +63,6 @@ std::shared_ptr<Converter> load() {
     converter->translate(U"あ", U"");
     return converter;
 }
-
 } // namespace
 
 // Starts load() with std::async; a failure is logged and left in the future for post() to report.
@@ -72,9 +74,6 @@ LocalConversion::LocalConversion() : converter_(std::async(std::launch::async, [
                                              throw;
                                          }
                                      }).share()) {}
-
-// Does nothing of its own; see the declaration.
-LocalConversion::~LocalConversion() = default;
 
 // Waits for the model, applies the current history setting, and answers the request as the server of version 1.
 nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::json &body) {
@@ -88,4 +87,6 @@ nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::js
     return converter->post(path, body);
 }
 
+// Does nothing of its own; see the declaration.
+LocalConversion::~LocalConversion() = default;
 } // namespace llm_ime
