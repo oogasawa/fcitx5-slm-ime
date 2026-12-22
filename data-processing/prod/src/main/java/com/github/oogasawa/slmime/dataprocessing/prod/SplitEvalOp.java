@@ -78,7 +78,9 @@ public final class SplitEvalOp implements Operation {
                 Files.setPosixFilePermissions(dst, mode);
                 nEval++;
             } else {
-                Files.createSymbolicLink(Path.of(w + "/wiki_input_ends05/" + name), Path.of(src));
+                Path link = Path.of(w + "/wiki_input_ends05/" + name);
+                Files.deleteIfExists(link);   // the link of an earlier run is made again
+                Files.createSymbolicLink(link, Path.of(src));
                 nSelected++;
             }
         }
