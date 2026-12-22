@@ -65,7 +65,7 @@ if [ ! -e "$OUT/data_hints/done" ]; then
   cp dict/stand-in-tokenizer.json "$OUT/data/tokenizer.json"   # add_hints.py copies the tokenizer of its input; train.py builds a new one
   log "hints"
   nice -n 5 "$PY" prep/add_hints.py "${HINTS_TABLE:-dict/hard_words2b.tsv}" "$OUT/data" "$OUT/data_hints" ${HINTS_EXTRA:-} \
-      --history-table dict/common_words3.tsv --history-percent 60 --workers 24
+      --workers 24
   rm -f "$OUT/data/tokenizer.json" "$OUT/data_hints/tokenizer.json"
   wc -l "$OUT"/data_hints/*.tsv
   touch "$OUT/data_hints/done"
