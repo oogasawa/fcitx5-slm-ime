@@ -19,6 +19,11 @@ Started without torchrun, the script runs on one GPU exactly as before.
 A batch that does not fit in the memory of the GPU: --accum-steps N computes the rows of one optimizer step in N parts
 and adds up their gradients before the step. --batch-size stays the rows of one optimizer step, so the number of steps
 and the learning rate schedule do not change. The validation rows are read in parts of the same size.
+
+A run that stops in the middle of an epoch: with --save-every-steps N, last.pt is also written after every N steps and
+the same command goes on from the step after it, with the same rows in the same order (the order is that of --seed, 0
+without it, and the number of the epoch) and the same random numbers for dropout. --batch-size and the number of GPUs
+must be the same as before; --accum-steps may differ.
 """
 
 import os
@@ -65,6 +70,16 @@ class KanaKanjiDataset(Dataset):
         return src, tgt
 
 
+class ResumableSampler(DistributedSampler):
+    """The rows in the order given by the seed and the number of the epoch (on one GPU too), without the first
+    skip rows, which a resumed epoch has already been trained on. The length stays that of a whole epoch."""
+
+    skip = 0
+
+    def __iter__(self):
+        return iter(list(super().__iter__())[self.skip:])
+
+
 def collate_fn(batch: list[tuple[list[int], list[int]]]) -> tuple[torch.Tensor, torch.Tensor]:
     srcs, tgts = zip(*batch)
     src_max = max(len(s) for s in srcs)
@@ -83,6 +98,25 @@ def collate_fn(batch: list[tuple[list[int], list[int]]]) -> tuple[torch.Tensor, 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def get_rng_state() -> dict:
+    return {"python": random.getstate(), "torch": torch.get_rng_state(),
+            "cuda": torch.cuda.get_rng_state() if torch.cuda.is_available() else None}
+
+
+def set_rng_state(state: dict) -> None:
+    random.setstate(state["python"])
+    # torch.load may have moved the states to the GPU; both setters take CPU tensors
+    torch.set_rng_state(state["torch"].cpu())
+    if state["cuda"] is not None:
+        torch.cuda.set_rng_state(state["cuda"].cpu())
+
+
+def save_replacing(obj: dict, path: str) -> None:
+    """Saves to a temporary file first, so that a run killed while writing leaves the previous file whole."""
+    torch.save(obj, path + ".tmp")
+    os.replace(path + ".tmp", path)
+
 
 def load_tsv(path: str) -> list[tuple[str, str]]:
     pairs = []
@@ -173,9 +207,9 @@ def train(args: argparse.Namespace) -> None:
     # every epoch); the number of steps per epoch is then about that of one GPU with the whole batch.
     train_ds = KanaKanjiDataset(train_pairs, tokenizer, max_len=args.max_len)
     valid_ds = KanaKanjiDataset(valid_pairs, tokenizer, max_len=args.max_len)
-    train_sampler = DistributedSampler(train_ds, shuffle=True, seed=args.seed or 0) if distributed else None
+    train_sampler = ResumableSampler(train_ds, num_replicas=world_size, rank=rank, shuffle=True, seed=args.seed or 0)
     valid_sampler = DistributedSampler(valid_ds, shuffle=False) if distributed else None
-    train_loader = DataLoader(train_ds, batch_size=rank_batch, shuffle=train_sampler is None, sampler=train_sampler,
+    train_loader = DataLoader(train_ds, batch_size=rank_batch, sampler=train_sampler,
                               collate_fn=collate_fn, num_workers=args.num_workers, pin_memory=True)
     valid_loader = DataLoader(valid_ds, batch_size=part_rows, shuffle=False, sampler=valid_sampler,
                               collate_fn=collate_fn, num_workers=args.num_workers, pin_memory=True)
@@ -210,6 +244,10 @@ def train(args: argparse.Namespace) -> None:
 
     best_valid_loss = float("inf")
     start_epoch = 1
+    start_step = 0  # the steps of epoch start_epoch that are already done
+    resumed_states = None  # one for each GPU: the random numbers and the sum of the losses at that step
+    # What the position of a step inside an epoch depends on
+    position = {"batch_size": args.batch_size, "world_size": world_size, "train_rows": len(train_ds)}
 
     # Resume from last checkpoint if available
     last_ckpt_path = os.path.join(ckpt_dir, "last.pt")
@@ -222,7 +260,14 @@ def train(args: argparse.Namespace) -> None:
             scheduler.load_state_dict(ckpt["scheduler_state"])
         best_valid_loss = ckpt.get("best_val_loss", ckpt.get("val_loss", float("inf")))
         start_epoch = ckpt["epoch"] + 1
-        log(f"Resumed: epoch {ckpt['epoch']} done, best_val_loss={best_valid_loss:.4f}, starting from epoch {start_epoch}")
+        start_step = ckpt.get("step", 0)
+        if start_step:
+            if ckpt["position"] != position:
+                raise SystemExit(f"{last_ckpt_path} was written in the middle of an epoch with {ckpt['position']}, "
+                                 f"not {position}")
+            resumed_states = ckpt["states"]
+        log(f"Resumed: epoch {ckpt['epoch']} done, best_val_loss={best_valid_loss:.4f}, "
+            f"starting from epoch {start_epoch} step {start_step + 1}")
 
     # On several GPUs the model is wrapped: the wrapper averages the gradients of the processes in backward().
     # Checkpoints keep the weights of the model inside (raw_model), so they have the names of a run on one GPU.
@@ -237,11 +282,15 @@ def train(args: argparse.Namespace) -> None:
     for epoch in range(start_epoch, args.epochs + 1):
         # Train
         model.train()
-        if train_sampler is not None:
-            train_sampler.set_epoch(epoch)
+        done_steps = start_step if epoch == start_epoch else 0
+        train_sampler.set_epoch(epoch)
+        train_sampler.skip = done_steps * rank_batch
         total_loss = 0.0
+        if done_steps:
+            total_loss = resumed_states[rank]["total_loss"]
+            set_rng_state(resumed_states[rank]["rng"])
         t0 = time.time()
-        for step, (src, tgt) in enumerate(train_loader, 1):
+        for step, (src, tgt) in enumerate(train_loader, done_steps + 1):
             step_tokens = (tgt[:, 1:] != PAD_ID).sum().item()
             optimizer.zero_grad()
             step_loss = 0.0
@@ -270,11 +319,32 @@ def train(args: argparse.Namespace) -> None:
                            f"{scheduler.get_last_lr()[0]:.6e}\n")
                 if step % 50 == 0:
                     diag.flush()
+            if args.save_every_steps and step % args.save_every_steps == 0:
+                states = [{"total_loss": total_loss, "rng": get_rng_state()}]
+                if distributed:
+                    states = [None] * world_size
+                    dist.all_gather_object(states, {"total_loss": total_loss, "rng": get_rng_state()})
+                if main_process:
+                    # "epoch" is the last finished one, as in the checkpoint written at the end of an epoch
+                    save_replacing({
+                        "epoch": epoch - 1,
+                        "step": step,
+                        "position": position,
+                        "states": states,
+                        "model_state": raw_model.state_dict(),
+                        "optimizer_state": optimizer.state_dict(),
+                        "scheduler_state": scheduler.state_dict(),
+                        "best_val_loss": best_valid_loss,
+                        "args": vars(args),
+                        "vocab_size": tokenizer.vocab_size,
+                    }, last_ckpt_path)
+                    if diag is not None:
+                        diag.flush()
             if args.max_steps and step >= args.max_steps:
                 torch.cuda.synchronize()
                 took = time.time() - t0
                 log(f"BENCH amp={args.amp} batch={args.batch_size} gpus={world_size} steps={step} "
-                    f"{1000 * took / step:.1f} ms/step loss={total_loss / step:.4f} "
+                    f"{1000 * took / (step - done_steps):.1f} ms/step loss={total_loss / step:.4f} "
                     f"peak_memory={torch.cuda.max_memory_allocated() / 2**30:.1f}GiB")
                 if diag is not None:
                     diag.close()
@@ -330,14 +400,14 @@ def train(args: argparse.Namespace) -> None:
             "args": vars(args),
             "vocab_size": tokenizer.vocab_size,
         }
-        torch.save(ckpt, os.path.join(ckpt_dir, "last.pt"))
+        save_replacing(ckpt, last_ckpt_path)
         # Every epoch is kept, so that a later epoch that converts worse can be gone back from. Only the weights:
         # last.pt alone is enough to resume, and the optimizer state would double the size.
         torch.save({k: v for k, v in ckpt.items() if k not in ("optimizer_state", "scheduler_state")},
                    os.path.join(ckpt_dir, f"epoch_{epoch:02d}.pt"))
 
         if is_best:
-            torch.save(ckpt, os.path.join(ckpt_dir, "best.pt"))
+            save_replacing(ckpt, os.path.join(ckpt_dir, "best.pt"))
             log(f"  -> Best model saved (val_loss={val_loss:.4f})")
 
     if distributed:
@@ -386,6 +456,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--accum-steps", type=int, default=1,
                    help="compute the rows of one optimizer step in this many parts and add up the gradients "
                         "(default: %(default)s)")
+    p.add_argument("--save-every-steps", type=int, default=0,
+                   help="also write last.pt after every this many steps of an epoch (0: only at the end of an epoch)")
     p.add_argument("--amp", choices=["none", "bf16", "tf32"], default="bf16",
                    help="bf16: the forward pass runs in bfloat16 autocast; the loss, the weights and the optimizer stay float32")
     p.add_argument("--max-steps", type=int, default=0,
