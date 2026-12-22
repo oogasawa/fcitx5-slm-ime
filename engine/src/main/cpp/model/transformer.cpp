@@ -25,13 +25,42 @@ constexpr float kLayerNormEps = 1e-5f;
 // SLM_IME_THREADS, or the number of processors up to 4: more threads only fight for the memory bandwidth (8 were
 // slower than 4 on a 16-core machine).
 class Pool {
+    std::vector<std::thread> workers_;
+    std::mutex runMutex_;
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::condition_variable done_;
+    size_t count_ = 0;
+    size_t next_ = 0;
+    size_t pending_ = 0;
+    unsigned long generation_ = 0;
+    bool stopping_ = false;
+    Pool() {
+        size_t n = std::min<size_t>(4, std::max(1u, std::thread::hardware_concurrency()));
+        if (const char *env = std::getenv("SLM_IME_THREADS")) {
+            n = std::max(1, std::atoi(env));
+        }
+        for (size_t i = 1; i < n; i++) {
+            workers_.emplace_back([this] { loop(); });
+        }
+    }
+
+    // At the exit of the program: the workers are woken, told to stop and waited for.
+    ~Pool() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stopping_ = true;
+        }
+        wake_.notify_all();
+        for (auto &w : workers_) {
+            w.join();
+        }
+    }
 public:
     static Pool &instance() {
         static Pool pool;
         return pool;
     }
-
-    size_t size() const { return workers_.size() + 1; }
 
     // Calls task(i) for i in [0, count), on the workers and on the calling thread, and returns when all are done.
     void run(size_t count, const std::function<void(size_t)> &task) {
@@ -57,28 +86,8 @@ public:
         task_ = nullptr;
     }
 
+    size_t size() const { return workers_.size() + 1; }
 private:
-    Pool() {
-        size_t n = std::min<size_t>(4, std::max(1u, std::thread::hardware_concurrency()));
-        if (const char *env = std::getenv("SLM_IME_THREADS")) {
-            n = std::max(1, std::atoi(env));
-        }
-        for (size_t i = 1; i < n; i++) {
-            workers_.emplace_back([this] { loop(); });
-        }
-    }
-
-    // At the exit of the program: the workers are woken, told to stop and waited for.
-    ~Pool() {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            stopping_ = true;
-        }
-        wake_.notify_all();
-        for (auto &w : workers_) {
-            w.join();
-        }
-    }
 
     void loop() {
         unsigned long seen = 0;
@@ -94,6 +103,7 @@ private:
             work();
         }
     }
+    const std::function<void(size_t)> *task_ = nullptr;
 
     // Takes the parts one by one until none is left.
     void work() {
@@ -115,18 +125,6 @@ private:
             }
         }
     }
-
-    std::vector<std::thread> workers_;
-    std::mutex runMutex_;
-    std::mutex mutex_;
-    std::condition_variable wake_;
-    std::condition_variable done_;
-    const std::function<void(size_t)> *task_ = nullptr;
-    size_t count_ = 0;
-    size_t next_ = 0;
-    size_t pending_ = 0;
-    unsigned long generation_ = 0;
-    bool stopping_ = false;
 };
 
 // Products with fewer output columns than this are not shared out: the threads would cost more than they save.
@@ -249,7 +247,6 @@ struct DecoderLayer {
     Attention selfAttn, crossAttn;
     FeedForward ff;
 };
-
 } // namespace
 
 struct Transformer::Memory {
@@ -267,42 +264,6 @@ struct Transformer::Impl {
     std::vector<EncoderLayer> encoder;
     std::vector<DecoderLayer> decoder;
     Linear outProj;
-
-    explicit Impl(const std::string &path) : weights(path), config(weights.config()) {
-        // Every tensor is taken with the shape the computation reads it in (Weights::get checks it)
-        const int d = config.dModel, ff = config.dFf, h = config.nhead, vocab = config.vocabSize;
-        srcEmbed = weights.get("src_embed.weight", {vocab, d}).data;
-        tgtEmbed = weights.get("tgt_embed.weight", {vocab, d}).data;
-        positions = weights.get("pos_enc.pe", {1, config.maxLen, d}).data;
-        embedScale = std::sqrt(static_cast<float>(d));
-        for (int i = 0; i < config.encLayers; i++) {
-            std::string p = "encoder.layers." + std::to_string(i);
-            encoder.push_back({LayerNorm(weights, p + ".norm1", d), LayerNorm(weights, p + ".norm2", d),
-                               Attention(weights, p + ".self_attn", h, d), FeedForward(weights, p, d, ff)});
-        }
-        for (int i = 0; i < config.decLayers; i++) {
-            std::string p = "decoder.layers." + std::to_string(i);
-            decoder.push_back({LayerNorm(weights, p + ".norm1", d), LayerNorm(weights, p + ".norm2", d),
-                               LayerNorm(weights, p + ".norm3", d), Attention(weights, p + ".self_attn", h, d),
-                               Attention(weights, p + ".multihead_attn", h, d), FeedForward(weights, p, d, ff)});
-        }
-        outProj = Linear(weights, "out_proj", vocab, d);
-    }
-
-    // Embedding times the square root of d_model, plus the position, for the tokens at firstPosition onward.
-    RowMat embed(const float *table, const std::vector<int> &ids, int firstPosition) const {
-        int d = config.dModel;
-        RowMat x(static_cast<Eigen::Index>(ids.size()), d);
-        for (size_t i = 0; i < ids.size(); i++) {
-            int pos = firstPosition + static_cast<int>(i);
-            if (ids[i] < 0 || ids[i] >= config.vocabSize || pos >= config.maxLen) {
-                throw std::out_of_range("token or position out of range");
-            }
-            x.row(static_cast<Eigen::Index>(i)) = ConstRow(table + static_cast<size_t>(ids[i]) * d, d) * embedScale +
-                                                  ConstRow(positions + static_cast<size_t>(pos) * d, d);
-        }
-        return x;
-    }
 
     // The decoder layers over the target rows x (positions firstPosition onward). With a cache, the keys and
     // values of the earlier positions are taken from it and those of x are added to it.
@@ -332,6 +293,42 @@ struct Transformer::Impl {
             x += layer.ff.apply(layer.norm3.apply(x));
         }
         return x;
+    }
+
+    // Embedding times the square root of d_model, plus the position, for the tokens at firstPosition onward.
+    RowMat embed(const float *table, const std::vector<int> &ids, int firstPosition) const {
+        int d = config.dModel;
+        RowMat x(static_cast<Eigen::Index>(ids.size()), d);
+        for (size_t i = 0; i < ids.size(); i++) {
+            int pos = firstPosition + static_cast<int>(i);
+            if (ids[i] < 0 || ids[i] >= config.vocabSize || pos >= config.maxLen) {
+                throw std::out_of_range("token or position out of range");
+            }
+            x.row(static_cast<Eigen::Index>(i)) = ConstRow(table + static_cast<size_t>(ids[i]) * d, d) * embedScale +
+                                                  ConstRow(positions + static_cast<size_t>(pos) * d, d);
+        }
+        return x;
+    }
+
+    explicit Impl(const std::string &path) : weights(path), config(weights.config()) {
+        // Every tensor is taken with the shape the computation reads it in (Weights::get checks it)
+        const int d = config.dModel, ff = config.dFf, h = config.nhead, vocab = config.vocabSize;
+        srcEmbed = weights.get("src_embed.weight", {vocab, d}).data;
+        tgtEmbed = weights.get("tgt_embed.weight", {vocab, d}).data;
+        positions = weights.get("pos_enc.pe", {1, config.maxLen, d}).data;
+        embedScale = std::sqrt(static_cast<float>(d));
+        for (int i = 0; i < config.encLayers; i++) {
+            std::string p = "encoder.layers." + std::to_string(i);
+            encoder.push_back({LayerNorm(weights, p + ".norm1", d), LayerNorm(weights, p + ".norm2", d),
+                               Attention(weights, p + ".self_attn", h, d), FeedForward(weights, p, d, ff)});
+        }
+        for (int i = 0; i < config.decLayers; i++) {
+            std::string p = "decoder.layers." + std::to_string(i);
+            decoder.push_back({LayerNorm(weights, p + ".norm1", d), LayerNorm(weights, p + ".norm2", d),
+                               LayerNorm(weights, p + ".norm3", d), Attention(weights, p + ".self_attn", h, d),
+                               Attention(weights, p + ".multihead_attn", h, d), FeedForward(weights, p, d, ff)});
+        }
+        outProj = Linear(weights, "out_proj", vocab, d);
     }
 };
 
@@ -410,5 +407,4 @@ std::vector<double> Transformer::logProbabilities(const Memory &memory,
     }
     return result;
 }
-
 } // namespace llmime::model

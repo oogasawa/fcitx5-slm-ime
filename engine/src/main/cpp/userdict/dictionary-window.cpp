@@ -27,14 +27,14 @@ namespace llmime {
 
 namespace {
 
-// The translation of `msg` in the domain of the package.
-QString tr_(const char *msg) { return QString::fromUtf8(dgettext("fcitx5-slm-ime", msg)); }
-
 // The text of a cell, without the spaces around it (empty when the cell does not exist).
 QString text(const QTableWidget *t, int row, int col) {
     const QTableWidgetItem *item = t->item(row, col);
     return item ? item->text().trimmed() : QString();
 }
+
+// The translation of `msg` in the domain of the package.
+QString tr_(const char *msg) { return QString::fromUtf8(dgettext("fcitx5-slm-ime", msg)); }
 
 // How many hard words the import dialog lists at most.
 constexpr size_t kMaxImportRows = 5000;
@@ -46,7 +46,6 @@ QString conditionText() {
         .arg(llmime::conversion::kShortestReading)
         .arg(llmime::conversion::kFewestWordChars);
 }
-
 }  // namespace
 
 bool givenAsHint(const DictionaryEntry &entry) {
@@ -110,25 +109,38 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
     status_->setText(tr_("Edit the words, then press Save."));
 }
 
-void DictionaryWindow::fill(const std::vector<DictionaryEntry> &entries) {
-    table_->setRowCount(0);
-    for (const DictionaryEntry &e : entries) addEntry(e);
+void DictionaryWindow::addRow() {
+    table_->insertRow(table_->rowCount());
+    for (int c = 0; c < 4; ++c) table_->setItem(table_->rowCount() - 1, c, new QTableWidgetItem());
+    table_->setCurrentCell(table_->rowCount() - 1, 0);
+    table_->editItem(table_->item(table_->rowCount() - 1, 0));
 }
 
-void DictionaryWindow::addEntry(const DictionaryEntry &e) {
-    int row = table_->rowCount();
-    table_->insertRow(row);
-    const QString cells[4] = {QString::fromStdString(e.reading), QString::fromStdString(e.word),
-                              QString::fromStdString(e.kind), QString::fromStdString(e.field)};
-    for (int c = 0; c < 4; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
-    mark(row);
+void DictionaryWindow::applyFilter(const QString &needle) {
+    for (int r = 0; r < table_->rowCount(); ++r) {
+        bool show = needle.isEmpty() || text(table_, r, 0).contains(needle) || text(table_, r, 1).contains(needle);
+        table_->setRowHidden(r, !show);
+    }
 }
 
 QString DictionaryWindow::condition() const { return condition_->text(); }
 
-bool DictionaryWindow::rowMarked(int row) const {
-    const QTableWidgetItem *item = table_->item(row, 0);
-    return item && !item->toolTip().isEmpty();
+void DictionaryWindow::deleteRows() {
+    QList<int> rows;
+    for (const QModelIndex &i : table_->selectionModel()->selectedRows()) rows.append(i.row());
+    std::sort(rows.begin(), rows.end(), std::greater<int>());
+    for (int r : rows) table_->removeRow(r);
+}
+
+std::vector<DictionaryEntry> DictionaryWindow::entries() const {
+    std::vector<DictionaryEntry> out;
+    for (int r = 0; r < table_->rowCount(); ++r) {
+        DictionaryEntry e{text(table_, r, 0).toStdString(), text(table_, r, 1).toStdString(),
+                          text(table_, r, 2).toStdString(), text(table_, r, 3).toStdString()};
+        if (e.reading.empty() || e.word.empty()) continue;
+        out.push_back(std::move(e));
+    }
+    return out;
 }
 
 // Greys the row and gives it a tooltip when its reading and word do not meet the condition; clears both otherwise.
@@ -146,15 +158,18 @@ void DictionaryWindow::mark(int row) {
     }
 }
 
-std::vector<DictionaryEntry> DictionaryWindow::entries() const {
-    std::vector<DictionaryEntry> out;
-    for (int r = 0; r < table_->rowCount(); ++r) {
-        DictionaryEntry e{text(table_, r, 0).toStdString(), text(table_, r, 1).toStdString(),
-                          text(table_, r, 2).toStdString(), text(table_, r, 3).toStdString()};
-        if (e.reading.empty() || e.word.empty()) continue;
-        out.push_back(std::move(e));
-    }
-    return out;
+void DictionaryWindow::addEntry(const DictionaryEntry &e) {
+    int row = table_->rowCount();
+    table_->insertRow(row);
+    const QString cells[4] = {QString::fromStdString(e.reading), QString::fromStdString(e.word),
+                              QString::fromStdString(e.kind), QString::fromStdString(e.field)};
+    for (int c = 0; c < 4; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
+    mark(row);
+}
+
+void DictionaryWindow::fill(const std::vector<DictionaryEntry> &entries) {
+    table_->setRowCount(0);
+    for (const DictionaryEntry &e : entries) addEntry(e);
 }
 
 size_t DictionaryWindow::importEntries(const std::vector<DictionaryEntry> &chosen) {
@@ -163,45 +178,6 @@ size_t DictionaryWindow::importEntries(const std::vector<DictionaryEntry> &chose
     size_t added = addMissing(now, chosen);
     for (size_t i = before; i < now.size(); ++i) addEntry(now[i]);
     return added;
-}
-
-bool DictionaryWindow::save() {
-    try {
-        writeDictionary(userFile_, entries());
-    } catch (const std::exception &e) {
-        status_->setText(tr_("Not saved: ") + QString::fromUtf8(e.what()));
-        return false;
-    }
-    QString error = reload_();
-    if (!error.isEmpty()) {
-        status_->setText(tr_("Saved, but the engine was not told: ") + error);
-        return false;
-    }
-    status_->setText(tr_("Saved; the engine reads the words again."));
-    return true;
-}
-
-QString DictionaryWindow::status() const { return status_->text(); }
-
-void DictionaryWindow::addRow() {
-    table_->insertRow(table_->rowCount());
-    for (int c = 0; c < 4; ++c) table_->setItem(table_->rowCount() - 1, c, new QTableWidgetItem());
-    table_->setCurrentCell(table_->rowCount() - 1, 0);
-    table_->editItem(table_->item(table_->rowCount() - 1, 0));
-}
-
-void DictionaryWindow::deleteRows() {
-    QList<int> rows;
-    for (const QModelIndex &i : table_->selectionModel()->selectedRows()) rows.append(i.row());
-    std::sort(rows.begin(), rows.end(), std::greater<int>());
-    for (int r : rows) table_->removeRow(r);
-}
-
-void DictionaryWindow::applyFilter(const QString &needle) {
-    for (int r = 0; r < table_->rowCount(); ++r) {
-        bool show = needle.isEmpty() || text(table_, r, 0).contains(needle) || text(table_, r, 1).contains(needle);
-        table_->setRowHidden(r, !show);
-    }
 }
 
 void DictionaryWindow::importFromHardWords() {
@@ -260,4 +236,26 @@ void DictionaryWindow::importFromHardWords() {
     status_->setText(QString::number(added) + tr_(" words added; press Save to use them."));
 }
 
+bool DictionaryWindow::rowMarked(int row) const {
+    const QTableWidgetItem *item = table_->item(row, 0);
+    return item && !item->toolTip().isEmpty();
+}
+
+bool DictionaryWindow::save() {
+    try {
+        writeDictionary(userFile_, entries());
+    } catch (const std::exception &e) {
+        status_->setText(tr_("Not saved: ") + QString::fromUtf8(e.what()));
+        return false;
+    }
+    QString error = reload_();
+    if (!error.isEmpty()) {
+        status_->setText(tr_("Saved, but the engine was not told: ") + error);
+        return false;
+    }
+    status_->setText(tr_("Saved; the engine reads the words again."));
+    return true;
+}
+
+QString DictionaryWindow::status() const { return status_->text(); }
 }  // namespace llmime

@@ -126,49 +126,6 @@ inline std::string romajiToHiragana(const std::string &input) {
     return result;
 }
 
-// Count the number of UTF-8 characters in a string
-inline size_t utf8CharCount(const std::string &s) {
-    size_t count = 0;
-    for (size_t i = 0; i < s.size(); ) {
-        unsigned char c = s[i];
-        if (c < 0x80) i += 1;
-        else if (c < 0xE0) i += 2;
-        else if (c < 0xF0) i += 3;
-        else i += 4;
-        count++;
-    }
-    return count;
-}
-
-// The `count` UTF-8 characters of a string from the character index `start` (fewer when the string ends first)
-inline std::string utf8Substr(const std::string &s, size_t start, size_t count) {
-    size_t charIdx = 0;
-    size_t byteStart = 0;
-    // Find byte offset for 'start' characters
-    for (size_t i = 0; i < s.size() && charIdx < start; ) {
-        unsigned char c = s[i];
-        if (c < 0x80) i += 1;
-        else if (c < 0xE0) i += 2;
-        else if (c < 0xF0) i += 3;
-        else i += 4;
-        charIdx++;
-        byteStart = i;
-    }
-    // Find byte length for 'count' characters
-    size_t charsRead = 0;
-    size_t byteEnd = byteStart;
-    for (size_t i = byteStart; i < s.size() && charsRead < count; ) {
-        unsigned char c = s[i];
-        if (c < 0x80) i += 1;
-        else if (c < 0xE0) i += 2;
-        else if (c < 0xF0) i += 3;
-        else i += 4;
-        charsRead++;
-        byteEnd = i;
-    }
-    return s.substr(byteStart, byteEnd - byteStart);
-}
-
 // The bytes of the shown text that lie before the romaji position i, when i is on the border of a kana: what the
 // first i letters show is the beginning of what the whole input shows. In "kaki" the positions 0, 2 and 4 are
 // borders; 1 (k|aki) and 3 are not. The first of two equal consonant letters is a っ, which ends at its own border:
@@ -259,4 +216,46 @@ inline int shownCursorBytes(const std::string &input, size_t cursor) {
     return 0;
 }
 
+// Count the number of UTF-8 characters in a string
+inline size_t utf8CharCount(const std::string &s) {
+    size_t count = 0;
+    for (size_t i = 0; i < s.size(); ) {
+        unsigned char c = s[i];
+        if (c < 0x80) i += 1;
+        else if (c < 0xE0) i += 2;
+        else if (c < 0xF0) i += 3;
+        else i += 4;
+        count++;
+    }
+    return count;
+}
+
+// The `count` UTF-8 characters of a string from the character index `start` (fewer when the string ends first)
+inline std::string utf8Substr(const std::string &s, size_t start, size_t count) {
+    size_t charIdx = 0;
+    size_t byteStart = 0;
+    // Find byte offset for 'start' characters
+    for (size_t i = 0; i < s.size() && charIdx < start; ) {
+        unsigned char c = s[i];
+        if (c < 0x80) i += 1;
+        else if (c < 0xE0) i += 2;
+        else if (c < 0xF0) i += 3;
+        else i += 4;
+        charIdx++;
+        byteStart = i;
+    }
+    // Find byte length for 'count' characters
+    size_t charsRead = 0;
+    size_t byteEnd = byteStart;
+    for (size_t i = byteStart; i < s.size() && charsRead < count; ) {
+        unsigned char c = s[i];
+        if (c < 0x80) i += 1;
+        else if (c < 0xE0) i += 2;
+        else if (c < 0xF0) i += 3;
+        else i += 4;
+        charsRead++;
+        byteEnd = i;
+    }
+    return s.substr(byteStart, byteEnd - byteStart);
+}
 } // namespace llmime

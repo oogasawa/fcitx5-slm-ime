@@ -121,8 +121,12 @@ std::vector<std::u32string> proportional(const std::u32string &reading, const st
     }
     return result;
 }
-
 } // namespace
+
+double alignmentCost(const std::u32string &reading, const std::u32string &text) {
+    auto alignment = cheapest(reading, tokenize({text}));
+    return alignment ? alignment->cost : std::numeric_limits<double>::infinity();
+}
 
 std::vector<std::u32string> alignReadings(const std::u32string &reading, const std::vector<std::u32string> &segments) {
     if (segments.empty()) {
@@ -151,10 +155,4 @@ std::vector<std::u32string> alignReadings(const std::u32string &reading, const s
     }
     return result;
 }
-
-double alignmentCost(const std::u32string &reading, const std::u32string &text) {
-    auto alignment = cheapest(reading, tokenize({text}));
-    return alignment ? alignment->cost : std::numeric_limits<double>::infinity();
-}
-
 } // namespace llmime::conversion

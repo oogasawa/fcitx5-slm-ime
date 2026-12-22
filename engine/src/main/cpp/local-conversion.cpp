@@ -52,7 +52,6 @@ std::shared_ptr<Converter> load() {
     converter->translate(U"あ", U"");
     return converter;
 }
-
 } // namespace
 
 // Starts load() with std::async; a failure is logged and left in the future for post() to report.
@@ -85,5 +84,4 @@ nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::js
     }
     return converter->post(path, body);
 }
-
 } // namespace llm_ime

@@ -21,6 +21,15 @@ constexpr int kLargestDimension = 1 << 24;
 // The numbers of the file are little-endian, whatever machine wrote it.
 constexpr bool kTurnBytes = std::endian::native == std::endian::big;
 
+// The size `value` of the header, which must be positive and not above kLargestDimension; `what` names it.
+int dimension(const nlohmann::json &value, const char *what) {
+    long long n = value.get<long long>();
+    if (n <= 0 || n > kLargestDimension) {
+        throw std::runtime_error(std::string("the weights have a wrong ") + what);
+    }
+    return static_cast<int>(n);
+}
+
 // The 4 bytes at `p` as a little-endian number.
 uint32_t littleEndian32(const char *p) {
     const auto *b = reinterpret_cast<const unsigned char *>(p);
@@ -36,15 +45,6 @@ void turnBytes(float *data, size_t count) {
         words[i] = (w >> 24) | ((w >> 8) & 0xFF00u) | ((w << 8) & 0xFF0000u) | (w << 24);
     }
 }
-
-// The size `value` of the header, which must be positive and not above kLargestDimension; `what` names it.
-int dimension(const nlohmann::json &value, const char *what) {
-    long long n = value.get<long long>();
-    if (n <= 0 || n > kLargestDimension) {
-        throw std::runtime_error(std::string("the weights have a wrong ") + what);
-    }
-    return static_cast<int>(n);
-}
 } // namespace
 
 Weights::Weights(const std::string &path) {
@@ -56,6 +56,23 @@ Weights::Weights(const std::string &path) {
         }
         throw;
     }
+}
+
+Weights::~Weights() {
+    if (mapped_ != nullptr) {
+        munmap(mapped_, mappedSize_);
+    }
+}
+
+const Tensor &Weights::get(const std::string &name, const std::vector<int> &shape) const {
+    auto it = tensors_.find(name);
+    if (it == tensors_.end()) {
+        throw std::runtime_error("the weights have no tensor " + name);
+    }
+    if (it->second.shape != shape) {
+        throw std::runtime_error("the tensor " + name + " of the weights has another shape");
+    }
+    return it->second;
 }
 
 void Weights::read(const std::string &path) {
@@ -127,22 +144,4 @@ void Weights::read(const std::string &path) {
         tensors_.emplace(t.at("name").get<std::string>(), std::move(tensor));
     }
 }
-
-Weights::~Weights() {
-    if (mapped_ != nullptr) {
-        munmap(mapped_, mappedSize_);
-    }
-}
-
-const Tensor &Weights::get(const std::string &name, const std::vector<int> &shape) const {
-    auto it = tensors_.find(name);
-    if (it == tensors_.end()) {
-        throw std::runtime_error("the weights have no tensor " + name);
-    }
-    if (it->second.shape != shape) {
-        throw std::runtime_error("the tensor " + name + " of the weights has another shape");
-    }
-    return it->second;
-}
-
 } // namespace llmime::model

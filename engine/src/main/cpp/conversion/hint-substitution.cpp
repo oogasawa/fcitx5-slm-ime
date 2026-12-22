@@ -16,24 +16,6 @@ const std::vector<Hint> kPrefixes = {{U"う", U"右"}, {U"さ", U"左"}, {U"り�
 // Whether `c` is a hiragana (with the iteration mark and ー); katakana is not counted as kana here.
 bool isKana(char32_t c) { return (c >= 0x3041 && c <= 0x309F) || c == U'ー'; }
 
-// Whether `text` holds `prefix` at the index `at`.
-bool startsWith(const std::u32string &text, const std::u32string &prefix, size_t at = 0) {
-    return text.size() >= at + prefix.size() && text.compare(at, prefix.size(), prefix) == 0;
-}
-
-// The bunsetsu of the output of the model, which has '|' between them.
-std::vector<std::u32string> split(const std::u32string &output) {
-    std::vector<std::u32string> parts(1);
-    for (char32_t c : output) {
-        if (c == U'|') {
-            parts.emplace_back();
-        } else {
-            parts.back().push_back(c);
-        }
-    }
-    return parts;
-}
-
 // Replaces bunsetsu i and those after it that the hint covers, if the rules let it. `hints` are the words of the
 // dictionary for the hint's reading, to know whether the model wrote one of them.
 void replace(const std::u32string &reading, std::vector<std::u32string> &texts, std::vector<std::u32string> &readings,
@@ -71,6 +53,23 @@ void replace(const std::u32string &reading, std::vector<std::u32string> &texts, 
     }
 }
 
+// The bunsetsu of the output of the model, which has '|' between them.
+std::vector<std::u32string> split(const std::u32string &output) {
+    std::vector<std::u32string> parts(1);
+    for (char32_t c : output) {
+        if (c == U'|') {
+            parts.emplace_back();
+        } else {
+            parts.back().push_back(c);
+        }
+    }
+    return parts;
+}
+
+// Whether `text` holds `prefix` at the index `at`.
+bool startsWith(const std::u32string &text, const std::u32string &prefix, size_t at = 0) {
+    return text.size() >= at + prefix.size() && text.compare(at, prefix.size(), prefix) == 0;
+}
 } // namespace
 
 std::u32string substituteHints(const std::u32string &reading, const std::u32string &output,
@@ -114,5 +113,4 @@ std::u32string substituteHints(const std::u32string &reading, const std::u32stri
     }
     return result;
 }
-
 } // namespace llmime::conversion

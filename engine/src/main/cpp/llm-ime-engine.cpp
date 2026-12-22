@@ -86,28 +86,38 @@ static void takeCandidates(Segment &seg, const nlohmann::json &resp) {
 
 // A candidate for the candidate list UI
 class LlmCandidate : public CandidateWord {
+    int segIndex_;
+    int candIndex_;
 public:
     // Builds a list entry for candidate `candIndex` of segment `segIndex`, shown as `text`
     LlmCandidate(Text text, int segIndex, int candIndex)
         : CandidateWord(std::move(text)), segIndex_(segIndex),
           candIndex_(candIndex) {}
-
-    // Does nothing: the keys of the engine choose the candidate, not the candidate list UI
-    void select(InputContext * /*ic*/) const override {}
-
-    // Index of the segment this candidate belongs to
-    int segIndex() const { return segIndex_; }
     // Index of this candidate within the candidates of its segment
     int candIndex() const { return candIndex_; }
 
-private:
-    int segIndex_;
-    int candIndex_;
+    // Index of the segment this candidate belongs to
+    int segIndex() const { return segIndex_; }
+
+    // Does nothing: the keys of the engine choose the candidate, not the candidate list UI
+    void select(InputContext * /*ic*/) const override {}
 };
 
 // The state of the IME in one input context: the reading, the conversion, the waiting keys and the live conversion
 class LlmImeState : public InputContextProperty {
 public:
+    // The last commit of a conversion, with the conversion as it was just before the commit, so that
+    // Ctrl+Shift+Insert can show it again. It is forgotten at the next key, at a reset and at the next commit.
+    struct LastCommit {
+        bool valid = false;
+        std::string text;
+        std::vector<Segment> segments;
+        int activeSegment = 0;
+        bool llmMode = false;
+        std::string fullHiragana;
+        std::string textBefore;
+        std::chrono::steady_clock::time_point at;  // when it was committed
+    };
     // Romaji input buffer (user types ASCII, we convert to hiragana)
     fcitx::InputBuffer buffer_{
         fcitx::InputBufferOption::AsciiOnly};
@@ -128,18 +138,6 @@ public:
     // The text committed in this input context (the last characters). It stands for the text before the cursor
     // when the application does not tell it, and Ctrl+Shift+Insert takes the last commit back from its end.
     std::string committed_;
-    // The last commit of a conversion, with the conversion as it was just before the commit, so that
-    // Ctrl+Shift+Insert can show it again. It is forgotten at the next key, at a reset and at the next commit.
-    struct LastCommit {
-        bool valid = false;
-        std::string text;
-        std::vector<Segment> segments;
-        int activeSegment = 0;
-        bool llmMode = false;
-        std::string fullHiragana;
-        std::string textBefore;
-        std::chrono::steady_clock::time_point at;  // when it was committed
-    };
     LastCommit lastCommit_;
     // Live conversion: the conversion of the start of the reading, shown in its place; how long the reading was when
     // it was last asked for, and what it was; whether an answer is still to come
@@ -165,6 +163,56 @@ public:
 // in-process conversion and shows the result in the preedit and the candidate list
 class LlmImeEngine : public InputMethodEngineV2 {
 public:
+    // A request of the model whose answer is not there yet. Not a std::exception, so that the handlers of failed
+    // requests let it through up to handleOrWait.
+    struct Waiting {
+        std::string path;
+        json request;
+    };
+
+    // What a key may change before it finds that it needs the model, put back when it waits. The committed text and
+    // the last commit are not in it: they change only after the model has answered.
+    struct Conversion {
+        std::string input;
+        size_t cursor;
+        std::vector<Segment> segments;
+        int activeSegment;
+        bool converting;
+        unsigned conversionId;
+        bool llmMode;
+        std::string fullHiragana;
+        std::string textBefore;
+    };
+private:
+
+    // How many characters before the cursor are read from the application or kept from the commits. The conversion
+    // gives the model the last context_chars of them (in the header of the weights), which is at most this many.
+    static constexpr size_t kContextChars = 100;
+
+    // Number of characters of committed text kept for each input context
+    static constexpr size_t kCommittedChars = kContextChars;
+
+    // The configuration file of the engine, relative to the fcitx5 user configuration directory
+    static constexpr const char *kConfigFile = "conf/llm-ime.conf";
+
+    // The cursor moves a while after a commit, when the application shows the committed text. A later move is the
+    // user's (a click of the mouse), and the take-back would then delete other text.
+    static constexpr std::chrono::milliseconds kCommitShown{500};
+
+    Instance *instance_;
+    SlmImeConfig config_;
+    std::vector<KeyList> keys_;
+    llm_ime::LocalConversion conversion_;
+    FactoryFor<LlmImeState> factory_;
+    EventDispatcher dispatcher_;
+    std::vector<std::unique_ptr<HandlerTableEntry<EventHandler>>> eventHandlers_;
+    bool prefetching_ = false;                          // a fetch of candidates runs in the background
+    bool handlingKey_ = false;                          // a key is handled now: ask() does not make the request here
+    TrackableObjectReference<InputContext> prefetchNext_;  // the input context to fetch for when it ends
+    std::mutex backgroundMutex_;
+    std::condition_variable backgroundDone_;
+    int backgroundRunning_ = 0;  // work running on other threads (runInBackground)
+public:
     // Registers the per-input-context state, attaches the event dispatcher, watches the cursor and loads the
     // configuration
     LlmImeEngine(Instance *instance)
@@ -185,55 +233,46 @@ public:
         backgroundDone_.wait(lock, [this] { return backgroundRunning_ == 0; });
     }
 
-    // The configuration: the key binding profile and the keys of the Custom profile
-    // The list of keys always holds the keys in effect. Read from the file, a profile other than Custom gives its
-    // keys to the list.
-    void reloadConfig() override {
-        readAsIni(config_, kConfigFile);
-        if (*config_.profile != KeyProfile::Custom) {
-            takeKeysOf(*config_.profile);
+    // The answer of the model to a request made while handling a key: the answer already fetched for this key,
+    // or Waiting thrown to fetch it on another thread. A failed request throws std::runtime_error, as post() does.
+    // Outside the handling of a key the request is made here.
+    json ask(LlmImeState *state, const std::string &path, const json &request) {
+        if (!handlingKey_) {
+            return conversion_.post(path, request);
         }
-        applyKeys();
-        // Also what the user dictionary editor asks for through ReloadAddonConfig after saving
-        conversion_.reloadHints();
+        auto it = state->answers_.find(path + request.dump());
+        if (it == state->answers_.end()) {
+            throw Waiting{path, request};
+        }
+        if (!it->second) {
+            throw std::runtime_error("the conversion failed");
+        }
+        return *it->second;
+    }
+
+    // Takes a copy of the part of the state a key may change, to put it back if the key has to wait
+    static Conversion conversionOf(LlmImeState *state) {
+        return {state->buffer_.userInput(), state->buffer_.cursor(), state->segments_, state->activeSegment_,
+                state->converting_, state->conversionId_, state->llmMode_, state->fullHiragana_,
+                state->textBefore_};
+    }
+
+    // Switching to another input method (the trigger key turning the IME off, among others) commits what is shown,
+    // as Enter does, instead of throwing it away; reset then clears the rest
+    void deactivate(const InputMethodEntry &entry, InputContextEvent &event) override {
+        if (event.type() == EventType::InputContextSwitchInputMethod) {
+            auto *ic = event.inputContext();
+            auto *state = ic->propertyFor(&factory_);
+            if (state->converting_) {
+                commitConversion(ic, state);
+            } else if (state->buffer_.size() != 0) {
+                commitReading(ic, state);
+            }
+        }
+        reset(entry, event);
     }
     // The configuration shown by the configuration tool
     const Configuration *getConfig() const override { return &config_; }
-    // Saved from the configuration tool: a profile just chosen puts its keys into the list; keys changed by hand
-    // under a profile make it Custom.
-    void setConfig(const RawConfig &raw) override {
-        KeyProfile before = *config_.profile;
-        config_.load(raw, true);
-        KeyProfile now = *config_.profile;
-        if (now != KeyProfile::Custom) {
-            if (now != before) {
-                takeKeysOf(now);
-            } else if (!configHasKeysOf(config_, now)) {
-                config_.profile.setValue(KeyProfile::Custom);
-            }
-        }
-        safeSaveAsIni(config_, kConfigFile);
-        applyKeys();
-    }
-    // Puts the keys of `profile` into the list of keys of the configuration
-    void takeKeysOf(KeyProfile profile) { configTakeKeysOf(config_, profile); }
-    // The model never runs on this thread, which handles the keys of every application: a key that needs an answer
-    // of the model waits for it, and the keys typed meanwhile wait behind it (see handleOrWait).
-    void keyEvent(const InputMethodEntry & /*entry*/, KeyEvent &event) override {
-        auto *ic = event.inputContext();
-        auto *state = ic->propertyFor(&factory_);
-        if (state->waiting_ || !state->queued_.empty()) {
-            if (!event.isRelease()) {
-                state->queued_.push_back(event.key());
-            }
-            event.filterAndAccept();
-            return;
-        }
-        if (!handleOrWait(ic, state, event)) {
-            state->queued_.push_back(event.key());
-            event.filterAndAccept();
-        }
-    }
 
     // Handles one key: the take-back and commit bookkeeping first, then the key of the converting or of the typing
     // mode. It may throw Waiting through ask() when it needs an answer that is not there yet.
@@ -267,94 +306,6 @@ public:
         } else {
             handleInputKey(ic, state, event);
         }
-    }
-
-    // Switching to another input method (the trigger key turning the IME off, among others) commits what is shown,
-    // as Enter does, instead of throwing it away; reset then clears the rest
-    void deactivate(const InputMethodEntry &entry, InputContextEvent &event) override {
-        if (event.type() == EventType::InputContextSwitchInputMethod) {
-            auto *ic = event.inputContext();
-            auto *state = ic->propertyFor(&factory_);
-            if (state->converting_) {
-                commitConversion(ic, state);
-            } else if (state->buffer_.size() != 0) {
-                commitReading(ic, state);
-            }
-        }
-        reset(entry, event);
-    }
-
-    // Gives up the waiting keys, clears the reading and the conversion
-    void reset(const InputMethodEntry & /*entry*/,
-               InputContextEvent &event) override {
-        auto *ic = event.inputContext();
-        auto *state = ic->propertyFor(&factory_);
-        // The keys waiting for the model are given up with the reading they were typed into
-        state->waiting_ = false;
-        state->waitId_++;
-        state->queued_.clear();
-        state->answers_.clear();
-        resetState(ic, state);
-        state->lastCommit_.valid = false;
-    }
-
-    // A request of the model whose answer is not there yet. Not a std::exception, so that the handlers of failed
-    // requests let it through up to handleOrWait.
-    struct Waiting {
-        std::string path;
-        json request;
-    };
-
-    // The answer of the model to a request made while handling a key: the answer already fetched for this key,
-    // or Waiting thrown to fetch it on another thread. A failed request throws std::runtime_error, as post() does.
-    // Outside the handling of a key the request is made here.
-    json ask(LlmImeState *state, const std::string &path, const json &request) {
-        if (!handlingKey_) {
-            return conversion_.post(path, request);
-        }
-        auto it = state->answers_.find(path + request.dump());
-        if (it == state->answers_.end()) {
-            throw Waiting{path, request};
-        }
-        if (!it->second) {
-            throw std::runtime_error("the conversion failed");
-        }
-        return *it->second;
-    }
-
-    // What a key may change before it finds that it needs the model, put back when it waits. The committed text and
-    // the last commit are not in it: they change only after the model has answered.
-    struct Conversion {
-        std::string input;
-        size_t cursor;
-        std::vector<Segment> segments;
-        int activeSegment;
-        bool converting;
-        unsigned conversionId;
-        bool llmMode;
-        std::string fullHiragana;
-        std::string textBefore;
-    };
-
-    // Takes a copy of the part of the state a key may change, to put it back if the key has to wait
-    static Conversion conversionOf(LlmImeState *state) {
-        return {state->buffer_.userInput(), state->buffer_.cursor(), state->segments_, state->activeSegment_,
-                state->converting_, state->conversionId_, state->llmMode_, state->fullHiragana_,
-                state->textBefore_};
-    }
-
-    // Puts back the copy of the state made by conversionOf
-    static void restore(LlmImeState *state, Conversion c) {
-        state->buffer_.clear();
-        state->buffer_.type(c.input);
-        state->buffer_.setCursor(c.cursor);
-        state->segments_ = std::move(c.segments);
-        state->activeSegment_ = c.activeSegment;
-        state->converting_ = c.converting;
-        state->conversionId_ = c.conversionId;
-        state->llmMode_ = c.llmMode;
-        state->fullHiragana_ = std::move(c.fullHiragana);
-        state->textBefore_ = std::move(c.textBefore);
     }
 
     // Handles the key; false when it needs an answer of the model that is not there yet. The conversion is then as it
@@ -399,6 +350,64 @@ public:
             return false;
         }
     }
+    // The model never runs on this thread, which handles the keys of every application: a key that needs an answer
+    // of the model waits for it, and the keys typed meanwhile wait behind it (see handleOrWait).
+    void keyEvent(const InputMethodEntry & /*entry*/, KeyEvent &event) override {
+        auto *ic = event.inputContext();
+        auto *state = ic->propertyFor(&factory_);
+        if (state->waiting_ || !state->queued_.empty()) {
+            if (!event.isRelease()) {
+                state->queued_.push_back(event.key());
+            }
+            event.filterAndAccept();
+            return;
+        }
+        if (!handleOrWait(ic, state, event)) {
+            state->queued_.push_back(event.key());
+            event.filterAndAccept();
+        }
+    }
+
+    // The configuration: the key binding profile and the keys of the Custom profile
+    // The list of keys always holds the keys in effect. Read from the file, a profile other than Custom gives its
+    // keys to the list.
+    void reloadConfig() override {
+        readAsIni(config_, kConfigFile);
+        if (*config_.profile != KeyProfile::Custom) {
+            takeKeysOf(*config_.profile);
+        }
+        applyKeys();
+        // Also what the user dictionary editor asks for through ReloadAddonConfig after saving
+        conversion_.reloadHints();
+    }
+
+    // Gives up the waiting keys, clears the reading and the conversion
+    void reset(const InputMethodEntry & /*entry*/,
+               InputContextEvent &event) override {
+        auto *ic = event.inputContext();
+        auto *state = ic->propertyFor(&factory_);
+        // The keys waiting for the model are given up with the reading they were typed into
+        state->waiting_ = false;
+        state->waitId_++;
+        state->queued_.clear();
+        state->answers_.clear();
+        resetState(ic, state);
+        state->lastCommit_.valid = false;
+    }
+
+    // Puts back the copy of the state made by conversionOf
+    static void restore(LlmImeState *state, Conversion c) {
+        state->buffer_.clear();
+        state->buffer_.type(c.input);
+        state->buffer_.setCursor(c.cursor);
+        state->segments_ = std::move(c.segments);
+        state->activeSegment_ = c.activeSegment;
+        state->converting_ = c.converting;
+        state->conversionId_ = c.conversionId;
+        state->llmMode_ = c.llmMode;
+        state->fullHiragana_ = std::move(c.fullHiragana);
+        state->textBefore_ = std::move(c.textBefore);
+    }
 
     // Handles the keys that waited, in order, until one of them waits again. A key the engine does not take goes to
     // the application, as it would have gone when it was typed.
@@ -416,111 +425,192 @@ public:
             }
         }
     }
-
+    // Saved from the configuration tool: a profile just chosen puts its keys into the list; keys changed by hand
+    // under a profile make it Custom.
+    void setConfig(const RawConfig &raw) override {
+        KeyProfile before = *config_.profile;
+        config_.load(raw, true);
+        KeyProfile now = *config_.profile;
+        if (now != KeyProfile::Custom) {
+            if (now != before) {
+                takeKeysOf(now);
+            } else if (!configHasKeysOf(config_, now)) {
+                config_.profile.setValue(KeyProfile::Custom);
+            }
+        }
+        safeSaveAsIni(config_, kConfigFile);
+        applyKeys();
+    }
+    // Puts the keys of `profile` into the list of keys of the configuration
+    void takeKeysOf(KeyProfile profile) { configTakeKeysOf(config_, profile); }
 private:
-    // Handles a key while the reading is being typed (no conversion shown): starts a conversion, commits or
-    // forgets the reading, moves the cursor in it, or types a letter
-    void handleInputKey(InputContext *ic, LlmImeState *state,
-                        KeyEvent &event) {
-        if (event.isRelease()) return;
-        auto key = event.key();
 
-
-        if (state->buffer_.size() == 0) {
-            // Without a reading the operations below do nothing and their keys go to the application; a letter
-            // starts the reading
-            typeLetter(ic, state, key, event);
-            return;
+    // The keys of every operation in the chosen profile
+    void applyKeys() {
+        keys_.assign(actionInfos().size(), KeyList());
+        for (size_t i = 0; i < actionInfos().size(); i++) {
+            const auto &info = actionInfos()[i];
+            keys_[static_cast<size_t>(info.action)] = configKeys(config_, i);
         }
+    }
 
-        // The model's conversion of the whole reading
-        if (is(key, Action::ModelConvert)) {
-            startLlmConversion(ic, state);
-            event.filterAndAccept();
-            return;
-        }
-
-        // Start the conversion
-        if (is(key, Action::Convert)) {
-            startConversion(ic, state);
-            event.filterAndAccept();
-            return;
-        }
-
-        // The whole reading in another kind of characters (F6 to F10)
-        if (auto kind = kindAction(key)) {
-            startKindConversion(ic, state, *kind);
-            event.filterAndAccept();
-            return;
-        }
-
-        // Commit the reading as hiragana
-        if (is(key, Action::Commit)) {
-            commitReading(ic, state);
-            event.filterAndAccept();
-            return;
-        }
-
-        // Forget the reading
-        if (is(key, Action::Cancel)) {
-            resetState(ic, state);
-            event.filterAndAccept();
-            return;
-        }
-
-        // Cursor keys edit the reading before the conversion: one kana left or right, the ends, and the kana after
-        // the cursor
-        {
-            const std::string input = state->buffer_.userInput();
-            const size_t cursor = state->buffer_.cursor();
-            bool handled = true;
-            if (is(key, Action::CaretLeft)) {
-                state->buffer_.setCursor(movedByOneKana(input, cursor, -1));
-            } else if (is(key, Action::CaretRight)) {
-                state->buffer_.setCursor(movedByOneKana(input, cursor, +1));
-            } else if (is(key, Action::CaretFirst)) {
-                state->buffer_.setCursor(0);
-            } else if (is(key, Action::CaretLast)) {
-                state->buffer_.setCursor(input.size());
-            } else if (is(key, Action::Delete)) {
-                if (cursor < input.size()) {
-                    state->buffer_.erase(cursor, movedByOneKana(input, cursor, +1));
-                }
+    // Puts the reading of bunsetsu `idx` in the kind of characters of `kind` among its candidates and selects it.
+    // Pressing F9 or F10 again changes the letters: lower case, upper case, the first letter in upper case.
+    void applyKind(LlmImeState *state, int idx, Action kind) {
+        if (idx < 0 || idx >= (int)state->segments_.size()) return;
+        auto &seg = state->segments_[idx];
+        const std::string shown = seg.candidates[seg.selectedIndex];
+        std::string text;
+        if (kind == Action::ToHiragana) {
+            text = seg.reading;
+        } else if (kind == Action::ToKatakana) {
+            text = hiraganaToKatakana(seg.reading);
+        } else if (kind == Action::ToHalfKatakana) {
+            text = toHalfKatakana(seg.reading);
+        } else {
+            // The letters as typed when the bunsetsu is the whole reading, else the kana written back in letters
+            std::string letters = state->segments_.size() == 1 && seg.reading == state->fullHiragana_ &&
+                                          state->buffer_.size() > 0
+                                      ? state->buffer_.userInput()
+                                      : kanaToRomaji(seg.reading);
+            std::string lower = letters;
+            for (char &c : lower) {
+                if (c >= 'A' && c <= 'Z') c += 32;
+            }
+            if (kind == Action::ToLatin) {
+                text = nextLatinForm(lower, shown);
             } else {
-                handled = false;
-            }
-            if (handled) {
-                updatePreedit(ic, state);
-                event.filterAndAccept();
-                return;
+                // Which form of the letters is shown now, in full width
+                std::string shownLetters;
+                std::string form = lower;
+                do {
+                    if (toWideLatin(form) == shown) {
+                        shownLetters = form;
+                        break;
+                    }
+                    form = nextLatinForm(lower, form);
+                } while (form != lower);
+                text = toWideLatin(nextLatinForm(lower, shownLetters));
             }
         }
+        auto at = std::find(seg.candidates.begin(), seg.candidates.end(), text);
+        if (at == seg.candidates.end()) {
+            seg.candidates.push_back(text);
+            at = seg.candidates.end() - 1;
+        }
+        seg.selectedIndex = (int)(at - seg.candidates.begin());
+    }
 
-        // Delete the kana before the cursor
-        if (is(key, Action::Backspace)) {
-            state->buffer_.backspace();
-            updatePreedit(ic, state);
-            event.filterAndAccept();
+    // Sets the timer of the pause after the last key for the reading `hiragana`, when it is not the one it is set for
+    // already (the preedit is also redrawn when no key was typed: a conversion came). When it runs out
+    // with the reading unchanged, the reading is converted (see wantsPausedConversion).
+    void awaitPause(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
+        const int ms = *config_.liveConversionPauseMs;
+        if (ms <= 0 || hiragana == state->livePauseFor_) {
             return;
         }
-
-        typeLetter(ic, state, key, event);
-    }
-
-    // A printable ASCII key without modifiers: it goes into the reading
-    static bool isLetter(const Key &key) {
-        if (!key.isSimple() || key.hasModifier()) return false;
-        auto ch = Key::keySymToUnicode(key.sym());
-        return ch > 0 && ch < 128;
-    }
-
-    // Adds the key to the reading when it is a printable ASCII letter; any other key is left to the application
-    void typeLetter(InputContext *ic, LlmImeState *state, const Key &key, KeyEvent &event) {
-        if (isLetter(key)) {
-            state->buffer_.type(Key::keySymToUnicode(key.sym()));
-            updatePreedit(ic, state);
-            event.filterAndAccept();
+        state->livePauseFor_ = hiragana;
+        state->livePause_.reset();
+        if (state->buffer_.cursor() != state->buffer_.userInput().size() ||
+            !wantsPausedConversion(hiragana, state->liveAskedFor_)) {
+            return;
         }
+        auto ref = ic->watch();
+        state->livePause_ = instance_->eventLoop().addTimeEvent(
+            CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + static_cast<uint64_t>(ms) * 1000, 0,
+            [this, ref, hiragana](fcitx::EventSourceTime *, uint64_t) {
+                auto *ic = ref.get();
+                if (ic != nullptr) {
+                    auto *state = ic->propertyFor(&factory_);
+                    if (!state->converting_ && romajiToHiragana(state->buffer_.userInput()) == hiragana) {
+                        requestLiveConversion(ic, state, hiragana, true);
+                    }
+                }
+                return true;
+            });
+    }
+
+    // Byte offset of the n-th UTF-8 character of s (s.size() if s has fewer characters)
+    static size_t byteOffsetOfChar(const std::string &s, size_t n) {
+        size_t i = 0;
+        while (n > 0 && i < s.size()) {
+            unsigned char c = s[i];
+            i += c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+            n--;
+        }
+        return std::min(i, s.size());
+    }
+
+    // Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, remembers the text as
+    // committed, and clears the state
+    void commitConversion(InputContext *ic, LlmImeState *state) {
+        std::string result;
+        for (auto &seg : state->segments_) {
+            result += seg.candidates[seg.selectedIndex];
+        }
+        state->lastCommit_ = {true, result, state->segments_, state->activeSegment_, state->llmMode_,
+                              state->fullHiragana_, state->textBefore_,
+                              std::chrono::steady_clock::now()};
+        ic->commitString(result);
+
+        rememberCommitted(ic, state, result);
+
+        resetState(ic, state);
+    }
+
+    // Commits the reading as it is shown (with its live conversion, if any)
+    void commitReading(InputContext *ic, LlmImeState *state) {
+        std::string shown = shownReading(state);
+        ic->commitString(shown);
+        // The reading committed as it is (no conversion) is not kept as the text before the cursor
+        if (!isPrivate(ic)) {
+            state->committed_ = committedAfterReading(state->committed_, shown,
+                                                      romajiToHiragana(state->buffer_.userInput()), kCommittedChars);
+        }
+        resetState(ic, state);
+    }
+
+    // Fetches the model's candidates for the active bunsetsu through ask(): the answer may be there already, or
+    // Waiting is thrown and the key is handled again when the answer arrives. Called by the keys that need the
+    // list (NextCandidate, PrevCandidate, NextPage, PrevPage, SingleKanji and the number keys).
+    void fetchLlmCandidates(LlmImeState *state) {
+        int idx = state->activeSegment_;
+        if (idx < 0 || idx >= (int)state->segments_.size()) return;
+        auto &seg = state->segments_[idx];
+        seg.llmFetched = true;
+
+        try {
+            std::string context = state->textBefore_;
+            for (int i = 0; i < idx; i++) {
+                auto &s = state->segments_[i];
+                context += s.candidates[s.selectedIndex];
+            }
+
+            json req = {{"input", seg.reading}, {"context", context}, {"n", 5}};
+            json resp = ask(state, "/api/segment-candidates", req);
+            takeCandidates(seg, resp);
+        } catch (const std::exception &) {
+            // The fetch failed; keep the candidates of the segment conversion
+        }
+    }
+
+    // Get the last `maxChars` characters before the cursor from the input context, so that the conversion can use
+    // what the user has already written
+    std::string getSurroundingContext(InputContext *ic, size_t maxChars = kContextChars) {
+        if (ic->capabilityFlags().test(CapabilityFlag::SurroundingText)) {
+            auto &st = ic->surroundingText();
+            if (st.isValid()) {
+                const std::string &text = st.text();
+                // cursor() counts characters, not bytes
+                std::string before = text.substr(0, byteOffsetOfChar(text, st.cursor()));
+                size_t chars = utf8CharCount(before);
+                if (chars > maxChars) {
+                    before = before.substr(byteOffsetOfChar(before, chars - maxChars));
+                }
+                return before;
+            }
+        }
+        return "";
     }
 
     // Handles a key while a conversion is shown: choosing candidates, moving between and resizing bunsetsu,
@@ -712,81 +802,138 @@ private:
             typeLetter(ic, state, key, event);
         }
     }
+    // Handles a key while the reading is being typed (no conversion shown): starts a conversion, commits or
+    // forgets the reading, moves the cursor in it, or types a letter
+    void handleInputKey(InputContext *ic, LlmImeState *state,
+                        KeyEvent &event) {
+        if (event.isRelease()) return;
+        auto key = event.key();
 
-    // Resize the active segment by moving the boundary by 'delta' characters.
-    // delta > 0: extend active segment (take chars from next segment)
-    // delta < 0: shrink active segment (give chars to next segment)
-    void resizeSegment(InputContext *ic, LlmImeState *state, int delta) {
-        int idx = state->activeSegment_;
-        if (idx >= (int)state->segments_.size()) return;
 
-        auto &cur = state->segments_[idx];
-        size_t curLen = utf8CharCount(cur.reading);
+        if (state->buffer_.size() == 0) {
+            // Without a reading the operations below do nothing and their keys go to the application; a letter
+            // starts the reading
+            typeLetter(ic, state, key, event);
+            return;
+        }
 
-        if (delta > 0) {
-            // Extend: take one char from next segment
-            if (idx + 1 >= (int)state->segments_.size()) return;
-            auto &next = state->segments_[idx + 1];
-            size_t nextLen = utf8CharCount(next.reading);
-            if (nextLen <= 1) {
-                // Next segment would become empty; merge it entirely
-                cur.reading += next.reading;
-                state->segments_.erase(state->segments_.begin() + idx + 1);
+        // The model's conversion of the whole reading
+        if (is(key, Action::ModelConvert)) {
+            startLlmConversion(ic, state);
+            event.filterAndAccept();
+            return;
+        }
+
+        // Start the conversion
+        if (is(key, Action::Convert)) {
+            startConversion(ic, state);
+            event.filterAndAccept();
+            return;
+        }
+
+        // The whole reading in another kind of characters (F6 to F10)
+        if (auto kind = kindAction(key)) {
+            startKindConversion(ic, state, *kind);
+            event.filterAndAccept();
+            return;
+        }
+
+        // Commit the reading as hiragana
+        if (is(key, Action::Commit)) {
+            commitReading(ic, state);
+            event.filterAndAccept();
+            return;
+        }
+
+        // Forget the reading
+        if (is(key, Action::Cancel)) {
+            resetState(ic, state);
+            event.filterAndAccept();
+            return;
+        }
+
+        // Cursor keys edit the reading before the conversion: one kana left or right, the ends, and the kana after
+        // the cursor
+        {
+            const std::string input = state->buffer_.userInput();
+            const size_t cursor = state->buffer_.cursor();
+            bool handled = true;
+            if (is(key, Action::CaretLeft)) {
+                state->buffer_.setCursor(movedByOneKana(input, cursor, -1));
+            } else if (is(key, Action::CaretRight)) {
+                state->buffer_.setCursor(movedByOneKana(input, cursor, +1));
+            } else if (is(key, Action::CaretFirst)) {
+                state->buffer_.setCursor(0);
+            } else if (is(key, Action::CaretLast)) {
+                state->buffer_.setCursor(input.size());
+            } else if (is(key, Action::Delete)) {
+                if (cursor < input.size()) {
+                    state->buffer_.erase(cursor, movedByOneKana(input, cursor, +1));
+                }
             } else {
-                // Move one char from next to current
-                std::string movedChar = utf8Substr(next.reading, 0, 1);
-                std::string remaining = utf8Substr(next.reading, 1, nextLen - 1);
-                cur.reading += movedChar;
-                next.reading = remaining;
+                handled = false;
             }
-        } else {
-            // Shrink: give one char to next segment
-            if (curLen <= 1) return; // Can't shrink further
-            std::string movedChar = utf8Substr(cur.reading, curLen - 1, 1);
-            cur.reading = utf8Substr(cur.reading, 0, curLen - 1);
-
-            if (idx + 1 < (int)state->segments_.size()) {
-                // Prepend to next segment
-                state->segments_[idx + 1].reading =
-                    movedChar + state->segments_[idx + 1].reading;
-            } else {
-                // Create new segment after current
-                Segment newSeg;
-                newSeg.reading = movedChar;
-                newSeg.candidates.push_back(movedChar);
-                state->segments_.insert(
-                    state->segments_.begin() + idx + 1, std::move(newSeg));
+            if (handled) {
+                updatePreedit(ic, state);
+                event.filterAndAccept();
+                return;
             }
         }
 
-        // Re-convert the active segment with its new reading, then everything after it
-        reconvertSegment(state, idx);
-        reconvertRest(state, idx);
-        updateConversionDisplay(ic, state);
+        // Delete the kana before the cursor
+        if (is(key, Action::Backspace)) {
+            state->buffer_.backspace();
+            updatePreedit(ic, state);
+            event.filterAndAccept();
+            return;
+        }
+
+        typeLetter(ic, state, key, event);
     }
 
-    // Fetches the model's candidates for the active bunsetsu through ask(): the answer may be there already, or
-    // Waiting is thrown and the key is handled again when the answer arrives. Called by the keys that need the
-    // list (NextCandidate, PrevCandidate, NextPage, PrevPage, SingleKanji and the number keys).
-    void fetchLlmCandidates(LlmImeState *state) {
-        int idx = state->activeSegment_;
-        if (idx < 0 || idx >= (int)state->segments_.size()) return;
-        auto &seg = state->segments_[idx];
-        seg.llmFetched = true;
+    // Whether the key is one of the keys bound to the action in the chosen profile
+    bool is(const Key &key, Action action) const {
+        size_t i = static_cast<size_t>(action);
+        return i < keys_.size() && key.checkKeyList(keys_[i]);
+    }
 
-        try {
-            std::string context = state->textBefore_;
-            for (int i = 0; i < idx; i++) {
-                auto &s = state->segments_[i];
-                context += s.candidates[s.selectedIndex];
+    // A printable ASCII key without modifiers: it goes into the reading
+    static bool isLetter(const Key &key) {
+        if (!key.isSimple() || key.hasModifier()) return false;
+        auto ch = Key::keySymToUnicode(key.sym());
+        return ch > 0 && ch < 128;
+    }
+
+    // A password field, or a field the application marks as sensitive: what is typed there is not kept as the text
+    // before the cursor, and not read from the application.
+    static bool isPrivate(InputContext *ic) {
+        return ic->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive);
+    }
+
+    // Which of F6 to F10 (in the chosen profile) the key is
+    std::optional<Action> kindAction(const Key &key) const {
+        for (Action a : {Action::ToHiragana, Action::ToKatakana, Action::ToHalfKatakana, Action::ToWideLatin,
+                         Action::ToLatin}) {
+            if (is(key, a)) {
+                return a;
             }
-
-            json req = {{"input", seg.reading}, {"context", context}, {"n", 5}};
-            json resp = ask(state, "/api/segment-candidates", req);
-            takeCandidates(seg, resp);
-        } catch (const std::exception &) {
-            // The fetch failed; keep the candidates of the segment conversion
         }
+        return std::nullopt;
+    }
+
+    // Back from the candidates of one kanji to all of them, with the selection there before
+    static void leaveSingleKanji(Segment &seg) {
+        seg.candidates = std::move(seg.allCandidates);
+        seg.selectedIndex = seg.allSelectedIndex;
+        seg.allCandidates.clear();
+        seg.singleKanji = false;
+    }
+
+    // Whether the candidate list of the active bunsetsu is on the screen. It is shown once the model's candidates
+    // are in it: shown before, it would change under the user when they come (the key would pick another word than
+    // the one the user saw). The model's conversion of the whole reading (llmMode_) has only the model's candidates.
+    static bool listShown(const LlmImeState *state) {
+        return state->llmMode_ || state->segments_[state->activeSegment_].llmFetched;
     }
 
     // Fetches the candidates of the active bunsetsu in the background, so that the first Space finds them in order.
@@ -846,42 +993,6 @@ private:
         });
     }
 
-    // Re-fetch candidates for a segment after its reading changed
-    void reconvertSegment(LlmImeState *state, int segIdx) {
-        if (segIdx < 0 || segIdx >= (int)state->segments_.size()) return;
-        auto &seg = state->segments_[segIdx];
-
-        try {
-            // Build context from the text before the cursor and the preceding segments
-            std::string context = state->textBefore_;
-            for (int i = 0; i < segIdx; i++) {
-                auto &s = state->segments_[i];
-                context += s.candidates[s.selectedIndex];
-            }
-
-            json req = {{"input", seg.reading}, {"context", context}, {"n", 5}};
-            json resp = ask(state, "/api/segment-candidates", req);
-
-            if (resp.contains("candidates")) {
-                seg.candidates.clear();
-                for (auto &c : resp["candidates"]) {
-                    seg.candidates.push_back(c.get<std::string>());
-                }
-            }
-            if (seg.candidates.empty()) {
-                seg.candidates.push_back(seg.reading);
-            }
-            seg.selectedIndex = 0;
-            seg.llmFetched = true;   // the model's candidates after the text before it: the list can be shown
-            seg.singleKanji = false;
-        } catch (const std::exception &) {
-            // Keep reading as sole candidate on error
-            seg.candidates.clear();
-            seg.candidates.push_back(seg.reading);
-            seg.selectedIndex = 0;
-        }
-    }
-
     // Convert again everything after segment 'idx', in one request. The text before the cursor is what the
     // conversion started with plus what was chosen up to and including segment 'idx'. After a border was moved
     // the segments behind it begin where the user put the border, often inside a word, and the model converts
@@ -935,61 +1046,40 @@ private:
         }
     }
 
-    // Byte offset of the n-th UTF-8 character of s (s.size() if s has fewer characters)
-    static size_t byteOffsetOfChar(const std::string &s, size_t n) {
-        size_t i = 0;
-        while (n > 0 && i < s.size()) {
-            unsigned char c = s[i];
-            i += c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
-            n--;
-        }
-        return std::min(i, s.size());
-    }
+    // Re-fetch candidates for a segment after its reading changed
+    void reconvertSegment(LlmImeState *state, int segIdx) {
+        if (segIdx < 0 || segIdx >= (int)state->segments_.size()) return;
+        auto &seg = state->segments_[segIdx];
 
-    // How many characters before the cursor are read from the application or kept from the commits. The conversion
-    // gives the model the last context_chars of them (in the header of the weights), which is at most this many.
-    static constexpr size_t kContextChars = 100;
-
-    // Get the last `maxChars` characters before the cursor from the input context, so that the conversion can use
-    // what the user has already written
-    std::string getSurroundingContext(InputContext *ic, size_t maxChars = kContextChars) {
-        if (ic->capabilityFlags().test(CapabilityFlag::SurroundingText)) {
-            auto &st = ic->surroundingText();
-            if (st.isValid()) {
-                const std::string &text = st.text();
-                // cursor() counts characters, not bytes
-                std::string before = text.substr(0, byteOffsetOfChar(text, st.cursor()));
-                size_t chars = utf8CharCount(before);
-                if (chars > maxChars) {
-                    before = before.substr(byteOffsetOfChar(before, chars - maxChars));
-                }
-                return before;
+        try {
+            // Build context from the text before the cursor and the preceding segments
+            std::string context = state->textBefore_;
+            for (int i = 0; i < segIdx; i++) {
+                auto &s = state->segments_[i];
+                context += s.candidates[s.selectedIndex];
             }
+
+            json req = {{"input", seg.reading}, {"context", context}, {"n", 5}};
+            json resp = ask(state, "/api/segment-candidates", req);
+
+            if (resp.contains("candidates")) {
+                seg.candidates.clear();
+                for (auto &c : resp["candidates"]) {
+                    seg.candidates.push_back(c.get<std::string>());
+                }
+            }
+            if (seg.candidates.empty()) {
+                seg.candidates.push_back(seg.reading);
+            }
+            seg.selectedIndex = 0;
+            seg.llmFetched = true;   // the model's candidates after the text before it: the list can be shown
+            seg.singleKanji = false;
+        } catch (const std::exception &) {
+            // Keep reading as sole candidate on error
+            seg.candidates.clear();
+            seg.candidates.push_back(seg.reading);
+            seg.selectedIndex = 0;
         }
-        return "";
-    }
-
-    // Number of characters of committed text kept for each input context
-    static constexpr size_t kCommittedChars = kContextChars;
-
-    // Whether the application tells the text around the cursor
-    static bool tellsSurroundingText(InputContext *ic) {
-        return ic->capabilityFlags().test(CapabilityFlag::SurroundingText) && ic->surroundingText().isValid();
-    }
-
-    // The text before the cursor for a conversion: what the application tells, or, when it tells nothing,
-    // the text committed in this input context
-    std::string textBeforeCursor(InputContext *ic, LlmImeState *state) {
-        if (isPrivate(ic)) {
-            return "";
-        }
-        return tellsSurroundingText(ic) ? getSurroundingContext(ic) : state->committed_;
-    }
-
-    // A password field, or a field the application marks as sensitive: what is typed there is not kept as the text
-    // before the cursor, and not read from the application.
-    static bool isPrivate(InputContext *ic) {
-        return ic->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive);
     }
 
     // Appends the committed text to what is kept as the text before the cursor, except in a private field
@@ -998,251 +1088,6 @@ private:
             return;
         }
         state->committed_ = appendCommitted(state->committed_, text, kCommittedChars);
-    }
-
-    // Take the last commit back (Ctrl+Shift+Insert right after it): delete the committed text in the application and
-    // show the conversion again as it was just before the commit. False, and nothing is changed, when the text before
-    // the cursor no longer ends with the commit.
-    bool takeBackLastCommit(InputContext *ic, LlmImeState *state) {
-        LlmImeState::LastCommit last = state->lastCommit_;
-        state->lastCommit_.valid = false;
-        const size_t chars = utf8CharCount(last.text);
-        if (tellsSurroundingText(ic)) {
-            if (!endsWithText(getSurroundingContext(ic, chars), last.text)) {
-                return false;
-            }
-            ic->deleteSurroundingText(-static_cast<int>(chars), static_cast<unsigned int>(chars));
-        } else {
-            // The application tells nothing: one BackSpace for each character
-            for (size_t i = 0; i < chars; i++) {
-                ic->forwardKey(Key(FcitxKey_BackSpace), false);
-                ic->forwardKey(Key(FcitxKey_BackSpace), true);
-            }
-        }
-        state->committed_ = withoutEnd(state->committed_, last.text);
-        state->segments_ = std::move(last.segments);
-        state->activeSegment_ = last.activeSegment;
-        state->llmMode_ = last.llmMode;
-        state->fullHiragana_ = std::move(last.fullHiragana);
-        state->textBefore_ = std::move(last.textBefore);
-        state->converting_ = true;
-        updateConversionDisplay(ic, state);
-        return true;
-    }
-
-    // Converts the whole reading into bunsetsu with /api/segment-convert and shows the first candidates. On a
-    // failed request the reading is committed as hiragana; Waiting from ask() passes through.
-    void startConversion(InputContext *ic, LlmImeState *state) {
-        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
-        state->fullHiragana_ = hiragana;
-
-        try {
-            std::string context = textBeforeCursor(ic, state);
-            state->textBefore_ = context;
-            json req = {{"input", hiragana}, {"n", 5}};
-            if (!context.empty()) {
-                req["context"] = context;
-            }
-            json resp = ask(state, "/api/segment-convert", req);
-
-            state->segments_.clear();
-            state->activeSegment_ = 0;
-            state->converting_ = true;
-            state->conversionId_++;
-            state->llmMode_ = false;
-
-            if (resp.contains("segments")) {
-                for (auto &segJson : resp["segments"]) {
-                    Segment s;
-                    s.reading = segJson.value("reading", "");
-                    if (segJson.contains("candidates")) {
-                        for (auto &c : segJson["candidates"]) {
-                            s.candidates.push_back(c.get<std::string>());
-                        }
-                    }
-                    if (s.candidates.empty()) {
-                        s.candidates.push_back(s.reading);
-                    }
-                    state->segments_.push_back(std::move(s));
-                }
-            }
-
-            // Fallback if no segments returned
-            if (state->segments_.empty()) {
-                Segment s;
-                s.reading = hiragana;
-                s.candidates.push_back(hiragana);
-                state->segments_.push_back(std::move(s));
-            }
-
-            updateConversionDisplay(ic, state);
-            prefetchCandidates(ic, state);
-        } catch (const std::exception &e) {
-            // On error, just commit the hiragana
-            ic->commitString(hiragana);
-            resetState(ic, state);
-        }
-    }
-
-    // LLM full-sentence conversion: send entire hiragana to /api/convert
-    // and show result as a single segment with the LLM result as first candidate
-    void startLlmConversion(InputContext *ic, LlmImeState *state) {
-        std::string hiragana;
-        if (state->converting_) {
-            // Already in conversion mode: use stored hiragana
-            hiragana = state->fullHiragana_;
-        } else {
-            hiragana = romajiToHiragana(state->buffer_.userInput());
-        }
-        state->fullHiragana_ = hiragana;
-
-        try {
-            std::string context = textBeforeCursor(ic, state);
-            state->textBefore_ = context;
-            json req = {{"input", hiragana}};
-            if (!context.empty()) {
-                req["context"] = context;
-            }
-            json resp = ask(state, "/api/convert", req);
-
-            state->segments_.clear();
-            state->activeSegment_ = 0;
-            state->converting_ = true;
-            state->llmMode_ = true;
-
-            Segment s;
-            s.reading = hiragana;
-
-            // Read candidates array from response (multiple LLM results)
-            if (resp.contains("candidates") && resp["candidates"].is_array()) {
-                for (auto &c : resp["candidates"]) {
-                    std::string val = c.get<std::string>();
-                    if (!val.empty() && val != hiragana) {
-                        s.candidates.push_back(val);
-                    }
-                }
-            }
-            // Fallback: use "output" field if candidates is empty
-            if (s.candidates.empty() && resp.contains("output")) {
-                std::string llmResult = resp["output"].get<std::string>();
-                if (!llmResult.empty() && llmResult != hiragana) {
-                    s.candidates.push_back(llmResult);
-                }
-            }
-            // Raw hiragana as last fallback
-            s.candidates.push_back(hiragana);
-            state->segments_.push_back(std::move(s));
-
-            updateConversionDisplay(ic, state);
-        } catch (const std::exception &) {
-            // On error, fall back to the segment conversion (/api/segment-convert)
-            if (!state->converting_) {
-                startConversion(ic, state);
-            }
-        }
-    }
-
-    // Commits the reading as it is shown (with its live conversion, if any)
-    void commitReading(InputContext *ic, LlmImeState *state) {
-        std::string shown = shownReading(state);
-        ic->commitString(shown);
-        // The reading committed as it is (no conversion) is not kept as the text before the cursor
-        if (!isPrivate(ic)) {
-            state->committed_ = committedAfterReading(state->committed_, shown,
-                                                      romajiToHiragana(state->buffer_.userInput()), kCommittedChars);
-        }
-        resetState(ic, state);
-    }
-
-    // Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, remembers the text as
-    // committed, and clears the state
-    void commitConversion(InputContext *ic, LlmImeState *state) {
-        std::string result;
-        for (auto &seg : state->segments_) {
-            result += seg.candidates[seg.selectedIndex];
-        }
-        state->lastCommit_ = {true, result, state->segments_, state->activeSegment_, state->llmMode_,
-                              state->fullHiragana_, state->textBefore_,
-                              std::chrono::steady_clock::now()};
-        ic->commitString(result);
-
-        rememberCommitted(ic, state, result);
-
-        resetState(ic, state);
-    }
-
-    // Shows the reading (with its live conversion) as the underlined preedit, asks for the live conversion if due,
-    // and refreshes the input panel
-    void updatePreedit(InputContext *ic, LlmImeState *state) {
-        auto &panel = ic->inputPanel();
-        panel.reset();
-
-        if (state->buffer_.size() > 0) {
-            std::string hiragana = romajiToHiragana(state->buffer_.userInput());
-            size_t chars = utf8CharCount(hiragana);
-            if (chars < state->liveAskedAt_) {
-                // erased below where it was asked for: asked for again when it grows long again
-                state->liveAskedAt_ = 0;
-                state->live_ = {};
-            }
-            std::string shown = shownReading(state);
-            Text preedit;
-            preedit.append(shown,
-                           TextFormatFlag::Underline);
-            if (shown == hiragana) {
-                preedit.setCursor(shownCursorBytes(state->buffer_.userInput(), state->buffer_.cursor()));
-            } else {
-                preedit.setCursor(shown.size());
-            }
-            requestLiveConversion(ic, state, hiragana);
-            awaitPause(ic, state, hiragana);
-            if (ic->capabilityFlags().test(CapabilityFlag::Preedit)) {
-                panel.setClientPreedit(preedit);
-            } else {
-                panel.setPreedit(preedit);
-            }
-        }
-        ic->updatePreedit();
-        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-    }
-
-    // What the reading is shown as: with the live conversion of its start when the cursor is at its end (a cursor
-    // inside it edits the kana, which are then shown)
-    std::string shownReading(LlmImeState *state) const {
-        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
-        if (state->buffer_.cursor() != state->buffer_.userInput().size()) {
-            return hiragana;
-        }
-        return liveShown(hiragana, state->live_);
-    }
-
-    // Sets the timer of the pause after the last key for the reading `hiragana`, when it is not the one it is set for
-    // already (the preedit is also redrawn when no key was typed: a conversion came). When it runs out
-    // with the reading unchanged, the reading is converted (see wantsPausedConversion).
-    void awaitPause(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
-        const int ms = *config_.liveConversionPauseMs;
-        if (ms <= 0 || hiragana == state->livePauseFor_) {
-            return;
-        }
-        state->livePauseFor_ = hiragana;
-        state->livePause_.reset();
-        if (state->buffer_.cursor() != state->buffer_.userInput().size() ||
-            !wantsPausedConversion(hiragana, state->liveAskedFor_)) {
-            return;
-        }
-        auto ref = ic->watch();
-        state->livePause_ = instance_->eventLoop().addTimeEvent(
-            CLOCK_MONOTONIC, fcitx::now(CLOCK_MONOTONIC) + static_cast<uint64_t>(ms) * 1000, 0,
-            [this, ref, hiragana](fcitx::EventSourceTime *, uint64_t) {
-                auto *ic = ref.get();
-                if (ic != nullptr) {
-                    auto *state = ic->propertyFor(&factory_);
-                    if (!state->converting_ && romajiToHiragana(state->buffer_.userInput()) == hiragana) {
-                        requestLiveConversion(ic, state, hiragana, true);
-                    }
-                }
-                return true;
-            });
     }
 
     // Asks the server, on another thread, for the conversion of the reading once it is long enough, or when it ends
@@ -1312,6 +1157,104 @@ private:
         });
     }
 
+    // Clears the reading, the conversion and the live conversion, and empties the input panel
+    void resetState(InputContext *ic, LlmImeState *state) {
+        state->buffer_.clear();
+        state->segments_.clear();
+        state->activeSegment_ = 0;
+        state->converting_ = false;
+        state->llmMode_ = false;
+        state->fullHiragana_.clear();
+        state->live_ = {};
+        state->liveAskedAt_ = 0;
+        state->liveAskedFor_.clear();
+        state->livePause_.reset();
+        state->livePauseFor_.clear();
+        state->livePausePending_ = false;
+
+        auto &panel = ic->inputPanel();
+        panel.reset();
+        ic->updatePreedit();
+        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
+    }
+
+    // Resize the active segment by moving the boundary by 'delta' characters.
+    // delta > 0: extend active segment (take chars from next segment)
+    // delta < 0: shrink active segment (give chars to next segment)
+    void resizeSegment(InputContext *ic, LlmImeState *state, int delta) {
+        int idx = state->activeSegment_;
+        if (idx >= (int)state->segments_.size()) return;
+
+        auto &cur = state->segments_[idx];
+        size_t curLen = utf8CharCount(cur.reading);
+
+        if (delta > 0) {
+            // Extend: take one char from next segment
+            if (idx + 1 >= (int)state->segments_.size()) return;
+            auto &next = state->segments_[idx + 1];
+            size_t nextLen = utf8CharCount(next.reading);
+            if (nextLen <= 1) {
+                // Next segment would become empty; merge it entirely
+                cur.reading += next.reading;
+                state->segments_.erase(state->segments_.begin() + idx + 1);
+            } else {
+                // Move one char from next to current
+                std::string movedChar = utf8Substr(next.reading, 0, 1);
+                std::string remaining = utf8Substr(next.reading, 1, nextLen - 1);
+                cur.reading += movedChar;
+                next.reading = remaining;
+            }
+        } else {
+            // Shrink: give one char to next segment
+            if (curLen <= 1) return; // Can't shrink further
+            std::string movedChar = utf8Substr(cur.reading, curLen - 1, 1);
+            cur.reading = utf8Substr(cur.reading, 0, curLen - 1);
+
+            if (idx + 1 < (int)state->segments_.size()) {
+                // Prepend to next segment
+                state->segments_[idx + 1].reading =
+                    movedChar + state->segments_[idx + 1].reading;
+            } else {
+                // Create new segment after current
+                Segment newSeg;
+                newSeg.reading = movedChar;
+                newSeg.candidates.push_back(movedChar);
+                state->segments_.insert(
+                    state->segments_.begin() + idx + 1, std::move(newSeg));
+            }
+        }
+
+        // Re-convert the active segment with its new reading, then everything after it
+        reconvertSegment(state, idx);
+        reconvertRest(state, idx);
+        updateConversionDisplay(ic, state);
+    }
+
+    // Runs `work` on another thread. The engine counts such work and waits for it when it is destroyed.
+    void runInBackground(std::function<void()> work) {
+        {
+            std::lock_guard<std::mutex> lock(backgroundMutex_);
+            backgroundRunning_++;
+        }
+        std::thread([this, work = std::move(work)]() {
+            work();
+            std::lock_guard<std::mutex> lock(backgroundMutex_);
+            if (--backgroundRunning_ == 0) {
+                backgroundDone_.notify_all();
+            }
+        }).detach();
+    }
+
+    // What the reading is shown as: with the live conversion of its start when the cursor is at its end (a cursor
+    // inside it edits the kana, which are then shown)
+    std::string shownReading(LlmImeState *state) const {
+        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+        if (state->buffer_.cursor() != state->buffer_.userInput().size()) {
+            return hiragana;
+        }
+        return liveShown(hiragana, state->live_);
+    }
+
     // Every candidate of the dictionary for the reading of a bunsetsu, not only the first ones the list shows: the
     // kanji of a reading like kou are more than a hundred. The model puts the first of them in order after the text
     // before the bunsetsu. Without an answer, the candidates the bunsetsu has.
@@ -1333,19 +1276,189 @@ private:
         return seg.candidates;
     }
 
-    // Back from the candidates of one kanji to all of them, with the selection there before
-    static void leaveSingleKanji(Segment &seg) {
-        seg.candidates = std::move(seg.allCandidates);
-        seg.selectedIndex = seg.allSelectedIndex;
-        seg.allCandidates.clear();
-        seg.singleKanji = false;
+    // Converts the whole reading into bunsetsu with /api/segment-convert and shows the first candidates. On a
+    // failed request the reading is committed as hiragana; Waiting from ask() passes through.
+    void startConversion(InputContext *ic, LlmImeState *state) {
+        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+        state->fullHiragana_ = hiragana;
+
+        try {
+            std::string context = textBeforeCursor(ic, state);
+            state->textBefore_ = context;
+            json req = {{"input", hiragana}, {"n", 5}};
+            if (!context.empty()) {
+                req["context"] = context;
+            }
+            json resp = ask(state, "/api/segment-convert", req);
+
+            state->segments_.clear();
+            state->activeSegment_ = 0;
+            state->converting_ = true;
+            state->conversionId_++;
+            state->llmMode_ = false;
+
+            if (resp.contains("segments")) {
+                for (auto &segJson : resp["segments"]) {
+                    Segment s;
+                    s.reading = segJson.value("reading", "");
+                    if (segJson.contains("candidates")) {
+                        for (auto &c : segJson["candidates"]) {
+                            s.candidates.push_back(c.get<std::string>());
+                        }
+                    }
+                    if (s.candidates.empty()) {
+                        s.candidates.push_back(s.reading);
+                    }
+                    state->segments_.push_back(std::move(s));
+                }
+            }
+
+            // Fallback if no segments returned
+            if (state->segments_.empty()) {
+                Segment s;
+                s.reading = hiragana;
+                s.candidates.push_back(hiragana);
+                state->segments_.push_back(std::move(s));
+            }
+
+            updateConversionDisplay(ic, state);
+            prefetchCandidates(ic, state);
+        } catch (const std::exception &e) {
+            // On error, just commit the hiragana
+            ic->commitString(hiragana);
+            resetState(ic, state);
+        }
     }
 
-    // Whether the candidate list of the active bunsetsu is on the screen. It is shown once the model's candidates
-    // are in it: shown before, it would change under the user when they come (the key would pick another word than
-    // the one the user saw). The model's conversion of the whole reading (llmMode_) has only the model's candidates.
-    static bool listShown(const LlmImeState *state) {
-        return state->llmMode_ || state->segments_[state->activeSegment_].llmFetched;
+    // The whole reading as one bunsetsu in another kind of characters, without asking the model: the conversion
+    // starts with that one candidate, and Space then gives the other candidates of the reading.
+    void startKindConversion(InputContext *ic, LlmImeState *state, Action kind) {
+        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+        state->fullHiragana_ = hiragana;
+        state->textBefore_ = textBeforeCursor(ic, state);
+        state->segments_.clear();
+        Segment s;
+        s.reading = hiragana;
+        s.candidates.push_back(hiragana);
+        state->segments_.push_back(std::move(s));
+        state->activeSegment_ = 0;
+        state->converting_ = true;
+        state->conversionId_++;
+        state->llmMode_ = false;
+        applyKind(state, 0, kind);
+        updateConversionDisplay(ic, state);
+        prefetchCandidates(ic, state);
+    }
+
+    // LLM full-sentence conversion: send entire hiragana to /api/convert
+    // and show result as a single segment with the LLM result as first candidate
+    void startLlmConversion(InputContext *ic, LlmImeState *state) {
+        std::string hiragana;
+        if (state->converting_) {
+            // Already in conversion mode: use stored hiragana
+            hiragana = state->fullHiragana_;
+        } else {
+            hiragana = romajiToHiragana(state->buffer_.userInput());
+        }
+        state->fullHiragana_ = hiragana;
+
+        try {
+            std::string context = textBeforeCursor(ic, state);
+            state->textBefore_ = context;
+            json req = {{"input", hiragana}};
+            if (!context.empty()) {
+                req["context"] = context;
+            }
+            json resp = ask(state, "/api/convert", req);
+
+            state->segments_.clear();
+            state->activeSegment_ = 0;
+            state->converting_ = true;
+            state->llmMode_ = true;
+
+            Segment s;
+            s.reading = hiragana;
+
+            // Read candidates array from response (multiple LLM results)
+            if (resp.contains("candidates") && resp["candidates"].is_array()) {
+                for (auto &c : resp["candidates"]) {
+                    std::string val = c.get<std::string>();
+                    if (!val.empty() && val != hiragana) {
+                        s.candidates.push_back(val);
+                    }
+                }
+            }
+            // Fallback: use "output" field if candidates is empty
+            if (s.candidates.empty() && resp.contains("output")) {
+                std::string llmResult = resp["output"].get<std::string>();
+                if (!llmResult.empty() && llmResult != hiragana) {
+                    s.candidates.push_back(llmResult);
+                }
+            }
+            // Raw hiragana as last fallback
+            s.candidates.push_back(hiragana);
+            state->segments_.push_back(std::move(s));
+
+            updateConversionDisplay(ic, state);
+        } catch (const std::exception &) {
+            // On error, fall back to the segment conversion (/api/segment-convert)
+            if (!state->converting_) {
+                startConversion(ic, state);
+            }
+        }
+    }
+
+    // Take the last commit back (Ctrl+Shift+Insert right after it): delete the committed text in the application and
+    // show the conversion again as it was just before the commit. False, and nothing is changed, when the text before
+    // the cursor no longer ends with the commit.
+    bool takeBackLastCommit(InputContext *ic, LlmImeState *state) {
+        LlmImeState::LastCommit last = state->lastCommit_;
+        state->lastCommit_.valid = false;
+        const size_t chars = utf8CharCount(last.text);
+        if (tellsSurroundingText(ic)) {
+            if (!endsWithText(getSurroundingContext(ic, chars), last.text)) {
+                return false;
+            }
+            ic->deleteSurroundingText(-static_cast<int>(chars), static_cast<unsigned int>(chars));
+        } else {
+            // The application tells nothing: one BackSpace for each character
+            for (size_t i = 0; i < chars; i++) {
+                ic->forwardKey(Key(FcitxKey_BackSpace), false);
+                ic->forwardKey(Key(FcitxKey_BackSpace), true);
+            }
+        }
+        state->committed_ = withoutEnd(state->committed_, last.text);
+        state->segments_ = std::move(last.segments);
+        state->activeSegment_ = last.activeSegment;
+        state->llmMode_ = last.llmMode;
+        state->fullHiragana_ = std::move(last.fullHiragana);
+        state->textBefore_ = std::move(last.textBefore);
+        state->converting_ = true;
+        updateConversionDisplay(ic, state);
+        return true;
+    }
+
+    // Whether the application tells the text around the cursor
+    static bool tellsSurroundingText(InputContext *ic) {
+        return ic->capabilityFlags().test(CapabilityFlag::SurroundingText) && ic->surroundingText().isValid();
+    }
+
+    // The text before the cursor for a conversion: what the application tells, or, when it tells nothing,
+    // the text committed in this input context
+    std::string textBeforeCursor(InputContext *ic, LlmImeState *state) {
+        if (isPrivate(ic)) {
+            return "";
+        }
+        return tellsSurroundingText(ic) ? getSurroundingContext(ic) : state->committed_;
+    }
+
+    // Adds the key to the reading when it is a printable ASCII letter; any other key is left to the application
+    void typeLetter(InputContext *ic, LlmImeState *state, const Key &key, KeyEvent &event) {
+        if (isLetter(key)) {
+            state->buffer_.type(Key::keySymToUnicode(key.sym()));
+            updatePreedit(ic, state);
+            event.filterAndAccept();
+        }
     }
 
     // Shows the selected candidate of every bunsetsu as the preedit, the active one highlighted, and the candidate
@@ -1403,33 +1516,40 @@ private:
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
 
-    // Clears the reading, the conversion and the live conversion, and empties the input panel
-    void resetState(InputContext *ic, LlmImeState *state) {
-        state->buffer_.clear();
-        state->segments_.clear();
-        state->activeSegment_ = 0;
-        state->converting_ = false;
-        state->llmMode_ = false;
-        state->fullHiragana_.clear();
-        state->live_ = {};
-        state->liveAskedAt_ = 0;
-        state->liveAskedFor_.clear();
-        state->livePause_.reset();
-        state->livePauseFor_.clear();
-        state->livePausePending_ = false;
-
+    // Shows the reading (with its live conversion) as the underlined preedit, asks for the live conversion if due,
+    // and refreshes the input panel
+    void updatePreedit(InputContext *ic, LlmImeState *state) {
         auto &panel = ic->inputPanel();
         panel.reset();
+
+        if (state->buffer_.size() > 0) {
+            std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+            size_t chars = utf8CharCount(hiragana);
+            if (chars < state->liveAskedAt_) {
+                // erased below where it was asked for: asked for again when it grows long again
+                state->liveAskedAt_ = 0;
+                state->live_ = {};
+            }
+            std::string shown = shownReading(state);
+            Text preedit;
+            preedit.append(shown,
+                           TextFormatFlag::Underline);
+            if (shown == hiragana) {
+                preedit.setCursor(shownCursorBytes(state->buffer_.userInput(), state->buffer_.cursor()));
+            } else {
+                preedit.setCursor(shown.size());
+            }
+            requestLiveConversion(ic, state, hiragana);
+            awaitPause(ic, state, hiragana);
+            if (ic->capabilityFlags().test(CapabilityFlag::Preedit)) {
+                panel.setClientPreedit(preedit);
+            } else {
+                panel.setPreedit(preedit);
+            }
+        }
         ic->updatePreedit();
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
-
-    // The configuration file of the engine, relative to the fcitx5 user configuration directory
-    static constexpr const char *kConfigFile = "conf/llm-ime.conf";
-
-    // The cursor moves a while after a commit, when the application shows the committed text. A later move is the
-    // user's (a click of the mouse), and the take-back would then delete other text.
-    static constexpr std::chrono::milliseconds kCommitShown{500};
 
     // The last commit is forgotten when the input context loses the focus, and, in an application that does not
     // tell the text around the cursor (so that the take-back cannot check what it deletes), when the cursor moves
@@ -1452,128 +1572,6 @@ private:
                 }
             }));
     }
-
-    // Runs `work` on another thread. The engine counts such work and waits for it when it is destroyed.
-    void runInBackground(std::function<void()> work) {
-        {
-            std::lock_guard<std::mutex> lock(backgroundMutex_);
-            backgroundRunning_++;
-        }
-        std::thread([this, work = std::move(work)]() {
-            work();
-            std::lock_guard<std::mutex> lock(backgroundMutex_);
-            if (--backgroundRunning_ == 0) {
-                backgroundDone_.notify_all();
-            }
-        }).detach();
-    }
-
-    // The keys of every operation in the chosen profile
-    void applyKeys() {
-        keys_.assign(actionInfos().size(), KeyList());
-        for (size_t i = 0; i < actionInfos().size(); i++) {
-            const auto &info = actionInfos()[i];
-            keys_[static_cast<size_t>(info.action)] = configKeys(config_, i);
-        }
-    }
-
-    // Whether the key is one of the keys bound to the action in the chosen profile
-    bool is(const Key &key, Action action) const {
-        size_t i = static_cast<size_t>(action);
-        return i < keys_.size() && key.checkKeyList(keys_[i]);
-    }
-
-    // Which of F6 to F10 (in the chosen profile) the key is
-    std::optional<Action> kindAction(const Key &key) const {
-        for (Action a : {Action::ToHiragana, Action::ToKatakana, Action::ToHalfKatakana, Action::ToWideLatin,
-                         Action::ToLatin}) {
-            if (is(key, a)) {
-                return a;
-            }
-        }
-        return std::nullopt;
-    }
-
-    // The whole reading as one bunsetsu in another kind of characters, without asking the model: the conversion
-    // starts with that one candidate, and Space then gives the other candidates of the reading.
-    void startKindConversion(InputContext *ic, LlmImeState *state, Action kind) {
-        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
-        state->fullHiragana_ = hiragana;
-        state->textBefore_ = textBeforeCursor(ic, state);
-        state->segments_.clear();
-        Segment s;
-        s.reading = hiragana;
-        s.candidates.push_back(hiragana);
-        state->segments_.push_back(std::move(s));
-        state->activeSegment_ = 0;
-        state->converting_ = true;
-        state->conversionId_++;
-        state->llmMode_ = false;
-        applyKind(state, 0, kind);
-        updateConversionDisplay(ic, state);
-        prefetchCandidates(ic, state);
-    }
-
-    // Puts the reading of bunsetsu `idx` in the kind of characters of `kind` among its candidates and selects it.
-    // Pressing F9 or F10 again changes the letters: lower case, upper case, the first letter in upper case.
-    void applyKind(LlmImeState *state, int idx, Action kind) {
-        if (idx < 0 || idx >= (int)state->segments_.size()) return;
-        auto &seg = state->segments_[idx];
-        const std::string shown = seg.candidates[seg.selectedIndex];
-        std::string text;
-        if (kind == Action::ToHiragana) {
-            text = seg.reading;
-        } else if (kind == Action::ToKatakana) {
-            text = hiraganaToKatakana(seg.reading);
-        } else if (kind == Action::ToHalfKatakana) {
-            text = toHalfKatakana(seg.reading);
-        } else {
-            // The letters as typed when the bunsetsu is the whole reading, else the kana written back in letters
-            std::string letters = state->segments_.size() == 1 && seg.reading == state->fullHiragana_ &&
-                                          state->buffer_.size() > 0
-                                      ? state->buffer_.userInput()
-                                      : kanaToRomaji(seg.reading);
-            std::string lower = letters;
-            for (char &c : lower) {
-                if (c >= 'A' && c <= 'Z') c += 32;
-            }
-            if (kind == Action::ToLatin) {
-                text = nextLatinForm(lower, shown);
-            } else {
-                // Which form of the letters is shown now, in full width
-                std::string shownLetters;
-                std::string form = lower;
-                do {
-                    if (toWideLatin(form) == shown) {
-                        shownLetters = form;
-                        break;
-                    }
-                    form = nextLatinForm(lower, form);
-                } while (form != lower);
-                text = toWideLatin(nextLatinForm(lower, shownLetters));
-            }
-        }
-        auto at = std::find(seg.candidates.begin(), seg.candidates.end(), text);
-        if (at == seg.candidates.end()) {
-            seg.candidates.push_back(text);
-            at = seg.candidates.end() - 1;
-        }
-        seg.selectedIndex = (int)(at - seg.candidates.begin());
-    }
-
-    Instance *instance_;
-    SlmImeConfig config_;
-    std::vector<KeyList> keys_;
-    llm_ime::LocalConversion conversion_;
-    FactoryFor<LlmImeState> factory_;
-    EventDispatcher dispatcher_;
-    std::vector<std::unique_ptr<HandlerTableEntry<EventHandler>>> eventHandlers_;
-    bool prefetching_ = false;                          // a fetch of candidates runs in the background
-    bool handlingKey_ = false;                          // a key is handled now: ask() does not make the request here
-    TrackableObjectReference<InputContext> prefetchNext_;  // the input context to fetch for when it ends
-    std::mutex backgroundMutex_;
-    std::condition_variable backgroundDone_;
-    int backgroundRunning_ = 0;  // work running on other threads (runInBackground)
 };
 
 // The factory fcitx5 uses to create the engine addon
@@ -1585,7 +1583,8 @@ public:
         return new LlmImeEngine(manager->instance());
     }
 };
-
 } // namespace
 
 FCITX_ADDON_FACTORY(LlmImeEngineFactory)
+
+

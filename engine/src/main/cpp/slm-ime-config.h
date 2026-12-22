@@ -35,6 +35,9 @@ inline fcitx::KeyList keyList(const std::vector<std::string> &keys) {
 // shows each group under its own heading.
 template <int Group>
 class SlmImeKeyGroup : public fcitx::Configuration {
+    // The index in actionInfos() of each option, and the options themselves (parallel to it)
+    std::vector<size_t> indexes_;
+    std::vector<std::unique_ptr<fcitx::KeyListOption>> keys_;
 public:
     // Makes one key list option for each operation of this group, set to its Default profile keys.
     SlmImeKeyGroup() {
@@ -57,8 +60,6 @@ public:
     }
     // Whether the options of both have the same values.
     bool operator==(const SlmImeKeyGroup &other) const { return compareHelper(other); }
-    // The name of the type in the configuration description; defined for each Group below.
-    const char *typeName() const override;
 
     // The option of the operation at `index` in actionInfos(); null for an operation of another group.
     fcitx::KeyListOption *option(size_t index) const {
@@ -69,11 +70,8 @@ public:
         }
         return nullptr;
     }
-
-private:
-    // The index in actionInfos() of each option, and the options themselves (parallel to it)
-    std::vector<size_t> indexes_;
-    std::vector<std::unique_ptr<fcitx::KeyListOption>> keys_;
+    // The name of the type in the configuration description; defined for each Group below.
+    const char *typeName() const override;
 };
 // The type names of the three groups.
 template <> inline const char *SlmImeKeyGroup<0>::typeName() const { return "SlmImeKeyGroup0"; }
@@ -154,5 +152,4 @@ inline void configTakeKeysOf(SlmImeConfig &config, KeyProfile profile) {
     config.convertingKeys.setValue(converting);
     config.bothKeys.setValue(both);
 }
-
 } // namespace llmime

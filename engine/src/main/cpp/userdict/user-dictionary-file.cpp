@@ -34,8 +34,51 @@ std::string oneCell(std::string text) {
     std::replace_if(text.begin(), text.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
     return text;
 }
-
 }  // namespace
+
+size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen) {
+    std::set<std::pair<std::string, std::string>> have;
+    for (const DictionaryEntry &e : into) have.emplace(e.reading, e.word);
+    size_t added = 0;
+    for (const DictionaryEntry &e : chosen) {
+        if (have.emplace(e.reading, e.word).second) {
+            into.push_back(e);
+            ++added;
+        }
+    }
+    return added;
+}
+
+std::vector<std::string> fieldsOf(const std::vector<DictionaryEntry> &all) {
+    std::set<std::string> fields;
+    for (const DictionaryEntry &e : all) if (!e.field.empty()) fields.insert(e.field);
+    return {fields.begin(), fields.end()};
+}
+
+std::vector<DictionaryEntry> filterDictionary(const std::vector<DictionaryEntry> &all, const std::string &field,
+                                              const std::string &readingPrefix) {
+    std::vector<DictionaryEntry> out;
+    for (const DictionaryEntry &e : all) {
+        if (!field.empty() && e.field != field) continue;
+        if (!readingPrefix.empty() && e.reading.compare(0, readingPrefix.size(), readingPrefix) != 0) continue;
+        out.push_back(e);
+    }
+    return out;
+}
+
+std::filesystem::path hardWordsPath() {
+    const char *env = std::getenv("SLM_IME_HARD_WORDS");
+    if (env && *env) return env;
+    return "/usr/share/slm-ime/model/hard_words.tsv";
+}
+
+std::filesystem::path userDictionaryPath() {
+    const char *xdg = std::getenv("XDG_DATA_HOME");
+    const char *home = std::getenv("HOME");
+    std::filesystem::path base = (xdg && *xdg) ? std::filesystem::path(xdg)
+                                 : std::filesystem::path(home ? home : ".") / ".local" / "share";
+    return base / "slm-ime" / "user_dictionary.tsv";
+}
 
 void writeDictionary(const std::filesystem::path &path, const std::vector<DictionaryEntry> &entries) {
     std::error_code ec;
@@ -65,49 +108,4 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
         throw std::runtime_error("cannot replace " + path.string());
     }
 }
-
-size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen) {
-    std::set<std::pair<std::string, std::string>> have;
-    for (const DictionaryEntry &e : into) have.emplace(e.reading, e.word);
-    size_t added = 0;
-    for (const DictionaryEntry &e : chosen) {
-        if (have.emplace(e.reading, e.word).second) {
-            into.push_back(e);
-            ++added;
-        }
-    }
-    return added;
-}
-
-std::vector<DictionaryEntry> filterDictionary(const std::vector<DictionaryEntry> &all, const std::string &field,
-                                              const std::string &readingPrefix) {
-    std::vector<DictionaryEntry> out;
-    for (const DictionaryEntry &e : all) {
-        if (!field.empty() && e.field != field) continue;
-        if (!readingPrefix.empty() && e.reading.compare(0, readingPrefix.size(), readingPrefix) != 0) continue;
-        out.push_back(e);
-    }
-    return out;
-}
-
-std::vector<std::string> fieldsOf(const std::vector<DictionaryEntry> &all) {
-    std::set<std::string> fields;
-    for (const DictionaryEntry &e : all) if (!e.field.empty()) fields.insert(e.field);
-    return {fields.begin(), fields.end()};
-}
-
-std::filesystem::path userDictionaryPath() {
-    const char *xdg = std::getenv("XDG_DATA_HOME");
-    const char *home = std::getenv("HOME");
-    std::filesystem::path base = (xdg && *xdg) ? std::filesystem::path(xdg)
-                                 : std::filesystem::path(home ? home : ".") / ".local" / "share";
-    return base / "slm-ime" / "user_dictionary.tsv";
-}
-
-std::filesystem::path hardWordsPath() {
-    const char *env = std::getenv("SLM_IME_HARD_WORDS");
-    if (env && *env) return env;
-    return "/usr/share/slm-ime/model/hard_words.tsv";
-}
-
 }  // namespace llmime

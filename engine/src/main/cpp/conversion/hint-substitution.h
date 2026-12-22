@@ -27,5 +27,4 @@ namespace llmime::conversion {
 // The output ('|' between the bunsetsu) with the words of the hints put in. `hints` are the hints the model read.
 std::u32string substituteHints(const std::u32string &reading, const std::u32string &output,
                                const std::vector<Hint> &hints);
-
 } // namespace llmime::conversion

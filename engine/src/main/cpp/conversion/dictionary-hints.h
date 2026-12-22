@@ -41,6 +41,10 @@ struct Hint {
 
 // The words of a dictionary file that can be hints, found by the stretches of a typed reading.
 class DictionaryHints {
+    std::unordered_map<std::u32string, std::vector<std::u32string>> words_;
+    std::vector<size_t> lengths_; // of the readings at least `shortest` long, the longest first
+    size_t most_ = kMostHints;
+    size_t count_ = 0;
 public:
     // No words: no hints.
     DictionaryHints() = default;
@@ -54,44 +58,36 @@ public:
 
     // Whether the table holds no word.
     bool empty() const { return words_.empty(); }
-    // How many words the table holds (those that can be hints).
-    size_t size() const { return count_; }
     // The words whose readings are stretches of the reading, the longest readings first.
     std::vector<Hint> of(const std::u32string &reading) const;
-
-private:
-    std::unordered_map<std::u32string, std::vector<std::u32string>> words_;
-    std::vector<size_t> lengths_; // of the readings at least `shortest` long, the longest first
-    size_t most_ = kMostHints;
-    size_t count_ = 0;
+    // How many words the table holds (those that can be hints).
+    size_t size() const { return count_; }
 };
 
 // The table of the user dictionary ($XDG_DATA_HOME/slm-ime/user_dictionary.tsv), which can be read again while the
 // conversions run on other threads: reload() makes a new DictionaryHints and swaps it in, and a conversion that has
 // taken the old one goes on with it. A file that does not exist gives a table without words.
 class HintTable {
-public:
-    // Reads `path` (empty: no words); a reading is given at most `most` words of it. Throws std::runtime_error when
-    // the file exists and cannot be read.
-    explicit HintTable(std::string path = "", size_t most = kMostHints);
-    // Reads the file again and returns the number of its words. When it cannot be read the old table stays and
-    // std::runtime_error is thrown. Any thread, at any time.
-    size_t reload();
-    // The words whose readings are stretches of the reading (DictionaryHints::of), by the table at this moment.
-    std::vector<Hint> of(const std::u32string &reading) const;
-    // How many words the table at this moment holds.
-    size_t size() const;
-
-private:
-    // The table read from the file now (without words when there is no file).
-    std::shared_ptr<const DictionaryHints> read() const;
-    // The table in use now.
-    std::shared_ptr<const DictionaryHints> current() const;
-
     std::string path_;
     size_t most_;
     mutable std::mutex mutex_;
     std::shared_ptr<const DictionaryHints> table_;
+public:
+    // Reads `path` (empty: no words); a reading is given at most `most` words of it. Throws std::runtime_error when
+    // the file exists and cannot be read.
+    explicit HintTable(std::string path = "", size_t most = kMostHints);
+    // The words whose readings are stretches of the reading (DictionaryHints::of), by the table at this moment.
+    std::vector<Hint> of(const std::u32string &reading) const;
+    // Reads the file again and returns the number of its words. When it cannot be read the old table stays and
+    // std::runtime_error is thrown. Any thread, at any time.
+    size_t reload();
+    // How many words the table at this moment holds.
+    size_t size() const;
+private:
+    // The table in use now.
+    std::shared_ptr<const DictionaryHints> current() const;
+    // The table read from the file now (without words when there is no file).
+    std::shared_ptr<const DictionaryHints> read() const;
 };
 
 // The source of a model trained with hints, as text, with U+001F where the tokenizer is to put SEP:
@@ -100,5 +96,4 @@ private:
 // hints, or when the hints and the reading alone are too long, "<text before the cursor> SEP <reading>".
 std::u32string hintedSource(const std::u32string &context, const std::u32string &reading, size_t contextChars,
                             const std::vector<Hint> &hints, size_t maxLen);
-
 } // namespace llmime::conversion

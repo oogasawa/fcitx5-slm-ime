@@ -12,12 +12,11 @@
 
 namespace llmime::conversion {
 
-// Cuts `reading` into one piece per element of `segments`, in order, so that the pieces joined give `reading` back.
-std::vector<std::u32string> alignReadings(const std::u32string &reading, const std::vector<std::u32string> &segments);
-
 // What it costs to explain `text` as the conversion of the whole of `reading`: 0 when every kana of the text is
 // where the reading has it and every run of kanji takes about as many characters as it usually does; infinity when
 // the text cannot account for the reading.
 double alignmentCost(const std::u32string &reading, const std::u32string &text);
 
+// Cuts `reading` into one piece per element of `segments`, in order, so that the pieces joined give `reading` back.
+std::vector<std::u32string> alignReadings(const std::u32string &reading, const std::vector<std::u32string> &segments);
 } // namespace llmime::conversion

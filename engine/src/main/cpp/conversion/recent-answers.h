@@ -19,6 +19,13 @@ namespace llmime::conversion {
 
 // A least-recently-used cache of the model's answers, safe to call from several threads.
 class RecentAnswers {
+    using Key = std::pair<std::vector<int>, int>;
+
+    size_t capacity_;
+    mutable std::mutex mutex_;
+    std::list<Key> order_;  // the most recently used first
+    std::map<Key, std::pair<std::u32string, std::list<Key>::iterator>> kept_;
+    size_t runs_ = 0;
 public:
     // Keeps at most `capacity` answers; with 0 nothing is kept, and every request runs the model.
     explicit RecentAnswers(size_t capacity) : capacity_(capacity) {}
@@ -54,15 +61,5 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         return runs_;
     }
-
-private:
-    using Key = std::pair<std::vector<int>, int>;
-
-    size_t capacity_;
-    mutable std::mutex mutex_;
-    std::list<Key> order_;  // the most recently used first
-    std::map<Key, std::pair<std::u32string, std::list<Key>::iterator>> kept_;
-    size_t runs_ = 0;
 };
-
 } // namespace llmime::conversion

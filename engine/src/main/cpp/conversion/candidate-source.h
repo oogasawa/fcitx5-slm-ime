@@ -27,6 +27,8 @@ public:
 // the first segment is stretched until it covers the whole reading, and its candidates are read. One instance holds
 // one Anthy context; calls are serialised.
 class AnthyCandidates : public CandidateSource {
+    void *context_ = nullptr;  // anthy_context_t
+    std::mutex mutex_;
 public:
     // Throws std::runtime_error when Anthy cannot be started.
     AnthyCandidates();
@@ -34,10 +36,5 @@ public:
     ~AnthyCandidates() override;
     // Anthy's candidates for `reading`, as described for the class; at most `limit`, without duplicates.
     std::vector<std::u32string> candidates(const std::u32string &reading, size_t limit) override;
-
-private:
-    void *context_ = nullptr;  // anthy_context_t
-    std::mutex mutex_;
 };
-
 } // namespace llmime::conversion

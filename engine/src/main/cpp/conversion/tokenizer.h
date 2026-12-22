@@ -16,23 +16,22 @@ public:
     static constexpr int kSep = 4;
     // The first id that stands for a character.
     static constexpr int kFirstCharacter = 5;
+private:
+    std::unordered_map<char32_t, int> charToId_;
+    std::vector<char32_t> idToChar_;
+public:
 
     // Throws std::runtime_error when the file cannot be read.
     explicit Tokenizer(const std::string &path);
+    // The characters of the ids, without the special tokens.
+    std::u32string decode(const std::vector<int> &ids) const;
 
     // One id per character; a character outside the vocabulary is [UNK].
     std::vector<int> encode(const std::u32string &text) const;
-    // The characters of the ids, without the special tokens.
-    std::u32string decode(const std::vector<int> &ids) const;
 
     // The id of the character `c`, or kUnk when it is not in the vocabulary.
     int idOf(char32_t c) const;
     // The number of ids, which is one more than the largest id of the file (special tokens included).
     size_t size() const { return idToChar_.size(); }
-
-private:
-    std::unordered_map<char32_t, int> charToId_;
-    std::vector<char32_t> idToChar_;
 };
-
 } // namespace llmime::conversion

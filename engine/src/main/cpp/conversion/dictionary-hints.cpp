@@ -10,6 +10,26 @@
 
 namespace llmime::conversion {
 
+std::u32string hintedSource(const std::u32string &context, const std::u32string &reading, size_t contextChars,
+                            const std::vector<Hint> &hints, size_t maxLen) {
+    const char32_t sep = U'\x1f';
+    std::u32string before = context.size() > contextChars ? context.substr(context.size() - contextChars) : context;
+    std::u32string plain = before + sep + reading;
+    if (hints.empty()) {
+        return plain;
+    }
+    std::u32string head;
+    for (const auto &h : hints) {
+        head += (head.empty() ? U"" : U" ") + h.reading + U'=' + h.word;
+    }
+    head += sep;
+    if (head.size() + 1 + reading.size() > maxLen) {
+        return plain;
+    }
+    size_t room = maxLen - head.size() - 1 - reading.size();
+    return head + (before.size() > room ? before.substr(before.size() - room) : before) + sep + reading;
+}
+
 DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_t fewestChars, size_t most)
     : most_(most) {
     std::ifstream in(path);
@@ -61,32 +81,18 @@ std::vector<Hint> DictionaryHints::of(const std::u32string &reading) const {
     }
     return found;
 }
-
-std::u32string hintedSource(const std::u32string &context, const std::u32string &reading, size_t contextChars,
-                            const std::vector<Hint> &hints, size_t maxLen) {
-    const char32_t sep = U'\x1f';
-    std::u32string before = context.size() > contextChars ? context.substr(context.size() - contextChars) : context;
-    std::u32string plain = before + sep + reading;
-    if (hints.empty()) {
-        return plain;
-    }
-    std::u32string head;
-    for (const auto &h : hints) {
-        head += (head.empty() ? U"" : U" ") + h.reading + U'=' + h.word;
-    }
-    head += sep;
-    if (head.size() + 1 + reading.size() > maxLen) {
-        return plain;
-    }
-    size_t room = maxLen - head.size() - 1 - reading.size();
-    return head + (before.size() > room ? before.substr(before.size() - room) : before) + sep + reading;
-}
-
 } // namespace llmime::conversion
 
 namespace llmime::conversion {
 
 HintTable::HintTable(std::string path, size_t most) : path_(std::move(path)), most_(most), table_(read()) {}
+
+std::shared_ptr<const DictionaryHints> HintTable::current() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return table_;
+}
+
+std::vector<Hint> HintTable::of(const std::u32string &reading) const { return current()->of(reading); }
 
 std::shared_ptr<const DictionaryHints> HintTable::read() const {
     std::error_code ignored;
@@ -96,10 +102,7 @@ std::shared_ptr<const DictionaryHints> HintTable::read() const {
     return std::make_shared<const DictionaryHints>(path_, kShortestReading, kFewestWordChars, most_);
 }
 
-std::shared_ptr<const DictionaryHints> HintTable::current() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return table_;
-}
+size_t HintTable::size() const { return current()->size(); }
 
 size_t HintTable::reload() {
     std::shared_ptr<const DictionaryHints> fresh = read();
@@ -109,9 +112,4 @@ size_t HintTable::reload() {
     }
     return fresh->size();
 }
-
-std::vector<Hint> HintTable::of(const std::u32string &reading) const { return current()->of(reading); }
-
-size_t HintTable::size() const { return current()->size(); }
-
 } // namespace llmime::conversion

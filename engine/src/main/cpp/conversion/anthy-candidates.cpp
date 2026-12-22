@@ -26,7 +26,6 @@ std::u32string segmentText(anthy_context_t context, int segment, int candidate) 
     int written = anthy_get_segment(context, segment, candidate, buffer, kBufferBytes);
     return written > 0 ? toU32(std::string(buffer, static_cast<size_t>(written))) : std::u32string();
 }
-
 } // namespace
 
 AnthyCandidates::AnthyCandidates() {
@@ -81,5 +80,4 @@ std::vector<std::u32string> AnthyCandidates::candidates(const std::u32string &re
     }
     return found;
 }
-
 } // namespace llmime::conversion

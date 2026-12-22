@@ -29,6 +29,21 @@ inline bool endsWithPunctuation(const std::string &reading) {
     return false;
 }
 
+// Whether the conversion is still one of the start of `reading`: the user may have erased into it since.
+inline bool liveConversionApplies(const std::string &reading, const LiveConversion &live) {
+    return !live.reading.empty() && !live.text.empty() && reading.size() >= live.reading.size() &&
+           reading.compare(0, live.reading.size(), live.reading) == 0;
+}
+
+// What is shown for `reading`: the conversion of its start, then the kana typed after it; the reading itself when
+// there is no conversion of its start.
+inline std::string liveShown(const std::string &reading, const LiveConversion &live) {
+    if (!liveConversionApplies(reading, live)) {
+        return reading;
+    }
+    return live.text + reading.substr(live.reading.size());
+}
+
 // Whether a reading of `chars` characters is to be converted now, the last conversion having been asked for at
 // `askedAt` characters (0 when none): whenever it has grown to end with a punctuation mark (`punctuated`) and holds
 // something before it, and, when `every` is not 0, at `every` characters and at each `every` more. The model takes
@@ -50,20 +65,4 @@ inline bool wantsPausedConversion(const std::string &reading, const std::string 
     }
     return utf8CharCount(reading) >= 2;
 }
-
-// Whether the conversion is still one of the start of `reading`: the user may have erased into it since.
-inline bool liveConversionApplies(const std::string &reading, const LiveConversion &live) {
-    return !live.reading.empty() && !live.text.empty() && reading.size() >= live.reading.size() &&
-           reading.compare(0, live.reading.size(), live.reading) == 0;
-}
-
-// What is shown for `reading`: the conversion of its start, then the kana typed after it; the reading itself when
-// there is no conversion of its start.
-inline std::string liveShown(const std::string &reading, const LiveConversion &live) {
-    if (!liveConversionApplies(reading, live)) {
-        return reading;
-    }
-    return live.text + reading.substr(live.reading.size());
-}
-
 } // namespace llmime

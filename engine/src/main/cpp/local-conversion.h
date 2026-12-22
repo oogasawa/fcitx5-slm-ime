@@ -21,6 +21,10 @@ namespace llm_ime {
 
 // The conversion server of version 1 run inside the engine; the model is read on another thread at construction.
 class LocalConversion {
+    // The converter, ready when the model has been read (or holding the error of reading it)
+    std::shared_future<std::shared_ptr<llmime::conversion::Converter>> converter_;
+    // Set when the user dictionary was changed: the next conversion reads the table of hints again first
+    std::atomic<bool> hintsDirty_{false};
 public:
     // Starts reading the model in the background, so that the first conversion does not wait for it.
     LocalConversion();
@@ -33,12 +37,5 @@ public:
     // The user dictionary was changed: it is read again before the next conversion (never on the thread that calls
     // this, which may be the one that handles the keys, while the model is still being read).
     void reloadHints() { hintsDirty_ = true; }
-
-private:
-    // The converter, ready when the model has been read (or holding the error of reading it)
-    std::shared_future<std::shared_ptr<llmime::conversion::Converter>> converter_;
-    // Set when the user dictionary was changed: the next conversion reads the table of hints again first
-    std::atomic<bool> hintsDirty_{false};
 };
-
 } // namespace llm_ime

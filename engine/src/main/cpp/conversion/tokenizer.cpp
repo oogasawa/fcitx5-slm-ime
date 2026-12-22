@@ -43,6 +43,16 @@ Tokenizer::Tokenizer(const std::string &path) {
     }
 }
 
+std::u32string Tokenizer::decode(const std::vector<int> &ids) const {
+    std::u32string text;
+    for (int id : ids) {
+        if (id >= kFirstCharacter && static_cast<size_t>(id) < idToChar_.size() && idToChar_[id] != 0) {
+            text.push_back(idToChar_[static_cast<size_t>(id)]);
+        }
+    }
+    return text;
+}
+
 int Tokenizer::idOf(char32_t c) const {
     auto it = charToId_.find(c);
     return it == charToId_.end() ? kUnk : it->second;
@@ -56,15 +66,4 @@ std::vector<int> Tokenizer::encode(const std::u32string &text) const {
     }
     return ids;
 }
-
-std::u32string Tokenizer::decode(const std::vector<int> &ids) const {
-    std::u32string text;
-    for (int id : ids) {
-        if (id >= kFirstCharacter && static_cast<size_t>(id) < idToChar_.size() && idToChar_[id] != 0) {
-            text.push_back(idToChar_[static_cast<size_t>(id)]);
-        }
-    }
-    return text;
-}
-
 } // namespace llmime::conversion
