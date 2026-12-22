@@ -242,11 +242,11 @@ public final class ZenzAloneRunner {
         JsonNode input = MAPPER.readTree(Files.readString(items, StandardCharsets.UTF_8));
         JsonNode earlier = MAPPER.readTree(Files.readString(previous, StandardCharsets.UTF_8));
         List<Integer> differ = new ArrayList<>();
-        for (int i = 0; i < CHECK_ITEMS; i++) {
+        for (int i = 0; i < Math.min(CHECK_ITEMS, input.size()); i++) {
             Answer answer = server.convert(input.get(i).path("context_text").asText(""),
                     input.get(i).path("input").asText());
             JsonNode old = earlier.get(i);
-            if (old.path("index").asInt() != input.get(i).path("index").asInt()
+            if (old == null || old.path("index").asInt() != input.get(i).path("index").asInt()
                     || !old.path("output").asText().equals(answer.output())
                     || old.path("ntok_prompt").asInt() != answer.promptTokens()) {
                 differ.add(input.get(i).path("index").asInt());
