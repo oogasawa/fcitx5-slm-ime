@@ -48,18 +48,19 @@ public final class Strategy1Hint {
     /** The number of threads that make hints; the computer has 16 cores and is used by others. */
     public static final int WORKERS = 8;
 
-    /** The rows of one step of {@code strategy1-v2}: {@link #BATCH_ROWS} rows {@link #ACCUM_STEPS} times. */
+    /** The number of parts in which the rows of one step are computed ({@code --accum-steps}). */
     public static final int ACCUM_STEPS = 8;
 
-    /** The rows that the GPU of 16 GB takes at once. */
-    public static final int BATCH_ROWS = 128;
+    /** The steps between two writings of {@code last.pt}, from which a stopped run goes on. */
+    public static final int SAVE_EVERY_STEPS = 500;
 
     /**
-     * The settings of {@link TrainingSettings#SHARED}, but the rows of a step come in {@link #ACCUM_STEPS} parts of
-     * {@link #BATCH_ROWS} rows (1,024 rows in all), and the arithmetic is bf16, which is fast on the RTX 4080.
+     * The settings of {@link TrainingSettings#SHARED}, but the arithmetic is bf16, which is fast on the RTX 4080. A
+     * step has the same 1,024 rows; {@code train.py} computes them in {@link #ACCUM_STEPS} parts of 128 rows, which
+     * the GPU of 16 GB takes.
      */
     public static final TrainingSettings SETTINGS =
-            new TrainingSettings(8, BATCH_ROWS, "0.001", 512, 8, 6, 6, 2048, "0.1", 192, "bf16", 8);
+            new TrainingSettings(8, 1024, "0.001", 512, 8, 6, 6, 2048, "0.1", 192, "bf16", 8);
 
     private static final Logger logger = Logger.getLogger(Strategy1Hint.class.getName());
 
@@ -76,6 +77,7 @@ public final class Strategy1Hint {
     public static List<String> trainPyArguments(Path root, Path trainDir) {
         List<String> args = new ArrayList<>(SETTINGS.trainPyArguments(hintDir(root), RUN_NAME, 1));
         args.addAll(List.of("--accum-steps", Integer.toString(ACCUM_STEPS)));
+        args.addAll(List.of("--save-every-steps", Integer.toString(SAVE_EVERY_STEPS)));
         args.addAll(List.of("--checkpoint-dir", trainDir.resolve("checkpoints").toString()));
         return args;
     }
