@@ -51,6 +51,13 @@ public final class MakeChunks {
         return s == null ? "None" : s;
     }
 
+    /** An {@link IOException} of the writer, wrapped so that it is not taken for a file that cannot be read. */
+    private static final class WriteFailure extends RuntimeException {
+        WriteFailure(IOException cause) {
+            super(cause);
+        }
+    }
+
     /** {@code ChunkWriter}. */
     private static final class ChunkWriter {
         final Path outDir;
@@ -118,7 +125,6 @@ public final class MakeChunks {
         if (cfg.maxFiles != 0) {
             files = files.subList(0, Math.min(cfg.maxFiles, files.size()));
         }
-        ChunkWriter writer = new ChunkWriter(cfg.outDir, cfg.chunkSentences, cfg.firstChunk);
         Set<Long> seen = new HashSet<>();
         Set<String> excludedDocs = new HashSet<>();
         if (cfg.exclude != null) {
@@ -144,76 +150,86 @@ public final class MakeChunks {
             out.println("excluded: " + excludedDocs.size() + " documents, " + seen.size() + " sentences of "
                     + cfg.exclude);
         }
+        ChunkWriter writer = new ChunkWriter(cfg.outDir, cfg.chunkSentences, cfg.firstChunk);
         Map<String, Integer> reasons = new LinkedHashMap<>();
         long docsSeen = 0;
         long docsUsed = 0;
         long dupRuns = 0;
         long started = System.nanoTime();
-        for (int fi = 0; fi < files.size(); fi++) {
-            String name = files.get(fi);
-            PyRandom rng = new PyRandom(cfg.seed * 1000003L + fi);
-            try (RangeSource src = source.open(commit, name)) {
-                ParquetStrings pf = new ParquetStrings(src);
-                int n = pf.numRowGroups();
-                List<Integer> all = new ArrayList<>();
-                for (int i = 0; i < n; i++) {
-                    all.add(i);
-                }
-                List<Integer> groups = rng.sample(all, Math.min(cfg.rowGroupsPerFile, n));
-                for (int g : groups) {
-                    String[] texts = pf.readColumn(g, "text");
-                    String[] ids = pf.readColumn(g, "id");
-                    String[] urls = pf.readColumn(g, "url");
-                    String[] dumps = pf.readColumn(g, "dump");
-                    List<Integer> order = new ArrayList<>();
-                    for (int i = 0; i < texts.length; i++) {
-                        order.add(i);
+        try {
+            for (int fi = 0; fi < files.size(); fi++) {
+                String name = files.get(fi);
+                PyRandom rng = new PyRandom(cfg.seed * 1000003L + fi);
+                try (RangeSource src = source.open(commit, name)) {
+                    ParquetStrings pf = new ParquetStrings(src);
+                    int n = pf.numRowGroups();
+                    List<Integer> all = new ArrayList<>();
+                    for (int i = 0; i < n; i++) {
+                        all.add(i);
                     }
-                    rng.shuffle(order);
-                    for (int i : order) {
-                        docsSeen++;
-                        if (excludedDocs.contains(ids[i])) {
-                            continue;
+                    List<Integer> groups = rng.sample(all, Math.min(cfg.rowGroupsPerFile, n));
+                    for (int g : groups) {
+                        String[] texts = pf.readColumn(g, "text");
+                        String[] ids = pf.readColumn(g, "id");
+                        String[] urls = pf.readColumn(g, "url");
+                        String[] dumps = pf.readColumn(g, "dump");
+                        List<Integer> order = new ArrayList<>();
+                        for (int i = 0; i < texts.length; i++) {
+                            order.add(i);
                         }
-                        if (texts[i] == null) {
-                            throw new NullPointerException("text is null (AttributeError in Python)");
+                        rng.shuffle(order);
+                        for (int i : order) {
+                            docsSeen++;
+                            if (excludedDocs.contains(ids[i])) {
+                                continue;
+                            }
+                            if (texts[i] == null) {
+                                throw new NullPointerException("text is null (AttributeError in Python)");
+                            }
+                            List<String> run = ChunkText.pickRun(ChunkText.sentencesOf(texts[i]), rng, cfg.runLength,
+                                    reasons);
+                            if (run == null) {
+                                continue;
+                            }
+                            long[] hashes = new long[run.size()];
+                            boolean anySeen = false;
+                            for (int k = 0; k < hashes.length; k++) {
+                                hashes[k] = PyText.hash8(run.get(k));
+                                anySeen |= seen.contains(hashes[k]);
+                            }
+                            if (anySeen) {
+                                dupRuns++;
+                                continue;
+                            }
+                            for (long h : hashes) {
+                                seen.add(h);
+                            }
+                            docsUsed++;
+                            if (urls[i] == null) {
+                                throw new NullPointerException("url is null (AttributeError in Python)");
+                            }
+                            try {
+                                writer.writeRun(run, ids[i], urls[i].replace("\t", " "), dumps[i]);
+                            } catch (IOException e) {
+                                throw new WriteFailure(e);
+                            }
                         }
-                        List<String> run = ChunkText.pickRun(ChunkText.sentencesOf(texts[i]), rng, cfg.runLength,
-                                reasons);
-                        if (run == null) {
-                            continue;
-                        }
-                        long[] hashes = new long[run.size()];
-                        boolean anySeen = false;
-                        for (int k = 0; k < hashes.length; k++) {
-                            hashes[k] = PyText.hash8(run.get(k));
-                            anySeen |= seen.contains(hashes[k]);
-                        }
-                        if (anySeen) {
-                            dupRuns++;
-                            continue;
-                        }
-                        for (long h : hashes) {
-                            seen.add(h);
-                        }
-                        docsUsed++;
-                        if (urls[i] == null) {
-                            throw new NullPointerException("url is null (AttributeError in Python)");
-                        }
-                        writer.writeRun(run, ids[i], urls[i].replace("\t", " "), dumps[i]);
                     }
+                } catch (WriteFailure e) {   // a full disk is not a reason to go on with the next file
+                    throw (IOException) e.getCause();
+                } catch (Exception e) {   // a file that cannot be read is skipped; the next file goes on
+                    err.println("skip " + name + ": " + e);
                 }
-            } catch (Exception e) {   // a file that cannot be read is skipped; the next file goes on
-                err.println("skip " + name + ": " + e);
+                out.println(String.format("file %d/%d %s: sentences=%d runs=%d chunks=%d elapsed=%.0fs", fi + 1,
+                        files.size(), name, writer.totalSentences, writer.totalRuns, writer.index - writer.first,
+                        (System.nanoTime() - started) / 1e9));
+                if (writer.totalSentences >= cfg.targetSentences) {
+                    break;
+                }
             }
-            out.println(String.format("file %d/%d %s: sentences=%d runs=%d chunks=%d elapsed=%.0fs", fi + 1,
-                    files.size(), name, writer.totalSentences, writer.totalRuns, writer.index - writer.first,
-                    (System.nanoTime() - started) / 1e9));
-            if (writer.totalSentences >= cfg.targetSentences) {
-                break;
-            }
+        } finally {
+            writer.close();
         }
-        writer.close();
         out.println("documents seen=" + docsSeen + ", runs taken=" + docsUsed + ", runs dropped as repeats=" + dupRuns);
         out.println("sentences=" + writer.totalSentences + " chunks=" + (writer.index - writer.first));
         List<Map.Entry<String, Integer>> sorted = new ArrayList<>(reasons.entrySet());
