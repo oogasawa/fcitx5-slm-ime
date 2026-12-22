@@ -64,6 +64,9 @@ public final class WikipediaDataLayout {
      */
     public static final String TEST_B_SHA256 = "dfd642533845449193694fa3540a209195fb70a67e4858d1a6cad988bb688842";
 
+    /** The root used when none is given: {@code ~/kkime_termdict}, on 192.168.5.13 and 192.168.5.22. */
+    public static final Path DEFAULT_ROOT = Path.of(System.getProperty("user.home"), "kkime_termdict");
+
     /** The directory {@code ROOT/wikipedia/}. */
     public final Path dir;
 
@@ -85,9 +88,6 @@ public final class WikipediaDataLayout {
     /** The directory {@code ROOT/wikipedia/6-hint/}. */
     public final Hint hint;
 
-    /** The root used when none is given: {@code ~/kkime_termdict}, on 192.168.5.13 and 192.168.5.22. */
-    public static final Path DEFAULT_ROOT = Path.of(System.getProperty("user.home"), "kkime_termdict");
-
     /**
      * Creates the tree of the data sets of Wikipedia under {@link #DEFAULT_ROOT}.
      */
@@ -108,6 +108,23 @@ public final class WikipediaDataLayout {
         this.dictFixedBunsetsu = new DictFixedBunsetsu(dir.resolve("4-dict-fixed-bunsetsu"));
         this.context = new Context(dir.resolve("5-context"));
         this.hint = new Hint(dir.resolve("6-hint"));
+    }
+
+    private static String chunkName(int chunk) {
+        return String.format(Locale.ROOT, "wiki_%07d", chunk);
+    }
+
+    private static String fileName(Strategy strategy, Purpose purpose) {
+        if (purpose == Purpose.EVAL && strategy != Strategy.STRATEGY1) {
+            throw new IllegalArgumentException(
+                    strategy + " is evaluated with the evaluation data of STRATEGY1; use file(STRATEGY1, EVAL)");
+        }
+        String head = strategy.fileName;
+        return head + "-" + purpose.name().toLowerCase(Locale.ROOT) + ".tsv";
+    }
+
+    private static String pairsName(Strategy strategy, int chunk) {
+        return strategy.fileName + "-" + chunkName(chunk) + "_pairs.tsv";
     }
 
     /** The directory {@code 1-original/}: the original data, the dump. */
@@ -297,22 +314,5 @@ public final class WikipediaDataLayout {
         public Path file(Strategy strategy, Purpose purpose) {
             return dir.resolve(fileName(strategy, purpose));
         }
-    }
-
-    private static String chunkName(int chunk) {
-        return String.format(Locale.ROOT, "wiki_%07d", chunk);
-    }
-
-    private static String pairsName(Strategy strategy, int chunk) {
-        return strategy.fileName + "-" + chunkName(chunk) + "_pairs.tsv";
-    }
-
-    private static String fileName(Strategy strategy, Purpose purpose) {
-        if (purpose == Purpose.EVAL && strategy != Strategy.STRATEGY1) {
-            throw new IllegalArgumentException(
-                    strategy + " is evaluated with the evaluation data of STRATEGY1; use file(STRATEGY1, EVAL)");
-        }
-        String head = strategy.fileName;
-        return head + "-" + purpose.name().toLowerCase(Locale.ROOT) + ".tsv";
     }
 }

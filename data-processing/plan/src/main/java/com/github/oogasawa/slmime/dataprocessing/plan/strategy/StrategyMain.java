@@ -66,6 +66,19 @@ public final class StrategyMain {
     }
 
     /**
+     * Counts the lines of a file.
+     *
+     * @param file the file
+     * @return the number of lines
+     * @throws IOException if the file cannot be read
+     */
+    private static long rows(Path file) throws IOException {
+        try (Stream<String> lines = Files.lines(file)) {
+            return lines.count();
+        }
+    }
+
+    /**
      * Runs one command.
      *
      * @param args the command and its arguments
@@ -222,18 +235,5 @@ public final class StrategyMain {
         out.println("  zenzai-score ROOT                                 score and write the table with Zenzai");
         out.println("  help                                              this list");
         return command.equals("help") ? 0 : 2;
-    }
-
-    /**
-     * Counts the lines of a file.
-     *
-     * @param file the file
-     * @return the number of lines
-     * @throws IOException if the file cannot be read
-     */
-    private static long rows(Path file) throws IOException {
-        try (Stream<String> lines = Files.lines(file)) {
-            return lines.count();
-        }
     }
 }

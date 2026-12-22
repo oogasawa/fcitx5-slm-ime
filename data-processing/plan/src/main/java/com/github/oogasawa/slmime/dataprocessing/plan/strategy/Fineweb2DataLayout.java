@@ -33,6 +33,9 @@ import java.util.Locale;
  */
 public final class Fineweb2DataLayout {
 
+    /** The root used when none is given: {@code ~/kkime_termdict}, on 192.168.5.13 and 192.168.5.22. */
+    public static final Path DEFAULT_ROOT = Path.of(System.getProperty("user.home"), "kkime_termdict");
+
     /** {@code ROOT/fineweb2/}. */
     public final Path dir;
 
@@ -54,9 +57,6 @@ public final class Fineweb2DataLayout {
     /** {@code ROOT/fineweb2/6-hint/}. */
     public final Hint hint;
 
-    /** The root used when none is given: {@code ~/kkime_termdict}, on 192.168.5.13 and 192.168.5.22. */
-    public static final Path DEFAULT_ROOT = Path.of(System.getProperty("user.home"), "kkime_termdict");
-
     /**
      * Creates the tree of the data sets of FineWeb-2 under {@link #DEFAULT_ROOT}.
      */
@@ -77,6 +77,18 @@ public final class Fineweb2DataLayout {
         this.dictFixedBunsetsu = new DictFixedBunsetsu(dir.resolve("4-dict-fixed-bunsetsu"));
         this.context = new Context(dir.resolve("5-context"));
         this.hint = new Hint(dir.resolve("6-hint"));
+    }
+
+    private static String chunkName(int chunk) {
+        return String.format(Locale.ROOT, "fw_%07d", chunk);
+    }
+
+    private static String fileName(Strategy strategy, Purpose purpose) {
+        return strategy.fileName + "-" + purpose.name().toLowerCase(Locale.ROOT) + ".tsv";
+    }
+
+    private static String pairsName(Strategy strategy, int chunk) {
+        return strategy.fileName + "-" + chunkName(chunk) + "_pairs.tsv";
     }
 
     /** {@code 1-original/}: the original data. */
@@ -249,17 +261,5 @@ public final class Fineweb2DataLayout {
         public Path file(Strategy strategy, Purpose purpose) {
             return dir.resolve(fileName(strategy, purpose));
         }
-    }
-
-    private static String chunkName(int chunk) {
-        return String.format(Locale.ROOT, "fw_%07d", chunk);
-    }
-
-    private static String pairsName(Strategy strategy, int chunk) {
-        return strategy.fileName + "-" + chunkName(chunk) + "_pairs.tsv";
-    }
-
-    private static String fileName(Strategy strategy, Purpose purpose) {
-        return strategy.fileName + "-" + purpose.name().toLowerCase(Locale.ROOT) + ".tsv";
     }
 }

@@ -27,15 +27,6 @@ public final class BunsetsuRows {
 
     private static final Logger logger = Logger.getLogger(BunsetsuRows.class.getName());
 
-    /**
-     * The number of rows written to a file and the number of rows left out.
-     *
-     * @param rows        the rows written, without the heading line
-     * @param droppedRows the rows left out because their sentence was to be dropped
-     */
-    public record Written(long rows, long droppedRows) {
-    }
-
     private BunsetsuRows() {
     }
 
@@ -79,6 +70,27 @@ public final class BunsetsuRows {
         logger.log(Level.INFO, "Wrote {0} rows of {1} chunks to {2}; left out {3} rows of dropped sentences",
                 new Object[] {rows, chunks.size(), out, droppedRows});
         return new Written(rows, droppedRows);
+    }
+
+    /**
+     * Logs whether a file is the same as a published file, by comparing their SHA-256.
+     *
+     * @param file      the file that was made
+     * @param name      the name of the published file, such as {@code wikipedia-5M_test-A.tsv}
+     * @param published the SHA-256 of the published file
+     * @return true if the SHA-256 of {@code file} is {@code published}
+     * @throws IOException if the file cannot be read
+     */
+    public static boolean logIfSame(Path file, String name, String published) throws IOException {
+        String sha256 = sha256(file);
+        boolean same = sha256.equals(published);
+        if (same) {
+            logger.log(Level.INFO, "{0} is the same as {1} (SHA-256 {2})", new Object[] {file, name, sha256});
+        } else {
+            logger.log(Level.WARNING, "{0} is not the same as {1}: SHA-256 {2}, {1} has {3}",
+                    new Object[] {file, name, sha256, published});
+        }
+        return same;
     }
 
     /**
@@ -127,23 +139,11 @@ public final class BunsetsuRows {
     }
 
     /**
-     * Logs whether a file is the same as a published file, by comparing their SHA-256.
+     * The number of rows written to a file and the number of rows left out.
      *
-     * @param file      the file that was made
-     * @param name      the name of the published file, such as {@code wikipedia-5M_test-A.tsv}
-     * @param published the SHA-256 of the published file
-     * @return true if the SHA-256 of {@code file} is {@code published}
-     * @throws IOException if the file cannot be read
+     * @param rows        the rows written, without the heading line
+     * @param droppedRows the rows left out because their sentence was to be dropped
      */
-    public static boolean logIfSame(Path file, String name, String published) throws IOException {
-        String sha256 = sha256(file);
-        boolean same = sha256.equals(published);
-        if (same) {
-            logger.log(Level.INFO, "{0} is the same as {1} (SHA-256 {2})", new Object[] {file, name, sha256});
-        } else {
-            logger.log(Level.WARNING, "{0} is not the same as {1}: SHA-256 {2}, {1} has {3}",
-                    new Object[] {file, name, sha256, published});
-        }
-        return same;
+    public record Written(long rows, long droppedRows) {
     }
 }

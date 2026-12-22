@@ -44,6 +44,15 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
     private static final Logger logger = Logger.getLogger(B200TrainingJob.class.getName());
 
     /**
+     * Returns the checkpoint of the epoch with the lowest training loss, which the job writes.
+     *
+     * @return {@code ~/slm-ime-train/checkpoints/<run name>/best.pt}
+     */
+    public Checkpoint bestCheckpoint() {
+        return new Checkpoint(TRAIN_HOME.resolve("checkpoints").resolve(runName).resolve("best.pt"));
+    }
+
+    /**
      * Returns the data directory of the job, {@code ~/slm-ime-train/data/<run name>/}.
      *
      * @return the data directory
@@ -53,12 +62,19 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
     }
 
     /**
-     * Returns the checkpoint of the epoch with the lowest training loss, which the job writes.
+     * Makes {@code link} a symbolic link to {@code target}, replacing a link that is there.
      *
-     * @return {@code ~/slm-ime-train/checkpoints/<run name>/best.pt}
+     * @param link   the link to make
+     * @param target the file it points to
+     * @throws IOException if the link cannot be made, or {@code link} is there and is not a symbolic link
      */
-    public Checkpoint bestCheckpoint() {
-        return new Checkpoint(TRAIN_HOME.resolve("checkpoints").resolve(runName).resolve("best.pt"));
+    private static void link(Path link, Path target) throws IOException {
+        if (Files.isSymbolicLink(link)) {
+            Files.delete(link);
+        } else if (Files.exists(link)) {
+            throw new IOException("Not a symbolic link, not replaced: " + link);
+        }
+        Files.createSymbolicLink(link, target.toAbsolutePath());
     }
 
     /**
@@ -115,21 +131,5 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
                     + jobs);
         }
         return bestCheckpoint();
-    }
-
-    /**
-     * Makes {@code link} a symbolic link to {@code target}, replacing a link that is there.
-     *
-     * @param link   the link to make
-     * @param target the file it points to
-     * @throws IOException if the link cannot be made, or {@code link} is there and is not a symbolic link
-     */
-    private static void link(Path link, Path target) throws IOException {
-        if (Files.isSymbolicLink(link)) {
-            Files.delete(link);
-        } else if (Files.exists(link)) {
-            throw new IOException("Not a symbolic link, not replaced: " + link);
-        }
-        Files.createSymbolicLink(link, target.toAbsolutePath());
     }
 }

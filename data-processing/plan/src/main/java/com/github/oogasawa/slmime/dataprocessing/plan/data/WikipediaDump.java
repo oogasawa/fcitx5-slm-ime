@@ -39,36 +39,6 @@ public record WikipediaDump(Path file) {
     public static final String URL = "https://dumps.wikimedia.org/jawiki/20260701/" + ORIGINAL_NAME;
 
     /**
-     * Makes sure that the dump is at {@code file}, and downloads it only if the file is not there.
-     *
-     * <p>The dump is kept locally, because it disappears from the download site when Wikimedia deletes old versions.
-     * If the file is missing, it is downloaded from {@link #URL}. The download is written to {@code <file>.partial}
-     * in the same directory and moved to {@code file} only after its md5 equals {@link #MD5}, so a file under the
-     * name {@code file} is always the whole dump. An existing file is used as it is, without checking its md5.</p>
-     *
-     * <p>Example:</p>
-     * <pre>{@code
-     * WikipediaDataLayout wiki = new WikipediaDataLayout();
-     * WikipediaDump dump = WikipediaDump.ensureAt(wiki.original.allXmlBz2());
-     * // dump.file() is ~/kkime_termdict/wikipedia/1-original/all.xml.bz2
-     * }</pre>
-     *
-     * @param file the path where the dump is to be, such as {@code ROOT/wikipedia/1-original/all.xml.bz2}
-     * @return the dump at {@code file}
-     * @throws IOException          if the download fails, the server does not answer 200, or the md5 of the
-     *                              downloaded file is wrong
-     * @throws InterruptedException if the download is interrupted
-     */
-    public static WikipediaDump ensureAt(Path file) throws IOException, InterruptedException {
-        if (Files.exists(file)) {
-            LOG.log(Level.INFO, "The dump is already at {0}", file);
-            return new WikipediaDump(file);
-        }
-        download(file, URL);
-        return new WikipediaDump(file);
-    }
-
-    /**
      * Downloads {@link #URL} to {@code file}, through a temporary file {@code <file>.partial} that is moved to
      * {@code file} only after its md5 equals {@link #MD5}.
      *
@@ -99,6 +69,36 @@ public record WikipediaDump(Path file) {
         }
         Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         LOG.log(Level.INFO, "Downloaded the dump to {0}, md5 {1}", new Object[] {file, actual});
+    }
+
+    /**
+     * Makes sure that the dump is at {@code file}, and downloads it only if the file is not there.
+     *
+     * <p>The dump is kept locally, because it disappears from the download site when Wikimedia deletes old versions.
+     * If the file is missing, it is downloaded from {@link #URL}. The download is written to {@code <file>.partial}
+     * in the same directory and moved to {@code file} only after its md5 equals {@link #MD5}, so a file under the
+     * name {@code file} is always the whole dump. An existing file is used as it is, without checking its md5.</p>
+     *
+     * <p>Example:</p>
+     * <pre>{@code
+     * WikipediaDataLayout wiki = new WikipediaDataLayout();
+     * WikipediaDump dump = WikipediaDump.ensureAt(wiki.original.allXmlBz2());
+     * // dump.file() is ~/kkime_termdict/wikipedia/1-original/all.xml.bz2
+     * }</pre>
+     *
+     * @param file the path where the dump is to be, such as {@code ROOT/wikipedia/1-original/all.xml.bz2}
+     * @return the dump at {@code file}
+     * @throws IOException          if the download fails, the server does not answer 200, or the md5 of the
+     *                              downloaded file is wrong
+     * @throws InterruptedException if the download is interrupted
+     */
+    public static WikipediaDump ensureAt(Path file) throws IOException, InterruptedException {
+        if (Files.exists(file)) {
+            LOG.log(Level.INFO, "The dump is already at {0}", file);
+            return new WikipediaDump(file);
+        }
+        download(file, URL);
+        return new WikipediaDump(file);
     }
 
     /**

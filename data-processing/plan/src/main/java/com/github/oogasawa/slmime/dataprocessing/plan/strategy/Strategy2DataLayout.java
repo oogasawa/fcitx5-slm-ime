@@ -90,24 +90,6 @@ public final class Strategy2DataLayout {
     }
 
     /**
-     * Returns the directory of the hiragana-kanji pair intermediate data of Wikipedia, made by step 2 of strategy 1.
-     *
-     * @return {@code ROOT/wikipedia/2-pair-intermediate/}
-     */
-    public Path wikipediaPairIntermediateDir() {
-        return wiki.pairIntermediate.dir;
-    }
-
-    /**
-     * Returns the directory of the samples of FineWeb-2 that step 2 of strategy 2 takes.
-     *
-     * @return {@code ROOT/fineweb2/2-pair-intermediate/}
-     */
-    public Path fineweb2PairIntermediateDir() {
-        return fineweb2.pairIntermediate.dir;
-    }
-
-    /**
      * Returns the place of the bunsetsu data that Qwen3.8 wrote for a chunk.
      *
      * @param pairChunk a chunk of the hiragana-kanji pair intermediate data, such as {@code wiki_0000010.tsv}
@@ -120,6 +102,82 @@ public final class Strategy2DataLayout {
         int number = Integer.parseInt(m.group(2));
         return isWikipedia(m) ? wiki.bunsetsu.chunk(Strategy.STRATEGY2, number)
                 : fineweb2.bunsetsu.chunk(Strategy.STRATEGY2, number);
+    }
+
+    /**
+     * Returns the place of the record of the readings that the dictionary fixed, for the origin of a chunk.
+     *
+     * @param bunsetsuChunk the bunsetsu data of a chunk, such as {@code strategy2-wiki_0000010_pairs.tsv}
+     * @return {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/strategy2-changes.tsv}, or the same in
+     *         {@code ROOT/fineweb2/} for a chunk of FineWeb-2
+     * @throws IllegalArgumentException if the file name is not the name of a chunk of strategy 2
+     */
+    public Path changes(Path bunsetsuChunk) {
+        return isWikipedia(match(BUNSETSU_CHUNK_NAME, bunsetsuChunk))
+                ? wiki.dictFixedBunsetsu.changes(Strategy.STRATEGY2)
+                : fineweb2.dictFixedBunsetsu.changes(Strategy.STRATEGY2);
+    }
+
+    /**
+     * Returns the chunk name that decides the purpose of a chunk of strategy 2, the name without
+     * {@code strategy2-}, so that the split is that of the chunk names the Qwen3.8 job wrote.
+     *
+     * @param bunsetsuChunk the bunsetsu data of a chunk, such as {@code strategy2-wiki_0000010_pairs.tsv}
+     * @return {@code wiki_0000010_pairs.tsv}
+     * @throws IllegalArgumentException if the file name is not the name of a chunk of strategy 2
+     */
+    public static String chunkName(Path bunsetsuChunk) {
+        Matcher m = match(BUNSETSU_CHUNK_NAME, bunsetsuChunk);
+        return m.group(1) + "_" + m.group(2) + "_pairs.tsv";
+    }
+
+    /**
+     * Returns the table of common words of the hints like the user's choices.
+     *
+     * @return {@code ROOT/dictionaries/common_words3.tsv}
+     */
+    public Path commonWords() {
+        return dictionaries.commonWords();
+    }
+
+    /**
+     * Returns the place of the context data of both origins together.
+     *
+     * @param purpose {@link Purpose#TRAIN} or {@link Purpose#VALID}
+     * @return {@code ROOT/strategy2/5-context/strategy2-train.tsv} or {@code strategy2-valid.tsv}
+     * @throws IllegalArgumentException for another purpose; the benchmark test data are test-A and test-B
+     */
+    public Path context(Purpose purpose) {
+        return merged("5-context", purpose);
+    }
+
+    /**
+     * Returns the place of the context data of test-A, made by step 7 of strategy 1.
+     *
+     * @return {@code ROOT/wikipedia/5-context/strategy1-eval.tsv}
+     */
+    public Path contextTestA() {
+        return wiki.context.file(Strategy.STRATEGY1, Purpose.EVAL);
+    }
+
+    /**
+     * Returns the place of the context data of test-B, made by step 7 of strategy 2.
+     *
+     * @return {@code ROOT/fineweb2/5-context/strategy2-eval.tsv}
+     */
+    public Path contextTestB() {
+        return fineweb2.context.file(Strategy.STRATEGY2, Purpose.EVAL);
+    }
+
+    /**
+     * Returns the place of the dictionary-fixed bunsetsu data of both origins together.
+     *
+     * @param purpose {@link Purpose#TRAIN} or {@link Purpose#VALID}
+     * @return {@code ROOT/strategy2/4-dict-fixed-bunsetsu/strategy2-train.tsv} or {@code strategy2-valid.tsv}
+     * @throws IllegalArgumentException for another purpose; the benchmark test data are test-A and test-B
+     */
+    public Path dictFixedBunsetsu(Purpose purpose) {
+        return merged("4-dict-fixed-bunsetsu", purpose);
     }
 
     /**
@@ -138,20 +196,6 @@ public final class Strategy2DataLayout {
     }
 
     /**
-     * Returns the place of the record of the readings that the dictionary fixed, for the origin of a chunk.
-     *
-     * @param bunsetsuChunk the bunsetsu data of a chunk, such as {@code strategy2-wiki_0000010_pairs.tsv}
-     * @return {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/strategy2-changes.tsv}, or the same in
-     *         {@code ROOT/fineweb2/} for a chunk of FineWeb-2
-     * @throws IllegalArgumentException if the file name is not the name of a chunk of strategy 2
-     */
-    public Path changes(Path bunsetsuChunk) {
-        return isWikipedia(match(BUNSETSU_CHUNK_NAME, bunsetsuChunk))
-                ? wiki.dictFixedBunsetsu.changes(Strategy.STRATEGY2)
-                : fineweb2.dictFixedBunsetsu.changes(Strategy.STRATEGY2);
-    }
-
-    /**
      * Returns the dictionary-fixed bunsetsu data of all chunks of strategy 2 that are there, of both origins.
      *
      * @return the chunks, in the order of their file names: those of FineWeb-2 and then those of Wikipedia
@@ -166,38 +210,60 @@ public final class Strategy2DataLayout {
     }
 
     /**
-     * Returns the chunk name that decides the purpose of a chunk of strategy 2, the name without
-     * {@code strategy2-}, so that the split is that of the chunk names the Qwen3.8 job wrote.
+     * Returns the place of the dictionary-fixed bunsetsu data of test-A, made by step 6 of strategy 1.
      *
-     * @param bunsetsuChunk the bunsetsu data of a chunk, such as {@code strategy2-wiki_0000010_pairs.tsv}
-     * @return {@code wiki_0000010_pairs.tsv}
-     * @throws IllegalArgumentException if the file name is not the name of a chunk of strategy 2
+     * @return {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/strategy1-eval.tsv}
      */
-    public static String chunkName(Path bunsetsuChunk) {
-        Matcher m = match(BUNSETSU_CHUNK_NAME, bunsetsuChunk);
-        return m.group(1) + "_" + m.group(2) + "_pairs.tsv";
+    public Path dictFixedBunsetsuTestA() {
+        return wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.EVAL);
     }
 
     /**
-     * Returns the place of the dictionary-fixed bunsetsu data of both origins together.
+     * Returns the place of the dictionary-fixed bunsetsu data of test-B.
      *
-     * @param purpose {@link Purpose#TRAIN} or {@link Purpose#VALID}
-     * @return {@code ROOT/strategy2/4-dict-fixed-bunsetsu/strategy2-train.tsv} or {@code strategy2-valid.tsv}
-     * @throws IllegalArgumentException for another purpose; the benchmark test data are test-A and test-B
+     * @return {@code ROOT/fineweb2/4-dict-fixed-bunsetsu/strategy2-eval.tsv}
      */
-    public Path dictFixedBunsetsu(Purpose purpose) {
-        return merged("4-dict-fixed-bunsetsu", purpose);
+    public Path dictFixedBunsetsuTestB() {
+        return fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.EVAL);
     }
 
     /**
-     * Returns the place of the context data of both origins together.
+     * Returns the reading dictionaries that step 5 uses, downloading those that are not there.
      *
-     * @param purpose {@link Purpose#TRAIN} or {@link Purpose#VALID}
-     * @return {@code ROOT/strategy2/5-context/strategy2-train.tsv} or {@code strategy2-valid.tsv}
-     * @throws IllegalArgumentException for another purpose; the benchmark test data are test-A and test-B
+     * @return the dictionaries under {@code ROOT/dictionaries/}
+     * @throws IOException          if a dictionary cannot be downloaded or written
+     * @throws InterruptedException if a download is interrupted
      */
-    public Path context(Purpose purpose) {
-        return merged("5-context", purpose);
+    public ReadingDictionaries ensureReadingDictionaries() throws IOException, InterruptedException {
+        return dictionaries.ensureReadingDictionaries();
+    }
+
+    /**
+     * Returns the directory of the evaluation of the engine: the weight files' measurements, the engine program
+     * {@code bin/conversion-dump} and the tables of the earlier runs.
+     *
+     * @return {@code ROOT/evaluation}
+     */
+    public Path evaluationDir() {
+        return dir.getParent().resolve("evaluation");
+    }
+
+    /**
+     * Returns the directory of the samples of FineWeb-2 that step 2 of strategy 2 takes.
+     *
+     * @return {@code ROOT/fineweb2/2-pair-intermediate/}
+     */
+    public Path fineweb2PairIntermediateDir() {
+        return fineweb2.pairIntermediate.dir;
+    }
+
+    /**
+     * Returns the table of hard words of the dictionary hints.
+     *
+     * @return {@code ROOT/dictionaries/hard_words2b_jmed.tsv}
+     */
+    public Path hardWords() {
+        return dictionaries.hardWords();
     }
 
     /**
@@ -229,79 +295,25 @@ public final class Strategy2DataLayout {
         return dir.resolve("6-hint").resolve("strategy2-test-B.tsv");
     }
 
-    /**
-     * Returns the table of hard words of the dictionary hints.
-     *
-     * @return {@code ROOT/dictionaries/hard_words2b_jmed.tsv}
-     */
-    public Path hardWords() {
-        return dictionaries.hardWords();
+    private static boolean isWikipedia(Matcher m) {
+        return m.group(1).equals("wiki");
     }
 
-    /**
-     * Returns the table of common words of the hints like the user's choices.
-     *
-     * @return {@code ROOT/dictionaries/common_words3.tsv}
-     */
-    public Path commonWords() {
-        return dictionaries.commonWords();
+    private static List<Path> list(Path dir) throws IOException {
+        if (!Files.isDirectory(dir)) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.filter(p -> BUNSETSU_CHUNK_NAME.matcher(p.getFileName().toString()).matches()).toList();
+        }
     }
 
-    /**
-     * Returns the place of the dictionary-fixed bunsetsu data of test-A, made by step 6 of strategy 1.
-     *
-     * @return {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/strategy1-eval.tsv}
-     */
-    public Path dictFixedBunsetsuTestA() {
-        return wiki.dictFixedBunsetsu.file(Strategy.STRATEGY1, Purpose.EVAL);
-    }
-
-    /**
-     * Returns the place of the context data of test-A, made by step 7 of strategy 1.
-     *
-     * @return {@code ROOT/wikipedia/5-context/strategy1-eval.tsv}
-     */
-    public Path contextTestA() {
-        return wiki.context.file(Strategy.STRATEGY1, Purpose.EVAL);
-    }
-
-    /**
-     * Returns the place of the dictionary-fixed bunsetsu data of test-B.
-     *
-     * @return {@code ROOT/fineweb2/4-dict-fixed-bunsetsu/strategy2-eval.tsv}
-     */
-    public Path dictFixedBunsetsuTestB() {
-        return fineweb2.dictFixedBunsetsu.file(Strategy.STRATEGY2, Purpose.EVAL);
-    }
-
-    /**
-     * Returns the directory of the evaluation of the engine: the weight files' measurements, the engine program
-     * {@code bin/conversion-dump} and the tables of the earlier runs.
-     *
-     * @return {@code ROOT/evaluation}
-     */
-    public Path evaluationDir() {
-        return dir.getParent().resolve("evaluation");
-    }
-
-    /**
-     * Returns the place of the context data of test-B, made by step 7 of strategy 2.
-     *
-     * @return {@code ROOT/fineweb2/5-context/strategy2-eval.tsv}
-     */
-    public Path contextTestB() {
-        return fineweb2.context.file(Strategy.STRATEGY2, Purpose.EVAL);
-    }
-
-    /**
-     * Returns the reading dictionaries that step 5 uses, downloading those that are not there.
-     *
-     * @return the dictionaries under {@code ROOT/dictionaries/}
-     * @throws IOException          if a dictionary cannot be downloaded or written
-     * @throws InterruptedException if a download is interrupted
-     */
-    public ReadingDictionaries ensureReadingDictionaries() throws IOException, InterruptedException {
-        return dictionaries.ensureReadingDictionaries();
+    private static Matcher match(Pattern pattern, Path file) {
+        Matcher m = pattern.matcher(file.getFileName().toString());
+        if (!m.matches()) {
+            throw new IllegalArgumentException("Not a chunk of strategy 2: " + file);
+        }
+        return m;
     }
 
     private Path merged(String form, Purpose purpose) {
@@ -313,24 +325,12 @@ public final class Strategy2DataLayout {
                 .resolve(Strategy.STRATEGY2.fileName + "-" + purpose.name().toLowerCase(Locale.ROOT) + ".tsv");
     }
 
-    private static boolean isWikipedia(Matcher m) {
-        return m.group(1).equals("wiki");
-    }
-
-    private static Matcher match(Pattern pattern, Path file) {
-        Matcher m = pattern.matcher(file.getFileName().toString());
-        if (!m.matches()) {
-            throw new IllegalArgumentException("Not a chunk of strategy 2: " + file);
-        }
-        return m;
-    }
-
-    private static List<Path> list(Path dir) throws IOException {
-        if (!Files.isDirectory(dir)) {
-            return List.of();
-        }
-        try (Stream<Path> files = Files.list(dir)) {
-            return files.filter(p -> BUNSETSU_CHUNK_NAME.matcher(p.getFileName().toString()).matches()).toList();
-        }
+    /**
+     * Returns the directory of the hiragana-kanji pair intermediate data of Wikipedia, made by step 2 of strategy 1.
+     *
+     * @return {@code ROOT/wikipedia/2-pair-intermediate/}
+     */
+    public Path wikipediaPairIntermediateDir() {
+        return wiki.pairIntermediate.dir;
     }
 }

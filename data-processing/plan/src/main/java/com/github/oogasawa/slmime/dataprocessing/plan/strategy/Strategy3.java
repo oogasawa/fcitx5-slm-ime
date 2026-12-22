@@ -111,6 +111,73 @@ public final class Strategy3 {
     }
 
     /**
+     * Returns the chunks of the bunsetsu data in {@code ROOT/wikipedia/3-bunsetsu/}, named
+     * {@code strategy3-wiki_NNNNNNN_pairs.tsv}.
+     *
+     * @return the chunks in the order of their names
+     * @throws IOException if the directory cannot be read
+     */
+    List<Path> bunsetsuChunks() throws IOException {
+        return chunksIn(wiki.bunsetsu.dir);
+    }
+
+    private static int chunkNumber(Path chunk) {
+        Matcher matcher = CHUNK_NAME.matcher(chunk.getFileName().toString());
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Not a chunk file: " + chunk);
+        }
+        return Integer.parseInt(matcher.group(1));
+    }
+
+    /**
+     * Returns the files of a directory named {@code strategy3-wiki_NNNNNNN_pairs.tsv}.
+     *
+     * @param dir the directory
+     * @return the chunks in the order of their names
+     * @throws IOException if the directory cannot be read
+     */
+    List<Path> chunksIn(Path dir) throws IOException {
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.filter(p -> BUNSETSU_CHUNK_NAME.matcher(p.getFileName().toString()).matches()).sorted()
+                    .toList();
+        }
+    }
+
+    /**
+     * Returns the places of the context data of strategy 3: its own training and training-loss files, and the context
+     * data of test-A and test-B.
+     *
+     * @return the context data, which need not exist yet
+     */
+    SplitContextDataAB contextFiles() {
+        return new SplitContextDataAB(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
+                wiki.context.file(Strategy.STRATEGY3, Purpose.VALID), benchmarks.contextTestA(),
+                benchmarks.contextTestB());
+    }
+
+    /**
+     * Returns the purpose of a chunk of the dictionary-fixed bunsetsu data in strategy 3: {@link Purpose#EVAL} for a
+     * chunk of test-A, {@link Purpose#VALID} when the CRC32 of {@code wiki_NNNNNNN_pairs.tsv} modulo 100 is 0, and
+     * {@link Purpose#TRAIN} otherwise.
+     *
+     * @param chunk           a chunk named {@code strategy3-wiki_NNNNNNN_pairs.tsv}
+     * @param benchmarkChunks the chunks of test-A, as {@code wiki_NNNNNNN.tsv}
+     * @return the purpose of the chunk
+     * @throws IllegalArgumentException if the file name is not the name of a chunk of strategy 3
+     */
+    static Purpose purposeOf(Path chunk, Set<String> benchmarkChunks) {
+        Matcher matcher = BUNSETSU_CHUNK_NAME.matcher(chunk.getFileName().toString());
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Not a chunk of strategy 3: " + chunk);
+        }
+        if (benchmarkChunks.contains("wiki_" + matcher.group(1) + ".tsv")) {
+            return Purpose.EVAL;
+        }
+        String name = "wiki_" + matcher.group(1) + "_pairs.tsv";
+        return ContextDataBuilder.splitOf(name, 1, 0).equals("valid") ? Purpose.VALID : Purpose.TRAIN;
+    }
+
+    /**
      * Runs the steps of strategy 3 in order with the data sets under the default root
      * {@link WikipediaDataLayout#DEFAULT_ROOT}, the benchmark test data of strategy 2 and {@link #DEFAULT_ENDPOINT}.
      *
@@ -148,33 +215,6 @@ public final class Strategy3 {
     }
 
     /**
-     * Runs steps 1 and 2: makes the bunsetsu data of all the chunks under {@code ROOT/wikipedia/}.
-     *
-     * @param root      the root directory
-     * @param endpoints the servers that write the bunsetsu data
-     * @return the bunsetsu data of all the chunks
-     * @throws IOException if a chunk cannot be listed or its bunsetsu data is missing at the end
-     */
-    public static BunsetsuChunks runPairs(Path root, List<MakePairs.Endpoint> endpoints) throws IOException {
-        Strategy3 strategy3 = new Strategy3(root, null);
-        return strategy3.step2(strategy3.step1(), endpoints);
-    }
-
-    /**
-     * Runs step 3 on the bunsetsu data that step 2 already made: the chunks {@code strategy3-wiki_NNNNNNN_pairs.tsv}
-     * in {@code ROOT/wikipedia/3-bunsetsu/}. The dictionaries that are not there yet are downloaded first.
-     *
-     * @param root the root directory
-     * @return the dictionary-fixed bunsetsu data
-     * @throws IOException          if a file cannot be read or written
-     * @throws InterruptedException if the download is interrupted
-     */
-    public static DictFixedBunsetsuChunks runDict(Path root) throws IOException, InterruptedException {
-        Strategy3 strategy3 = new Strategy3(root, new DictionaryLayout(root).ensureReadingDictionaries());
-        return strategy3.step3(new BunsetsuChunks(strategy3.bunsetsuChunks()));
-    }
-
-    /**
      * Runs steps 4 and 5 on the dictionary-fixed bunsetsu data that step 3 already made, all the chunks in
      * {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/}.
      *
@@ -191,17 +231,17 @@ public final class Strategy3 {
     }
 
     /**
-     * Runs step 6 on the context data that step 5 already made.
+     * Runs step 3 on the bunsetsu data that step 2 already made: the chunks {@code strategy3-wiki_NNNNNNN_pairs.tsv}
+     * in {@code ROOT/wikipedia/3-bunsetsu/}. The dictionaries that are not there yet are downloaded first.
      *
      * @param root the root directory
-     * @return the checkpoint of the epoch with the lowest training loss
-     * @throws IOException          if the job cannot be submitted or fails
-     * @throws InterruptedException if the waiting is interrupted
+     * @return the dictionary-fixed bunsetsu data
+     * @throws IOException          if a file cannot be read or written
+     * @throws InterruptedException if the download is interrupted
      */
-    public static Checkpoint runTrain(Path root) throws IOException, InterruptedException {
-        WikipediaDataLayout wiki = new WikipediaDataLayout(root);
-        return TRAINING_JOB.submitAndWait(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
-                wiki.context.file(Strategy.STRATEGY3, Purpose.VALID));
+    public static DictFixedBunsetsuChunks runDict(Path root) throws IOException, InterruptedException {
+        Strategy3 strategy3 = new Strategy3(root, new DictionaryLayout(root).ensureReadingDictionaries());
+        return strategy3.step3(new BunsetsuChunks(strategy3.bunsetsuChunks()));
     }
 
     /**
@@ -220,28 +260,30 @@ public final class Strategy3 {
     }
 
     /**
-     * Returns the chunks of the bunsetsu data in {@code ROOT/wikipedia/3-bunsetsu/}, named
-     * {@code strategy3-wiki_NNNNNNN_pairs.tsv}.
+     * Runs steps 1 and 2: makes the bunsetsu data of all the chunks under {@code ROOT/wikipedia/}.
      *
-     * @return the chunks in the order of their names
-     * @throws IOException if the directory cannot be read
+     * @param root      the root directory
+     * @param endpoints the servers that write the bunsetsu data
+     * @return the bunsetsu data of all the chunks
+     * @throws IOException if a chunk cannot be listed or its bunsetsu data is missing at the end
      */
-    List<Path> bunsetsuChunks() throws IOException {
-        return chunksIn(wiki.bunsetsu.dir);
+    public static BunsetsuChunks runPairs(Path root, List<MakePairs.Endpoint> endpoints) throws IOException {
+        Strategy3 strategy3 = new Strategy3(root, null);
+        return strategy3.step2(strategy3.step1(), endpoints);
     }
 
     /**
-     * Returns the files of a directory named {@code strategy3-wiki_NNNNNNN_pairs.tsv}.
+     * Runs step 6 on the context data that step 5 already made.
      *
-     * @param dir the directory
-     * @return the chunks in the order of their names
-     * @throws IOException if the directory cannot be read
+     * @param root the root directory
+     * @return the checkpoint of the epoch with the lowest training loss
+     * @throws IOException          if the job cannot be submitted or fails
+     * @throws InterruptedException if the waiting is interrupted
      */
-    List<Path> chunksIn(Path dir) throws IOException {
-        try (Stream<Path> files = Files.list(dir)) {
-            return files.filter(p -> BUNSETSU_CHUNK_NAME.matcher(p.getFileName().toString()).matches()).sorted()
-                    .toList();
-        }
+    public static Checkpoint runTrain(Path root) throws IOException, InterruptedException {
+        WikipediaDataLayout wiki = new WikipediaDataLayout(root);
+        return TRAINING_JOB.submitAndWait(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
+                wiki.context.file(Strategy.STRATEGY3, Purpose.VALID));
     }
 
     /**
@@ -357,28 +399,6 @@ public final class Strategy3 {
     }
 
     /**
-     * Returns the purpose of a chunk of the dictionary-fixed bunsetsu data in strategy 3: {@link Purpose#EVAL} for a
-     * chunk of test-A, {@link Purpose#VALID} when the CRC32 of {@code wiki_NNNNNNN_pairs.tsv} modulo 100 is 0, and
-     * {@link Purpose#TRAIN} otherwise.
-     *
-     * @param chunk           a chunk named {@code strategy3-wiki_NNNNNNN_pairs.tsv}
-     * @param benchmarkChunks the chunks of test-A, as {@code wiki_NNNNNNN.tsv}
-     * @return the purpose of the chunk
-     * @throws IllegalArgumentException if the file name is not the name of a chunk of strategy 3
-     */
-    static Purpose purposeOf(Path chunk, Set<String> benchmarkChunks) {
-        Matcher matcher = BUNSETSU_CHUNK_NAME.matcher(chunk.getFileName().toString());
-        if (!matcher.matches()) {
-            throw new IllegalArgumentException("Not a chunk of strategy 3: " + chunk);
-        }
-        if (benchmarkChunks.contains("wiki_" + matcher.group(1) + ".tsv")) {
-            return Purpose.EVAL;
-        }
-        String name = "wiki_" + matcher.group(1) + "_pairs.tsv";
-        return ContextDataBuilder.splitOf(name, 1, 0).equals("valid") ? Purpose.VALID : Purpose.TRAIN;
-    }
-
-    /**
      * Step 5: makes the context data of the training data and the training-loss data, with no dictionary hints, into
      * {@code ROOT/wikipedia/5-context/strategy3-train.tsv} and {@code strategy3-valid.tsv}. The context data of
      * test-A and test-B are the ones that strategies 1 and 2 made, {@link Strategy2DataLayout#contextTestA()} and
@@ -396,18 +416,6 @@ public final class Strategy3 {
         ContextDataBuilder.buildSplit(split.training(), "train", context.training(), options, System.out);
         ContextDataBuilder.buildSplit(split.trainingLoss(), "valid", context.trainingLoss(), options, System.out);
         return context;
-    }
-
-    /**
-     * Returns the places of the context data of strategy 3: its own training and training-loss files, and the context
-     * data of test-A and test-B.
-     *
-     * @return the context data, which need not exist yet
-     */
-    SplitContextDataAB contextFiles() {
-        return new SplitContextDataAB(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
-                wiki.context.file(Strategy.STRATEGY3, Purpose.VALID), benchmarks.contextTestA(),
-                benchmarks.contextTestB());
     }
 
     /**
@@ -463,13 +471,5 @@ public final class Strategy3 {
         Path metrics = evaluation.resolve("metrics.tsv");
         EngineEvaluation.combine(tables, metrics);
         return new AccuracyTable(metrics);
-    }
-
-    private static int chunkNumber(Path chunk) {
-        Matcher matcher = CHUNK_NAME.matcher(chunk.getFileName().toString());
-        if (!matcher.matches()) {
-            throw new IllegalArgumentException("Not a chunk file: " + chunk);
-        }
-        return Integer.parseInt(matcher.group(1));
     }
 }

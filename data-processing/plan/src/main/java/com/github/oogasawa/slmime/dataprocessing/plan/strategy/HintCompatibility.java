@@ -51,80 +51,7 @@ public final class HintCompatibility {
     static final String CHANGED_HEADER = "benchmark\tfrom\tto\trows\tchanged_rows\tchanged_percent"
             + "\tstrict_correct_from\tstrict_correct_to\tloose_correct_from\tloose_correct_to";
 
-    /**
-     * One run of the engine.
-     *
-     * @param system    the name of the variant, which is the {@code system} column of the metrics table
-     * @param weights   the weight file of the model
-     * @param tokenizer the {@code tokenizer.json} of the model
-     * @param hintTable the table of hint words, or {@code null} to give no hints
-     * @param mostHints the most hints of a reading, 0 for the engine's own number
-     */
-    public record Variant(String system, Path weights, Path tokenizer, Path hintTable, int mostHints) {}
-
-    /**
-     * The rows that two variants convert differently.
-     *
-     * @param benchmark   {@code test-A} or {@code test-B}
-     * @param from        the name of the first variant
-     * @param to          the name of the second variant
-     * @param rows        the number of scored rows
-     * @param changed     the number of rows whose outputs differ (the bunsetsu marks included)
-     * @param strictFrom  the changed rows that the first variant converts exactly right
-     * @param strictTo    the changed rows that the second variant converts exactly right
-     * @param looseFrom   the changed rows that the first variant converts right except for notation
-     * @param looseTo     the changed rows that the second variant converts right except for notation
-     * @param examples    some changed rows: reading, correct text, output of the first, output of the second
-     */
-    public record Changed(String benchmark, String from, String to, int rows, int changed, int strictFrom,
-            int strictTo, int looseFrom, int looseTo, List<String> examples) {
-
-        /** Returns the line of the table of changed rows. */
-        String line() {
-            return String.join("\t", benchmark, from, to, Integer.toString(rows), Integer.toString(changed),
-                    ReadingBands.fixed(rows == 0 ? 0 : 100.0 * changed / rows, 2), Integer.toString(strictFrom),
-                    Integer.toString(strictTo), Integer.toString(looseFrom), Integer.toString(looseTo));
-        }
-    }
-
     private HintCompatibility() {
-    }
-
-    /**
-     * Converts and scores the variants on the benchmarks, one after the other, and writes the metrics table: the
-     * tables of {@code earlier} (a benchmark's rows of runs that were made before) come first for each benchmark,
-     * then the variants in the given order.
-     *
-     * @param outDir         the directory of the files of the runs; it is created when absent
-     * @param conversionDump the {@code conversion-dump} program of the engine
-     * @param benchmarks     the benchmark test files of context data by name, {@code test-A} and {@code test-B}
-     * @param variants       the runs, in the order they are made
-     * @param earlier        the metrics tables of earlier runs by benchmark name, may be empty
-     * @param table          the combined metrics table to write
-     * @throws IOException          if a file cannot be read or written, or a conversion fails
-     * @throws InterruptedException if the wait for the engine is interrupted
-     */
-    public static void measure(Path outDir, Path conversionDump, Map<String, Path> benchmarks,
-            List<Variant> variants, Map<String, List<Path>> earlier, Path table)
-            throws IOException, InterruptedException {
-        Map<String, List<Path>> byBenchmark = new LinkedHashMap<>();
-        for (Variant variant : variants) {
-            EngineEvaluation evaluation = new EngineEvaluation(outDir, conversionDump, PROCESSES);
-            evaluation.setHintTable(variant.hintTable());
-            evaluation.setMostHints(variant.mostHints());
-            for (Map.Entry<String, Path> benchmark : benchmarks.entrySet()) {
-                LOG.info("variant " + variant.system() + " on " + benchmark.getKey());
-                Path metrics = evaluation.evaluateEngine(variant.system(), variant.weights(), variant.tokenizer(),
-                        benchmark.getKey(), benchmark.getValue(), 0, -1);
-                byBenchmark.computeIfAbsent(benchmark.getKey(), k -> new ArrayList<>()).add(metrics);
-            }
-        }
-        List<Path> tables = new ArrayList<>();
-        for (String benchmark : benchmarks.keySet()) {
-            tables.addAll(earlier.getOrDefault(benchmark, List.of()));
-            tables.addAll(byBenchmark.getOrDefault(benchmark, List.of()));
-        }
-        EngineEvaluation.combine(tables, table);
     }
 
     /**
@@ -192,6 +119,49 @@ public final class HintCompatibility {
                 examples);
     }
 
+    /** The hypotheses file of a variant: the earlier run of the engine of version 2 or a run of this class. */
+    private static Path hypotheses(Path outDir, Path engine2, String system, String benchmark) {
+        Path dir = system.equals(ENGINE2) ? engine2 : outDir;
+        return dir.resolve(system + "__" + benchmark + ".full.hypotheses.tsv");
+    }
+
+    /**
+     * Converts and scores the variants on the benchmarks, one after the other, and writes the metrics table: the
+     * tables of {@code earlier} (a benchmark's rows of runs that were made before) come first for each benchmark,
+     * then the variants in the given order.
+     *
+     * @param outDir         the directory of the files of the runs; it is created when absent
+     * @param conversionDump the {@code conversion-dump} program of the engine
+     * @param benchmarks     the benchmark test files of context data by name, {@code test-A} and {@code test-B}
+     * @param variants       the runs, in the order they are made
+     * @param earlier        the metrics tables of earlier runs by benchmark name, may be empty
+     * @param table          the combined metrics table to write
+     * @throws IOException          if a file cannot be read or written, or a conversion fails
+     * @throws InterruptedException if the wait for the engine is interrupted
+     */
+    public static void measure(Path outDir, Path conversionDump, Map<String, Path> benchmarks,
+            List<Variant> variants, Map<String, List<Path>> earlier, Path table)
+            throws IOException, InterruptedException {
+        Map<String, List<Path>> byBenchmark = new LinkedHashMap<>();
+        for (Variant variant : variants) {
+            EngineEvaluation evaluation = new EngineEvaluation(outDir, conversionDump, PROCESSES);
+            evaluation.setHintTable(variant.hintTable());
+            evaluation.setMostHints(variant.mostHints());
+            for (Map.Entry<String, Path> benchmark : benchmarks.entrySet()) {
+                LOG.info("variant " + variant.system() + " on " + benchmark.getKey());
+                Path metrics = evaluation.evaluateEngine(variant.system(), variant.weights(), variant.tokenizer(),
+                        benchmark.getKey(), benchmark.getValue(), 0, -1);
+                byBenchmark.computeIfAbsent(benchmark.getKey(), k -> new ArrayList<>()).add(metrics);
+            }
+        }
+        List<Path> tables = new ArrayList<>();
+        for (String benchmark : benchmarks.keySet()) {
+            tables.addAll(earlier.getOrDefault(benchmark, List.of()));
+            tables.addAll(byBenchmark.getOrDefault(benchmark, List.of()));
+        }
+        EngineEvaluation.combine(tables, table);
+    }
+
     /** The output column of a hypotheses file of {@code source TAB output} rows. */
     private static List<String> outputs(Path file) throws IOException {
         List<String> outputs = new ArrayList<>();
@@ -203,28 +173,6 @@ public final class HintCompatibility {
             outputs.add(cols[1]);
         }
         return outputs;
-    }
-
-    /**
-     * Writes the table of changed rows and the file of examples.
-     *
-     * @param changes  the comparisons
-     * @param table    the table of the counts
-     * @param examples the examples, {@code benchmark TAB from TAB to TAB reading TAB correct TAB output of from TAB
-     *                 output of to}
-     * @throws IOException if a file cannot be written
-     */
-    public static void writeChanges(List<Changed> changes, Path table, Path examples) throws IOException {
-        StringBuilder counts = new StringBuilder(CHANGED_HEADER).append('\n');
-        StringBuilder rows = new StringBuilder("benchmark\tfrom\tto\treading\tcorrect\toutput_from\toutput_to\n");
-        for (Changed change : changes) {
-            counts.append(change.line()).append('\n');
-            for (String example : change.examples()) {
-                rows.append(example).append('\n');
-            }
-        }
-        Files.writeString(table, counts, StandardCharsets.UTF_8);
-        Files.writeString(examples, rows, StandardCharsets.UTF_8);
     }
 
     /**
@@ -300,9 +248,61 @@ public final class HintCompatibility {
         return 0;
     }
 
-    /** The hypotheses file of a variant: the earlier run of the engine of version 2 or a run of this class. */
-    private static Path hypotheses(Path outDir, Path engine2, String system, String benchmark) {
-        Path dir = system.equals(ENGINE2) ? engine2 : outDir;
-        return dir.resolve(system + "__" + benchmark + ".full.hypotheses.tsv");
+    /**
+     * Writes the table of changed rows and the file of examples.
+     *
+     * @param changes  the comparisons
+     * @param table    the table of the counts
+     * @param examples the examples, {@code benchmark TAB from TAB to TAB reading TAB correct TAB output of from TAB
+     *                 output of to}
+     * @throws IOException if a file cannot be written
+     */
+    public static void writeChanges(List<Changed> changes, Path table, Path examples) throws IOException {
+        StringBuilder counts = new StringBuilder(CHANGED_HEADER).append('\n');
+        StringBuilder rows = new StringBuilder("benchmark\tfrom\tto\treading\tcorrect\toutput_from\toutput_to\n");
+        for (Changed change : changes) {
+            counts.append(change.line()).append('\n');
+            for (String example : change.examples()) {
+                rows.append(example).append('\n');
+            }
+        }
+        Files.writeString(table, counts, StandardCharsets.UTF_8);
+        Files.writeString(examples, rows, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * One run of the engine.
+     *
+     * @param system    the name of the variant, which is the {@code system} column of the metrics table
+     * @param weights   the weight file of the model
+     * @param tokenizer the {@code tokenizer.json} of the model
+     * @param hintTable the table of hint words, or {@code null} to give no hints
+     * @param mostHints the most hints of a reading, 0 for the engine's own number
+     */
+    public record Variant(String system, Path weights, Path tokenizer, Path hintTable, int mostHints) {}
+
+    /**
+     * The rows that two variants convert differently.
+     *
+     * @param benchmark   {@code test-A} or {@code test-B}
+     * @param from        the name of the first variant
+     * @param to          the name of the second variant
+     * @param rows        the number of scored rows
+     * @param changed     the number of rows whose outputs differ (the bunsetsu marks included)
+     * @param strictFrom  the changed rows that the first variant converts exactly right
+     * @param strictTo    the changed rows that the second variant converts exactly right
+     * @param looseFrom   the changed rows that the first variant converts right except for notation
+     * @param looseTo     the changed rows that the second variant converts right except for notation
+     * @param examples    some changed rows: reading, correct text, output of the first, output of the second
+     */
+    public record Changed(String benchmark, String from, String to, int rows, int changed, int strictFrom,
+            int strictTo, int looseFrom, int looseTo, List<String> examples) {
+
+        /** Returns the line of the table of changed rows. */
+        String line() {
+            return String.join("\t", benchmark, from, to, Integer.toString(rows), Integer.toString(changed),
+                    ReadingBands.fixed(rows == 0 ? 0 : 100.0 * changed / rows, 2), Integer.toString(strictFrom),
+                    Integer.toString(strictTo), Integer.toString(looseFrom), Integer.toString(looseTo));
+        }
     }
 }

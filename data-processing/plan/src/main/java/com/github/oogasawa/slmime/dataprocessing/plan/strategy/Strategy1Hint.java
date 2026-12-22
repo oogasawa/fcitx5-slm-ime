@@ -68,21 +68,6 @@ public final class Strategy1Hint {
     }
 
     /**
-     * Returns the arguments of {@code train.py} for the training on the hint data.
-     *
-     * @param root     the root of the files
-     * @param trainDir the directory of {@code train.py}, where the checkpoints are written
-     * @return the arguments, without {@code train.py} itself
-     */
-    public static List<String> trainPyArguments(Path root, Path trainDir) {
-        List<String> args = new ArrayList<>(SETTINGS.trainPyArguments(hintDir(root), RUN_NAME, 1));
-        args.addAll(List.of("--accum-steps", Integer.toString(ACCUM_STEPS)));
-        args.addAll(List.of("--save-every-steps", Integer.toString(SAVE_EVERY_STEPS)));
-        args.addAll(List.of("--checkpoint-dir", trainDir.resolve("checkpoints").toString()));
-        return args;
-    }
-
-    /**
      * Puts the hints in the training data and the training-loss data of {@code strategy1-v2}, and copies the
      * tokenizer. The input files are not changed.
      *
@@ -101,6 +86,10 @@ public final class Strategy1Hint {
         counts.add(rows.convertFile(in.resolve("valid.tsv"), out.resolve("valid.tsv"), true, WORKERS));
         Files.copy(in.resolve("tokenizer.json"), out.resolve("tokenizer.json"), StandardCopyOption.REPLACE_EXISTING);
         return counts;
+    }
+
+    private static Path hintDir(Path root) {
+        return root.resolve("strategy1").resolve("hint");
     }
 
     /**
@@ -128,7 +117,18 @@ public final class Strategy1Hint {
         return new Checkpoint(trainDir.resolve("checkpoints").resolve(RUN_NAME).resolve("best.pt"));
     }
 
-    private static Path hintDir(Path root) {
-        return root.resolve("strategy1").resolve("hint");
+    /**
+     * Returns the arguments of {@code train.py} for the training on the hint data.
+     *
+     * @param root     the root of the files
+     * @param trainDir the directory of {@code train.py}, where the checkpoints are written
+     * @return the arguments, without {@code train.py} itself
+     */
+    public static List<String> trainPyArguments(Path root, Path trainDir) {
+        List<String> args = new ArrayList<>(SETTINGS.trainPyArguments(hintDir(root), RUN_NAME, 1));
+        args.addAll(List.of("--accum-steps", Integer.toString(ACCUM_STEPS)));
+        args.addAll(List.of("--save-every-steps", Integer.toString(SAVE_EVERY_STEPS)));
+        args.addAll(List.of("--checkpoint-dir", trainDir.resolve("checkpoints").toString()));
+        return args;
     }
 }

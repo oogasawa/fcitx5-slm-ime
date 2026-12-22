@@ -58,8 +58,76 @@ public final class ZenzaiPodRunner {
     private ZenzaiPodRunner() {
     }
 
-    /** The result of a {@code kubectl} call. */
-    record Kubectl(int status, String output) {
+    /**
+     * Waits until a detached script of the pod has ended and returns its exit status.
+     *
+     * @param name        the name given to {@link #startDetached(String, String)}
+     * @param pollSeconds the seconds between two looks
+     * @return the exit status of the script
+     * @throws IOException          if {@code kubectl} fails
+     * @throws InterruptedException if the wait is interrupted
+     */
+    public static int await(String name, int pollSeconds) throws IOException, InterruptedException {
+        return await(name, pollSeconds, ZenzaiPodRunner::readStatus);
+    }
+
+    /**
+     * Waits as {@link #await(String, int)} does, with the way to look at the status file given.
+     *
+     * @param name        the name given to {@link #startDetached(String, String)}
+     * @param pollSeconds the seconds between two looks
+     * @param reader      how the status file is read
+     * @return the exit status of the script
+     * @throws IOException          if the call fails
+     * @throws InterruptedException if the wait is interrupted
+     */
+    static int await(String name, int pollSeconds, StatusReader reader) throws IOException, InterruptedException {
+        int failures = 0;
+        while (true) {
+            Kubectl result = reader.read(name);
+            if (result.status() != 0) {
+                if (++failures >= MAX_FAILED_LOOKS) {
+                    throw new IOException("kubectl failed " + failures + " times in a row while waiting for " + name
+                            + ": " + result.output());
+                }
+            } else {
+                failures = 0;
+                if (!result.output().isBlank()) {
+                    return Integer.parseInt(result.output().strip());
+                }
+            }
+            Thread.sleep(pollSeconds * 1000L);
+        }
+    }
+
+    /**
+     * The {@link Strategy2.ZenzaiHost} of the pod: the package directory is {@link #PACKAGE}.
+     *
+     * @return the host
+     */
+    public static Strategy2.ZenzaiHost host() {
+        return new Strategy2.ZenzaiHost() {
+            @Override
+            public void write(String name, String content) throws IOException, InterruptedException {
+                kubectlOk(content, "exec", "-i", POD, "--", "bash", "-c", "cat > " + PACKAGE + "/" + name);
+            }
+
+            @Override
+            public String read(String name) throws IOException, InterruptedException {
+                return kubectlOk(null, "exec", POD, "--", "cat", PACKAGE + "/" + name);
+            }
+
+            @Override
+            public Strategy2.ZenzaiResult run(String command) throws IOException, InterruptedException {
+                Kubectl result = kubectl(null, "exec", POD, "--", "bash", "-c", "cd " + PACKAGE + " && " + command);
+                return new Strategy2.ZenzaiResult(result.status(), result.output());
+            }
+
+            @Override
+            public void copyOutputs(Path target) throws IOException, InterruptedException {
+                kubectlOk(null, "cp", POD + ":" + PACKAGE + "/out", target.toString());
+            }
+        };
     }
 
     private static Kubectl kubectl(String stdin, String... args) throws IOException, InterruptedException {
@@ -83,6 +151,19 @@ public final class ZenzaiPodRunner {
                     + ": " + result.output());
         }
         return result.output();
+    }
+
+    /**
+     * Entry point: see {@link #run(String[], PrintStream)}.
+     *
+     * @param args the command and its arguments
+     * @throws Exception if a step fails
+     */
+    public static void main(String[] args) throws Exception {
+        int status = run(args, System.out);
+        if (status != 0) {
+            System.exit(status);
+        }
     }
 
     /**
@@ -118,136 +199,9 @@ public final class ZenzaiPodRunner {
                 "");
     }
 
-    /**
-     * The {@link Strategy2.ZenzaiHost} of the pod: the package directory is {@link #PACKAGE}.
-     *
-     * @return the host
-     */
-    public static Strategy2.ZenzaiHost host() {
-        return new Strategy2.ZenzaiHost() {
-            @Override
-            public void write(String name, String content) throws IOException, InterruptedException {
-                kubectlOk(content, "exec", "-i", POD, "--", "bash", "-c", "cat > " + PACKAGE + "/" + name);
-            }
-
-            @Override
-            public String read(String name) throws IOException, InterruptedException {
-                return kubectlOk(null, "exec", POD, "--", "cat", PACKAGE + "/" + name);
-            }
-
-            @Override
-            public Strategy2.ZenzaiResult run(String command) throws IOException, InterruptedException {
-                Kubectl result = kubectl(null, "exec", POD, "--", "bash", "-c", "cd " + PACKAGE + " && " + command);
-                return new Strategy2.ZenzaiResult(result.status(), result.output());
-            }
-
-            @Override
-            public void copyOutputs(Path target) throws IOException, InterruptedException {
-                kubectlOk(null, "cp", POD + ":" + PACKAGE + "/out", target.toString());
-            }
-        };
-    }
-
-    /**
-     * Creates the pod, waits until it is ready and starts the build script of {@link Strategy2} in it, detached.
-     *
-     * @throws IOException          if {@code kubectl} fails
-     * @throws InterruptedException if the wait is interrupted
-     */
-    public static void startBuild() throws IOException, InterruptedException {
-        kubectlOk(podManifest(), "apply", "-f", "-");
-        kubectlOk(null, "wait", "--for=condition=Ready", "pod/" + POD, "--timeout=600s");
-        startDetached("build", Strategy2.zenzaiBuildScript(WORK));
-    }
-
-    /**
-     * Starts a script in the pod, detached from {@code kubectl}: the script is {@code /work/NAME.sh}, its output
-     * {@code /work/NAME.log} and its exit status {@code /work/NAME.status} (written when it ends).
-     *
-     * @param name   the name of the script
-     * @param script the script
-     * @throws IOException          if {@code kubectl} fails
-     * @throws InterruptedException if the call is interrupted
-     */
-    public static void startDetached(String name, String script) throws IOException, InterruptedException {
-        String base = WORK + "/" + name;
-        kubectlOk(script, "exec", "-i", POD, "--", "bash", "-c", "mkdir -p " + WORK + " && rm -f " + base
-                + ".status && cat > " + base + ".sh");
-        kubectlOk(null, "exec", POD, "--", "bash", "-c", "setsid nohup bash -c 'bash " + base + ".sh > " + base
-                + ".log 2>&1; echo $? > " + base + ".status' > /dev/null 2>&1 < /dev/null & echo started");
-    }
-
-    /**
-     * Waits until a detached script of the pod has ended and returns its exit status.
-     *
-     * @param name        the name given to {@link #startDetached(String, String)}
-     * @param pollSeconds the seconds between two looks
-     * @return the exit status of the script
-     * @throws IOException          if {@code kubectl} fails
-     * @throws InterruptedException if the wait is interrupted
-     */
-    public static int await(String name, int pollSeconds) throws IOException, InterruptedException {
-        return await(name, pollSeconds, ZenzaiPodRunner::readStatus);
-    }
-
     private static Kubectl readStatus(String name) throws IOException, InterruptedException {
         String file = WORK + "/" + name + ".status";
         return kubectl(null, "exec", POD, "--", "bash", "-c", "if [ -f " + file + " ]; then cat " + file + "; fi");
-    }
-
-    /** Looks for the status file of a detached script. */
-    interface StatusReader {
-        /**
-         * Reads the status file.
-         *
-         * @param name the name of the script
-         * @return the result of the call
-         * @throws IOException          if the call cannot be made
-         * @throws InterruptedException if the call is interrupted
-         */
-        Kubectl read(String name) throws IOException, InterruptedException;
-    }
-
-    /**
-     * Waits as {@link #await(String, int)} does, with the way to look at the status file given.
-     *
-     * @param name        the name given to {@link #startDetached(String, String)}
-     * @param pollSeconds the seconds between two looks
-     * @param reader      how the status file is read
-     * @return the exit status of the script
-     * @throws IOException          if the call fails
-     * @throws InterruptedException if the wait is interrupted
-     */
-    static int await(String name, int pollSeconds, StatusReader reader) throws IOException, InterruptedException {
-        int failures = 0;
-        while (true) {
-            Kubectl result = reader.read(name);
-            if (result.status() != 0) {
-                if (++failures >= MAX_FAILED_LOOKS) {
-                    throw new IOException("kubectl failed " + failures + " times in a row while waiting for " + name
-                            + ": " + result.output());
-                }
-            } else {
-                failures = 0;
-                if (!result.output().isBlank()) {
-                    return Integer.parseInt(result.output().strip());
-                }
-            }
-            Thread.sleep(pollSeconds * 1000L);
-        }
-    }
-
-    /**
-     * Copies the input files into the pod and starts the run script of {@link Strategy2} in it, detached.
-     *
-     * @param inDir the local directory of the input files of both benchmarks
-     * @throws IOException          if {@code kubectl} fails
-     * @throws InterruptedException if the call is interrupted
-     */
-    public static void startRun(Path inDir) throws IOException, InterruptedException {
-        kubectlOk(null, "exec", POD, "--", "bash", "-c", "rm -rf " + PACKAGE + "/in && mkdir -p " + PACKAGE);
-        kubectlOk(null, "cp", inDir.toString(), POD + ":" + PACKAGE + "/in");
-        startDetached("run", Strategy2.zenzaiRunScript(WORK));
     }
 
     /**
@@ -291,15 +245,61 @@ public final class ZenzaiPodRunner {
     }
 
     /**
-     * Entry point: see {@link #run(String[], PrintStream)}.
+     * Creates the pod, waits until it is ready and starts the build script of {@link Strategy2} in it, detached.
      *
-     * @param args the command and its arguments
-     * @throws Exception if a step fails
+     * @throws IOException          if {@code kubectl} fails
+     * @throws InterruptedException if the wait is interrupted
      */
-    public static void main(String[] args) throws Exception {
-        int status = run(args, System.out);
-        if (status != 0) {
-            System.exit(status);
-        }
+    public static void startBuild() throws IOException, InterruptedException {
+        kubectlOk(podManifest(), "apply", "-f", "-");
+        kubectlOk(null, "wait", "--for=condition=Ready", "pod/" + POD, "--timeout=600s");
+        startDetached("build", Strategy2.zenzaiBuildScript(WORK));
+    }
+
+    /**
+     * Starts a script in the pod, detached from {@code kubectl}: the script is {@code /work/NAME.sh}, its output
+     * {@code /work/NAME.log} and its exit status {@code /work/NAME.status} (written when it ends).
+     *
+     * @param name   the name of the script
+     * @param script the script
+     * @throws IOException          if {@code kubectl} fails
+     * @throws InterruptedException if the call is interrupted
+     */
+    public static void startDetached(String name, String script) throws IOException, InterruptedException {
+        String base = WORK + "/" + name;
+        kubectlOk(script, "exec", "-i", POD, "--", "bash", "-c", "mkdir -p " + WORK + " && rm -f " + base
+                + ".status && cat > " + base + ".sh");
+        kubectlOk(null, "exec", POD, "--", "bash", "-c", "setsid nohup bash -c 'bash " + base + ".sh > " + base
+                + ".log 2>&1; echo $? > " + base + ".status' > /dev/null 2>&1 < /dev/null & echo started");
+    }
+
+    /**
+     * Copies the input files into the pod and starts the run script of {@link Strategy2} in it, detached.
+     *
+     * @param inDir the local directory of the input files of both benchmarks
+     * @throws IOException          if {@code kubectl} fails
+     * @throws InterruptedException if the call is interrupted
+     */
+    public static void startRun(Path inDir) throws IOException, InterruptedException {
+        kubectlOk(null, "exec", POD, "--", "bash", "-c", "rm -rf " + PACKAGE + "/in && mkdir -p " + PACKAGE);
+        kubectlOk(null, "cp", inDir.toString(), POD + ":" + PACKAGE + "/in");
+        startDetached("run", Strategy2.zenzaiRunScript(WORK));
+    }
+
+    /** The result of a {@code kubectl} call. */
+    record Kubectl(int status, String output) {
+    }
+
+    /** Looks for the status file of a detached script. */
+    interface StatusReader {
+        /**
+         * Reads the status file.
+         *
+         * @param name the name of the script
+         * @return the result of the call
+         * @throws IOException          if the call cannot be made
+         * @throws InterruptedException if the call is interrupted
+         */
+        Kubectl read(String name) throws IOException, InterruptedException;
     }
 }

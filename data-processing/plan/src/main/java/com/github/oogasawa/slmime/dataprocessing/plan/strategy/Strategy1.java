@@ -110,6 +110,41 @@ public final class Strategy1 {
     }
 
     /**
+     * Returns the number of a chunk from its file name.
+     *
+     * @param chunk a chunk file, such as {@code ROOT/wikipedia/2-pair-intermediate/wiki_0000010.tsv}
+     * @return the number of the chunk, such as 10
+     * @throws IllegalArgumentException if the file name is not {@code wiki_<7 digits>.tsv}
+     */
+    private static int chunkNumber(Path chunk) {
+        Matcher matcher = CHUNK_NAME.matcher(chunk.getFileName().toString());
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Not a chunk file: " + chunk);
+        }
+        return Integer.parseInt(matcher.group(1));
+    }
+
+    /**
+     * Returns the purpose of a chunk of the dictionary-fixed bunsetsu data: the CRC32 of {@code wiki_NNNNNNN_pairs.tsv}
+     * modulo 100 is 0 for {@link Purpose#VALID}, 1 for {@link Purpose#EVAL} and the rest for {@link Purpose#TRAIN}.
+     *
+     * @param chunk a chunk named {@code strategy1-wiki_NNNNNNN_pairs.tsv}
+     * @return the purpose of the chunk
+     * @throws IllegalArgumentException if the file name is not {@code strategy1-wiki_<7 digits>_pairs.tsv}
+     */
+    static Purpose purposeOf(Path chunk) {
+        Matcher matcher = BUNSETSU_CHUNK_NAME.matcher(chunk.getFileName().toString());
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Not a chunk of strategy 1: " + chunk);
+        }
+        return switch (SplitEvalOp.splitOf("wiki_" + matcher.group(1) + "_pairs.tsv", 1, 1)) {
+            case "valid" -> Purpose.VALID;
+            case "test" -> Purpose.EVAL;
+            default -> Purpose.TRAIN;
+        };
+    }
+
+    /**
      * Runs the steps of strategy 1 in order, from {@link #step1()} to {@link #step10(WeightFile,
      * SplitContextData)}, with the data sets and the dictionaries under the default root
      * {@link WikipediaDataLayout#DEFAULT_ROOT}.
@@ -161,6 +196,42 @@ public final class Strategy1 {
     }
 
     /**
+     * Step 10: measures the conversion accuracy of the C++ engine with the weight file on the benchmark test data
+     * test-A and test-B, and of Mozc and Anthy on the same rows, and writes the metrics table
+     * {@code ROOT/evaluation/metrics.tsv} (the columns are those of {@link ScoreConversionsOp}). This must be run
+     * where the engine program {@code ROOT/evaluation/bin/conversion-dump}, the weight file and both test files
+     * are, and where Mozc and Anthy run (192.168.5.13). The files of the run are in {@code ROOT/evaluation/}.
+     *
+     * @param weights the weight file made by {@link #step9(Checkpoint)}
+     * @param context the context data made by {@link #step7(SplitDictFixedBunsetsu)}; its benchmark test data is
+     *                test-A
+     * @return the table of the accuracy
+     * @throws IOException          if a file cannot be read or written, or a conversion fails
+     * @throws InterruptedException if the wait for the engine is interrupted
+     */
+    public AccuracyTable step10(WeightFile weights, SplitContextData context)
+            throws IOException, InterruptedException {
+        Path root = wiki.dir.getParent();
+        Path evaluation = root.resolve("evaluation");
+        EngineEvaluation evaluate = new EngineEvaluation(evaluation, evaluation.resolve("bin/conversion-dump"),
+                EVALUATION_PROCESSES);
+        Map<String, Path> benchmarks = new LinkedHashMap<>();
+        benchmarks.put("test-A", context.benchmarkTest());
+        benchmarks.put("test-B", new Strategy2DataLayout(root).contextTestB());
+        List<Path> tables = new ArrayList<>();
+        for (Map.Entry<String, Path> benchmark : benchmarks.entrySet()) {
+            Path source = benchmark.getValue();
+            tables.add(evaluate.evaluateEngine(RUN_NAME, weights.file(), weights.tokenizer(), benchmark.getKey(),
+                    source, 0, -1));
+            tables.add(evaluate.evaluateExternal("mozc", benchmark.getKey(), source, 0, -1));
+            tables.add(evaluate.evaluateExternal("anthy", benchmark.getKey(), source, 0, -1));
+        }
+        Path metrics = evaluation.resolve("metrics.tsv");
+        EngineEvaluation.combine(tables, metrics);
+        return new AccuracyTable(metrics);
+    }
+
+    /**
      * Step 2: makes the hiragana-kanji pair intermediate data from the XML dump file.
      *
      * <p>The whole dump is converted, because it does not take long. The result is the chunk files
@@ -195,20 +266,6 @@ public final class Strategy1 {
         }
         logger.info("Step 2 wrote " + chunks.size() + " chunks into " + wiki.pairIntermediate.dir);
         return new PairIntermediateChunks(List.copyOf(chunks));
-    }
-
-    /**
-     * Writes one chunk of the hiragana-kanji pair intermediate data.
-     *
-     * @param chunk      the number of the chunk
-     * @param paragraphs the paragraphs of the chunk, which become its pages 1, 2, ...
-     * @return the path of the written chunk
-     * @throws IOException if the chunk cannot be written
-     */
-    private Path writeChunk(int chunk, List<String> paragraphs) throws IOException {
-        Path file = wiki.pairIntermediate.chunk(chunk);
-        WikiToChunks.writeChunk(file, paragraphs);
-        return file;
     }
 
     /**
@@ -305,21 +362,6 @@ public final class Strategy1 {
     }
 
     /**
-     * Returns the number of a chunk from its file name.
-     *
-     * @param chunk a chunk file, such as {@code ROOT/wikipedia/2-pair-intermediate/wiki_0000010.tsv}
-     * @return the number of the chunk, such as 10
-     * @throws IllegalArgumentException if the file name is not {@code wiki_<7 digits>.tsv}
-     */
-    private static int chunkNumber(Path chunk) {
-        Matcher matcher = CHUNK_NAME.matcher(chunk.getFileName().toString());
-        if (!matcher.matches()) {
-            throw new IllegalArgumentException("Not a chunk file: " + chunk);
-        }
-        return Integer.parseInt(matcher.group(1));
-    }
-
-    /**
      * Step 6: splits the 1/5 of the dictionary-fixed bunsetsu data into (1) the training data, (2) the training-loss
      * data and (3) the benchmark test data.
      *
@@ -350,42 +392,6 @@ public final class Strategy1 {
         BunsetsuRows.concatenate(chunks.training(), split.training(), benchmarkSentences);
         BunsetsuRows.concatenate(chunks.trainingLoss(), split.trainingLoss(), benchmarkSentences);
         return split;
-    }
-
-    /**
-     * Writes the benchmark test data, test-A: the heading line and then the rows of the benchmark test chunks, in the
-     * order of their names. When all 83 benchmark test chunks of the dump of 2026-07-01 are given, the file is the same
-     * as the published test-A; this is logged.
-     *
-     * @param chunks the benchmark test chunks, in the order of their names
-     * @param out    the file to write
-     * @return the sentences of test-A, to drop from the training data and the training-loss data
-     * @throws IOException if a chunk cannot be read or the file cannot be written
-     */
-    static Set<String> writeTestA(List<Path> chunks, Path out) throws IOException {
-        BunsetsuRows.concatenate(chunks, out, Set.of());
-        BunsetsuRows.logIfSame(out, WikipediaDataLayout.TEST_A, WikipediaDataLayout.TEST_A_SHA256);
-        return BunsetsuRows.sentencesOf(out);
-    }
-
-    /**
-     * Returns the purpose of a chunk of the dictionary-fixed bunsetsu data: the CRC32 of {@code wiki_NNNNNNN_pairs.tsv}
-     * modulo 100 is 0 for {@link Purpose#VALID}, 1 for {@link Purpose#EVAL} and the rest for {@link Purpose#TRAIN}.
-     *
-     * @param chunk a chunk named {@code strategy1-wiki_NNNNNNN_pairs.tsv}
-     * @return the purpose of the chunk
-     * @throws IllegalArgumentException if the file name is not {@code strategy1-wiki_<7 digits>_pairs.tsv}
-     */
-    static Purpose purposeOf(Path chunk) {
-        Matcher matcher = BUNSETSU_CHUNK_NAME.matcher(chunk.getFileName().toString());
-        if (!matcher.matches()) {
-            throw new IllegalArgumentException("Not a chunk of strategy 1: " + chunk);
-        }
-        return switch (SplitEvalOp.splitOf("wiki_" + matcher.group(1) + "_pairs.tsv", 1, 1)) {
-            case "valid" -> Purpose.VALID;
-            case "test" -> Purpose.EVAL;
-            default -> Purpose.TRAIN;
-        };
     }
 
     /**
@@ -447,38 +453,32 @@ public final class Strategy1 {
     }
 
     /**
-     * Step 10: measures the conversion accuracy of the C++ engine with the weight file on the benchmark test data
-     * test-A and test-B, and of Mozc and Anthy on the same rows, and writes the metrics table
-     * {@code ROOT/evaluation/metrics.tsv} (the columns are those of {@link ScoreConversionsOp}). This must be run
-     * where the engine program {@code ROOT/evaluation/bin/conversion-dump}, the weight file and both test files
-     * are, and where Mozc and Anthy run (192.168.5.13). The files of the run are in {@code ROOT/evaluation/}.
+     * Writes one chunk of the hiragana-kanji pair intermediate data.
      *
-     * @param weights the weight file made by {@link #step9(Checkpoint)}
-     * @param context the context data made by {@link #step7(SplitDictFixedBunsetsu)}; its benchmark test data is
-     *                test-A
-     * @return the table of the accuracy
-     * @throws IOException          if a file cannot be read or written, or a conversion fails
-     * @throws InterruptedException if the wait for the engine is interrupted
+     * @param chunk      the number of the chunk
+     * @param paragraphs the paragraphs of the chunk, which become its pages 1, 2, ...
+     * @return the path of the written chunk
+     * @throws IOException if the chunk cannot be written
      */
-    public AccuracyTable step10(WeightFile weights, SplitContextData context)
-            throws IOException, InterruptedException {
-        Path root = wiki.dir.getParent();
-        Path evaluation = root.resolve("evaluation");
-        EngineEvaluation evaluate = new EngineEvaluation(evaluation, evaluation.resolve("bin/conversion-dump"),
-                EVALUATION_PROCESSES);
-        Map<String, Path> benchmarks = new LinkedHashMap<>();
-        benchmarks.put("test-A", context.benchmarkTest());
-        benchmarks.put("test-B", new Strategy2DataLayout(root).contextTestB());
-        List<Path> tables = new ArrayList<>();
-        for (Map.Entry<String, Path> benchmark : benchmarks.entrySet()) {
-            Path source = benchmark.getValue();
-            tables.add(evaluate.evaluateEngine(RUN_NAME, weights.file(), weights.tokenizer(), benchmark.getKey(),
-                    source, 0, -1));
-            tables.add(evaluate.evaluateExternal("mozc", benchmark.getKey(), source, 0, -1));
-            tables.add(evaluate.evaluateExternal("anthy", benchmark.getKey(), source, 0, -1));
-        }
-        Path metrics = evaluation.resolve("metrics.tsv");
-        EngineEvaluation.combine(tables, metrics);
-        return new AccuracyTable(metrics);
+    private Path writeChunk(int chunk, List<String> paragraphs) throws IOException {
+        Path file = wiki.pairIntermediate.chunk(chunk);
+        WikiToChunks.writeChunk(file, paragraphs);
+        return file;
+    }
+
+    /**
+     * Writes the benchmark test data, test-A: the heading line and then the rows of the benchmark test chunks, in the
+     * order of their names. When all 83 benchmark test chunks of the dump of 2026-07-01 are given, the file is the same
+     * as the published test-A; this is logged.
+     *
+     * @param chunks the benchmark test chunks, in the order of their names
+     * @param out    the file to write
+     * @return the sentences of test-A, to drop from the training data and the training-loss data
+     * @throws IOException if a chunk cannot be read or the file cannot be written
+     */
+    static Set<String> writeTestA(List<Path> chunks, Path out) throws IOException {
+        BunsetsuRows.concatenate(chunks, out, Set.of());
+        BunsetsuRows.logIfSame(out, WikipediaDataLayout.TEST_A, WikipediaDataLayout.TEST_A_SHA256);
+        return BunsetsuRows.sentencesOf(out);
     }
 }

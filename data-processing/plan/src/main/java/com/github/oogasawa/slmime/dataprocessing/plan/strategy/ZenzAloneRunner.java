@@ -54,6 +54,168 @@ public final class ZenzAloneRunner {
     private ZenzAloneRunner() {
     }
 
+    /**
+     * The check of the first {@link #CHECK_ITEMS} items of the earlier input against the earlier output.
+     *
+     * @param server   a started server
+     * @param items    {@code fw_items.json} ({@code index}, {@code context_text}, {@code input} in katakana)
+     * @param previous {@code fw_zenz-v3.2-small.json} ({@code index}, {@code output}, {@code ntok_prompt})
+     * @return the indexes of the items whose answer or token count differs
+     * @throws IOException if a file cannot be read or the server fails
+     */
+    public static List<Integer> check(Server server, Path items, Path previous) throws IOException {
+        JsonNode input = MAPPER.readTree(Files.readString(items, StandardCharsets.UTF_8));
+        JsonNode earlier = MAPPER.readTree(Files.readString(previous, StandardCharsets.UTF_8));
+        List<Integer> differ = new ArrayList<>();
+        for (int i = 0; i < Math.min(CHECK_ITEMS, input.size()); i++) {
+            Answer answer = server.convert(input.get(i).path("context_text").asText(""),
+                    input.get(i).path("input").asText());
+            JsonNode old = earlier.get(i);
+            if (old == null || old.path("index").asInt() != input.get(i).path("index").asInt()
+                    || !old.path("output").asText().equals(answer.output())
+                    || old.path("ntok_prompt").asInt() != answer.promptTokens()) {
+                differ.add(input.get(i).path("index").asInt());
+            }
+        }
+        return differ;
+    }
+
+    /**
+     * Entry point: see {@link #run(String[], PrintStream)}.
+     *
+     * @param args the command and its arguments
+     * @throws IOException if a step fails
+     */
+    public static void main(String[] args) throws IOException {
+        int status = run(args, System.out);
+        if (status != 0) {
+            System.exit(status);
+        }
+    }
+
+    private static void requireModel(Path gguf) throws IOException {
+        String actual = sha256(gguf);
+        if (!actual.equals(Strategy2.ZENZAI_MODEL_SHA256)) {
+            throw new IOException("the model " + gguf + " has sha256 " + actual + ", not "
+                    + Strategy2.ZENZAI_MODEL_SHA256);
+        }
+    }
+
+    /**
+     * Converts the rows of this part of both benchmarks and appends them to the part files.
+     *
+     * @param server the started server
+     * @param root   the root of the data ({@code ROOT/evaluation/...})
+     * @param shard  the number of this part
+     * @param shards the number of parts
+     * @param out    where the progress is printed
+     * @throws IOException if a file cannot be read or written or the server fails
+     */
+    public static void run(Server server, Path root, int shard, int shards, PrintStream out) throws IOException {
+        Path evaluation = new Strategy2DataLayout(root).evaluationDir();
+        Path outDir = evaluation.resolve("zenz").resolve("out");
+        Files.createDirectories(outDir);
+        for (String benchmark : List.of("test-A", "test-B")) {
+            List<Strategy2.ZenzaiRow> rows = Strategy2.zenzaiRows(
+                    evaluation.resolve("strategy2").resolve("strategy2-v2__" + benchmark + ".full.selected.tsv"));
+            Path file = Strategy2.zenzShardFile(outDir, benchmark, shard);
+            Set<Integer> done = new HashSet<>();
+            if (Files.exists(file)) {
+                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                    if (!line.isBlank()) {
+                        done.add(MAPPER.readTree(line).path("row").asInt());
+                    }
+                }
+            }
+            int converted = 0;
+            try (BufferedWriter writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+                for (int i = shard; i < rows.size(); i += shards) {
+                    if (done.contains(i)) {
+                        continue;
+                    }
+                    Strategy2.ZenzaiRow row = rows.get(i);
+                    Answer answer = server.convert(row.context(), Strategy2.toKatakana(row.reading()));
+                    ObjectNode line = MAPPER.createObjectNode();
+                    line.put("row", i);
+                    line.put("output", answer.output());
+                    if (answer.skipped()) {
+                        line.put("skipped", true);
+                    }
+                    writer.write(MAPPER.writeValueAsString(line));
+                    writer.newLine();
+                    writer.flush();
+                    if (++converted % 1000 == 0) {
+                        out.println(benchmark + " part " + shard + ": " + converted + " rows converted");
+                    }
+                }
+            }
+            out.println(benchmark + " part " + shard + " done: " + converted + " rows converted now, " + done.size()
+                    + " were there");
+        }
+    }
+
+    /**
+     * Runs one command (see the class description).
+     *
+     * @param args the command and its arguments
+     * @param out  where the messages are printed
+     * @return the exit status
+     * @throws IOException if a step fails
+     */
+    public static int run(String[] args, PrintStream out) throws IOException {
+        if (args.length == 6 && args[0].equals("check")) {
+            Path gguf = Path.of(args[1]);
+            requireModel(gguf);
+            try (Server server = Server.start(Path.of(args[2]), gguf, Integer.parseInt(args[5]),
+                    Path.of("zenz-check.server.log"))) {
+                List<Integer> differ = check(server, Path.of(args[3]), Path.of(args[4]));
+                out.println("items that differ from the earlier output: " + differ.size() + " " + differ);
+                return differ.isEmpty() ? 0 : 1;
+            }
+        }
+        if (args.length == 7 && args[0].equals("run")) {
+            Path gguf = Path.of(args[2]);
+            requireModel(gguf);
+            Path root = Path.of(args[1]);
+            int shard = Integer.parseInt(args[4]);
+            Path log = new Strategy2DataLayout(root).evaluationDir().resolve("zenz")
+                    .resolve("server-" + shard + ".log");
+            Files.createDirectories(log.getParent());
+            try (Server server = Server.start(Path.of(args[3]), gguf, Integer.parseInt(args[6]), log)) {
+                run(server, root, shard, Integer.parseInt(args[5]), out);
+            }
+            return 0;
+        }
+        out.println("Usage: ZenzAloneRunner check GGUF SERVER ITEMS PREVIOUS PORT"
+                + " | run ROOT GGUF SERVER SHARD SHARDS PORT");
+        return args.length == 1 && args[0].equals("help") ? 0 : 2;
+    }
+
+    /**
+     * The sha256 of a file as lower-case hexadecimal.
+     *
+     * @param file the file
+     * @return the digest
+     * @throws IOException if the file cannot be read
+     */
+    public static String sha256(Path file) throws IOException {
+        try (InputStream in = Files.newInputStream(file)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[1 << 20];
+            for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
+                digest.update(buffer, 0, n);
+            }
+            StringBuilder sb = new StringBuilder();
+            for (byte b : digest.digest()) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** What the model wrote for a row, or that the row does not fit the context of the model. */
     public record Answer(String output, boolean skipped, int promptTokens) {
     }
@@ -194,168 +356,6 @@ public final class ZenzAloneRunner {
                 Thread.currentThread().interrupt();
                 process.destroyForcibly();
             }
-        }
-    }
-
-    /**
-     * The sha256 of a file as lower-case hexadecimal.
-     *
-     * @param file the file
-     * @return the digest
-     * @throws IOException if the file cannot be read
-     */
-    public static String sha256(Path file) throws IOException {
-        try (InputStream in = Files.newInputStream(file)) {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] buffer = new byte[1 << 20];
-            for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
-                digest.update(buffer, 0, n);
-            }
-            StringBuilder sb = new StringBuilder();
-            for (byte b : digest.digest()) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static void requireModel(Path gguf) throws IOException {
-        String actual = sha256(gguf);
-        if (!actual.equals(Strategy2.ZENZAI_MODEL_SHA256)) {
-            throw new IOException("the model " + gguf + " has sha256 " + actual + ", not "
-                    + Strategy2.ZENZAI_MODEL_SHA256);
-        }
-    }
-
-    /**
-     * The check of the first {@link #CHECK_ITEMS} items of the earlier input against the earlier output.
-     *
-     * @param server   a started server
-     * @param items    {@code fw_items.json} ({@code index}, {@code context_text}, {@code input} in katakana)
-     * @param previous {@code fw_zenz-v3.2-small.json} ({@code index}, {@code output}, {@code ntok_prompt})
-     * @return the indexes of the items whose answer or token count differs
-     * @throws IOException if a file cannot be read or the server fails
-     */
-    public static List<Integer> check(Server server, Path items, Path previous) throws IOException {
-        JsonNode input = MAPPER.readTree(Files.readString(items, StandardCharsets.UTF_8));
-        JsonNode earlier = MAPPER.readTree(Files.readString(previous, StandardCharsets.UTF_8));
-        List<Integer> differ = new ArrayList<>();
-        for (int i = 0; i < Math.min(CHECK_ITEMS, input.size()); i++) {
-            Answer answer = server.convert(input.get(i).path("context_text").asText(""),
-                    input.get(i).path("input").asText());
-            JsonNode old = earlier.get(i);
-            if (old == null || old.path("index").asInt() != input.get(i).path("index").asInt()
-                    || !old.path("output").asText().equals(answer.output())
-                    || old.path("ntok_prompt").asInt() != answer.promptTokens()) {
-                differ.add(input.get(i).path("index").asInt());
-            }
-        }
-        return differ;
-    }
-
-    /**
-     * Converts the rows of this part of both benchmarks and appends them to the part files.
-     *
-     * @param server the started server
-     * @param root   the root of the data ({@code ROOT/evaluation/...})
-     * @param shard  the number of this part
-     * @param shards the number of parts
-     * @param out    where the progress is printed
-     * @throws IOException if a file cannot be read or written or the server fails
-     */
-    public static void run(Server server, Path root, int shard, int shards, PrintStream out) throws IOException {
-        Path evaluation = new Strategy2DataLayout(root).evaluationDir();
-        Path outDir = evaluation.resolve("zenz").resolve("out");
-        Files.createDirectories(outDir);
-        for (String benchmark : List.of("test-A", "test-B")) {
-            List<Strategy2.ZenzaiRow> rows = Strategy2.zenzaiRows(
-                    evaluation.resolve("strategy2").resolve("strategy2-v2__" + benchmark + ".full.selected.tsv"));
-            Path file = Strategy2.zenzShardFile(outDir, benchmark, shard);
-            Set<Integer> done = new HashSet<>();
-            if (Files.exists(file)) {
-                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-                    if (!line.isBlank()) {
-                        done.add(MAPPER.readTree(line).path("row").asInt());
-                    }
-                }
-            }
-            int converted = 0;
-            try (BufferedWriter writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
-                for (int i = shard; i < rows.size(); i += shards) {
-                    if (done.contains(i)) {
-                        continue;
-                    }
-                    Strategy2.ZenzaiRow row = rows.get(i);
-                    Answer answer = server.convert(row.context(), Strategy2.toKatakana(row.reading()));
-                    ObjectNode line = MAPPER.createObjectNode();
-                    line.put("row", i);
-                    line.put("output", answer.output());
-                    if (answer.skipped()) {
-                        line.put("skipped", true);
-                    }
-                    writer.write(MAPPER.writeValueAsString(line));
-                    writer.newLine();
-                    writer.flush();
-                    if (++converted % 1000 == 0) {
-                        out.println(benchmark + " part " + shard + ": " + converted + " rows converted");
-                    }
-                }
-            }
-            out.println(benchmark + " part " + shard + " done: " + converted + " rows converted now, " + done.size()
-                    + " were there");
-        }
-    }
-
-    /**
-     * Runs one command (see the class description).
-     *
-     * @param args the command and its arguments
-     * @param out  where the messages are printed
-     * @return the exit status
-     * @throws IOException if a step fails
-     */
-    public static int run(String[] args, PrintStream out) throws IOException {
-        if (args.length == 6 && args[0].equals("check")) {
-            Path gguf = Path.of(args[1]);
-            requireModel(gguf);
-            try (Server server = Server.start(Path.of(args[2]), gguf, Integer.parseInt(args[5]),
-                    Path.of("zenz-check.server.log"))) {
-                List<Integer> differ = check(server, Path.of(args[3]), Path.of(args[4]));
-                out.println("items that differ from the earlier output: " + differ.size() + " " + differ);
-                return differ.isEmpty() ? 0 : 1;
-            }
-        }
-        if (args.length == 7 && args[0].equals("run")) {
-            Path gguf = Path.of(args[2]);
-            requireModel(gguf);
-            Path root = Path.of(args[1]);
-            int shard = Integer.parseInt(args[4]);
-            Path log = new Strategy2DataLayout(root).evaluationDir().resolve("zenz")
-                    .resolve("server-" + shard + ".log");
-            Files.createDirectories(log.getParent());
-            try (Server server = Server.start(Path.of(args[3]), gguf, Integer.parseInt(args[6]), log)) {
-                run(server, root, shard, Integer.parseInt(args[5]), out);
-            }
-            return 0;
-        }
-        out.println("Usage: ZenzAloneRunner check GGUF SERVER ITEMS PREVIOUS PORT"
-                + " | run ROOT GGUF SERVER SHARD SHARDS PORT");
-        return args.length == 1 && args[0].equals("help") ? 0 : 2;
-    }
-
-    /**
-     * Entry point: see {@link #run(String[], PrintStream)}.
-     *
-     * @param args the command and its arguments
-     * @throws IOException if a step fails
-     */
-    public static void main(String[] args) throws IOException {
-        int status = run(args, System.out);
-        if (status != 0) {
-            System.exit(status);
         }
     }
 }

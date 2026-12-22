@@ -39,30 +39,25 @@ public final class DictionaryLayout {
     }
 
     /**
-     * Returns the path of KANJIDIC2, which has the readings of each kanji.
+     * Returns the path of the table of common words that the hints like the user's choices are made of, one
+     * {@code reading<TAB>word<TAB>entry} per line.
      *
-     * @return {@code ROOT/dictionaries/kanjidic2.xml.gz}
+     * @return {@code ROOT/dictionaries/common_words3.tsv}
      */
-    public Path kanjidic() {
-        return dir.resolve("kanjidic2.xml.gz");
+    public Path commonWords() {
+        return dir.resolve("common_words3.tsv");
     }
 
     /**
-     * Returns the path of the readings of the words of JMdict and JMnedict, one {@code reading<TAB>word} per line.
+     * Makes sure that the three dictionaries are in {@link #dir}, and downloads only the ones that are not there.
      *
-     * @return {@code ROOT/dictionaries/jmdict_pairs.tsv}
+     * @return the dictionaries at {@link #kanjidic()}, {@link #jmdict()} and {@link #sudachiDict()}
+     * @throws IOException          if a download fails, a server does not answer 200, or a file is broken
+     * @throws InterruptedException if a download is interrupted
+     * @see ReadingDictionaries#ensureAt(Path, Path, Path)
      */
-    public Path jmdict() {
-        return dir.resolve("jmdict_pairs.tsv");
-    }
-
-    /**
-     * Returns the path of the system dictionary of {@code sudachidict_full}.
-     *
-     * @return {@code ROOT/dictionaries/system_full.dic}
-     */
-    public Path sudachiDict() {
-        return dir.resolve("system_full.dic");
+    public ReadingDictionaries ensureReadingDictionaries() throws IOException, InterruptedException {
+        return ReadingDictionaries.ensureAt(kanjidic(), jmdict(), sudachiDict());
     }
 
     /**
@@ -76,13 +71,21 @@ public final class DictionaryLayout {
     }
 
     /**
-     * Returns the path of the table of common words that the hints like the user's choices are made of, one
-     * {@code reading<TAB>word<TAB>entry} per line.
+     * Returns the path of the readings of the words of JMdict and JMnedict, one {@code reading<TAB>word} per line.
      *
-     * @return {@code ROOT/dictionaries/common_words3.tsv}
+     * @return {@code ROOT/dictionaries/jmdict_pairs.tsv}
      */
-    public Path commonWords() {
-        return dir.resolve("common_words3.tsv");
+    public Path jmdict() {
+        return dir.resolve("jmdict_pairs.tsv");
+    }
+
+    /**
+     * Returns the path of KANJIDIC2, which has the readings of each kanji.
+     *
+     * @return {@code ROOT/dictionaries/kanjidic2.xml.gz}
+     */
+    public Path kanjidic() {
+        return dir.resolve("kanjidic2.xml.gz");
     }
 
     /**
@@ -95,14 +98,11 @@ public final class DictionaryLayout {
     }
 
     /**
-     * Makes sure that the three dictionaries are in {@link #dir}, and downloads only the ones that are not there.
+     * Returns the path of the system dictionary of {@code sudachidict_full}.
      *
-     * @return the dictionaries at {@link #kanjidic()}, {@link #jmdict()} and {@link #sudachiDict()}
-     * @throws IOException          if a download fails, a server does not answer 200, or a file is broken
-     * @throws InterruptedException if a download is interrupted
-     * @see ReadingDictionaries#ensureAt(Path, Path, Path)
+     * @return {@code ROOT/dictionaries/system_full.dic}
      */
-    public ReadingDictionaries ensureReadingDictionaries() throws IOException, InterruptedException {
-        return ReadingDictionaries.ensureAt(kanjidic(), jmdict(), sudachiDict());
+    public Path sudachiDict() {
+        return dir.resolve("system_full.dic");
     }
 }

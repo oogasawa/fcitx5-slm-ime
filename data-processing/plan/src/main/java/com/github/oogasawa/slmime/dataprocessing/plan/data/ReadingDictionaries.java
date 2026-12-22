@@ -59,6 +59,64 @@ public record ReadingDictionaries(Path kanjidic, Path jmdict, Path sudachiDict) 
     public static final String SUDACHI_MD5 = "1805aecdd8ed16cd37b9f4b6d6ce2817";
 
     /**
+     * Reads a gzip file to its end, so that a broken download is found.
+     *
+     * @param file the gzip file
+     * @throws IOException if the file is not a whole gzip file
+     */
+    private static void checkGzip(Path file) throws IOException {
+        try (InputStream in = new GZIPInputStream(Files.newInputStream(file), 1 << 16)) {
+            in.transferTo(OutputStream.nullOutputStream());
+        }
+    }
+
+    /**
+     * Checks the md5 of a file, and deletes the file if it is wrong.
+     *
+     * @param file     the file
+     * @param expected the md5 the file must have, in lower-case hexadecimal
+     * @throws IOException if the file cannot be read or its md5 is not {@code expected}
+     */
+    private static void checkMd5(Path file, String expected) throws IOException {
+        MessageDigest md5;
+        try {
+            md5 = MessageDigest.getInstance("MD5");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("MD5 is not available in this JDK", e);
+        }
+        try (InputStream in = new DigestInputStream(Files.newInputStream(file), md5)) {
+            in.transferTo(OutputStream.nullOutputStream());
+        }
+        String actual = HexFormat.of().formatHex(md5.digest());
+        if (!actual.equals(expected)) {
+            Files.delete(file);
+            throw new IOException("The md5 of " + file + " is " + actual + ", not " + expected);
+        }
+    }
+
+    /**
+     * Downloads a URL to a file.
+     *
+     * @param client the HTTP client
+     * @param url    the URL
+     * @param file   the file to write
+     * @throws IOException          if the download fails or the server does not answer 200
+     * @throws InterruptedException if the download is interrupted
+     */
+    private static void download(HttpClient client, String url, Path file) throws IOException, InterruptedException {
+        LOG.log(Level.INFO, "Downloading {0} to {1}", new Object[] {url, file});
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).GET().build();
+        HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() != 200) {
+            response.body().close();
+            throw new IOException("Download of " + url + " answered " + response.statusCode());
+        }
+        try (InputStream body = response.body()) {
+            Files.copy(body, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /**
      * Makes sure that the three dictionaries are at the given paths, and downloads only the ones that are not there.
      *
      * <p>{@code kanjidic} is downloaded from {@link #KANJIDIC_URL} as it is. {@code jmdict} is made by
@@ -122,6 +180,18 @@ public record ReadingDictionaries(Path kanjidic, Path jmdict, Path sudachiDict) 
     }
 
     /**
+     * Moves a whole file from its temporary name to its name.
+     *
+     * @param partial the temporary file
+     * @param file    the name of the file
+     * @throws IOException if the file cannot be moved
+     */
+    private static void moveInPlace(Path partial, Path file) throws IOException {
+        Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        LOG.log(Level.INFO, "Made the dictionary {0}", file);
+    }
+
+    /**
      * Returns the temporary name {@code <file>.partial} of a file that is being made.
      *
      * @param file the path of the file
@@ -129,64 +199,6 @@ public record ReadingDictionaries(Path kanjidic, Path jmdict, Path sudachiDict) 
      */
     private static Path partialOf(Path file) {
         return file.resolveSibling(file.getFileName() + ".partial");
-    }
-
-    /**
-     * Downloads a URL to a file.
-     *
-     * @param client the HTTP client
-     * @param url    the URL
-     * @param file   the file to write
-     * @throws IOException          if the download fails or the server does not answer 200
-     * @throws InterruptedException if the download is interrupted
-     */
-    private static void download(HttpClient client, String url, Path file) throws IOException, InterruptedException {
-        LOG.log(Level.INFO, "Downloading {0} to {1}", new Object[] {url, file});
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).GET().build();
-        HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        if (response.statusCode() != 200) {
-            response.body().close();
-            throw new IOException("Download of " + url + " answered " + response.statusCode());
-        }
-        try (InputStream body = response.body()) {
-            Files.copy(body, file, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    /**
-     * Reads a gzip file to its end, so that a broken download is found.
-     *
-     * @param file the gzip file
-     * @throws IOException if the file is not a whole gzip file
-     */
-    private static void checkGzip(Path file) throws IOException {
-        try (InputStream in = new GZIPInputStream(Files.newInputStream(file), 1 << 16)) {
-            in.transferTo(OutputStream.nullOutputStream());
-        }
-    }
-
-    /**
-     * Checks the md5 of a file, and deletes the file if it is wrong.
-     *
-     * @param file     the file
-     * @param expected the md5 the file must have, in lower-case hexadecimal
-     * @throws IOException if the file cannot be read or its md5 is not {@code expected}
-     */
-    private static void checkMd5(Path file, String expected) throws IOException {
-        MessageDigest md5;
-        try {
-            md5 = MessageDigest.getInstance("MD5");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("MD5 is not available in this JDK", e);
-        }
-        try (InputStream in = new DigestInputStream(Files.newInputStream(file), md5)) {
-            in.transferTo(OutputStream.nullOutputStream());
-        }
-        String actual = HexFormat.of().formatHex(md5.digest());
-        if (!actual.equals(expected)) {
-            Files.delete(file);
-            throw new IOException("The md5 of " + file + " is " + actual + ", not " + expected);
-        }
     }
 
     /**
@@ -208,17 +220,5 @@ public record ReadingDictionaries(Path kanjidic, Path jmdict, Path sudachiDict) 
             }
         }
         throw new IOException(zip + " has no entry " + name);
-    }
-
-    /**
-     * Moves a whole file from its temporary name to its name.
-     *
-     * @param partial the temporary file
-     * @param file    the name of the file
-     * @throws IOException if the file cannot be moved
-     */
-    private static void moveInPlace(Path partial, Path file) throws IOException {
-        Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        LOG.log(Level.INFO, "Made the dictionary {0}", file);
     }
 }

@@ -48,21 +48,6 @@ public final class HintRows {
     private static final char DICTIONARY_MARK = '=';
     private static final int BATCH_ROWS = 4096;
 
-    /**
-     * The numbers of the rows that {@link #convertFile} wrote.
-     *
-     * @param rows       the rows written
-     * @param hintedRows the rows whose source has hints
-     */
-    public record Counts(long rows, long hintedRows) {
-    }
-
-    private record Batch(String text, long rows, long hinted) {
-    }
-
-    private record Hint(String reading, String word, char mark) {
-    }
-
     private final Map<String, List<String>> words;
     private final int[] lengths;
     private final int most;
@@ -377,5 +362,20 @@ public final class HintRows {
         int[] c = context.codePoints().toArray();
         int start = Math.max(0, c.length - room);
         return head + sub(c, start, c.length) + SEP + reading;
+    }
+
+    /**
+     * The numbers of the rows that {@link #convertFile} wrote.
+     *
+     * @param rows       the rows written
+     * @param hintedRows the rows whose source has hints
+     */
+    public record Counts(long rows, long hintedRows) {
+    }
+
+    private record Batch(String text, long rows, long hinted) {
+    }
+
+    private record Hint(String reading, String word, char mark) {
     }
 }

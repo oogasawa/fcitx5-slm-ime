@@ -53,6 +53,17 @@ final class PythonRandom {
         index = N;
     }
 
+    /**
+     * Chooses one element, as {@code random.choice(list)}.
+     *
+     * @param list a non-empty list
+     * @param <T>  the type of the elements
+     * @return the element
+     */
+    <T> T choice(List<T> list) {
+        return list.get(randBelow(list.size()));
+    }
+
     private void initGenrand(int s) {
         mt[0] = s;
         for (int i = 1; i < N; i++) {
@@ -76,17 +87,6 @@ final class PythonRandom {
         y ^= (y << 15) & 0xefc60000;
         y ^= y >>> 18;
         return y;
-    }
-
-    /**
-     * Returns the next float of {@code [0, 1)}, as {@code random.random()}.
-     *
-     * @return the float, made of 53 bits
-     */
-    double random() {
-        long a = (nextInt32() & 0xFFFFFFFFL) >>> 5;
-        long b = (nextInt32() & 0xFFFFFFFFL) >>> 6;
-        return (a * 67108864.0 + b) * (1.0 / 9007199254740992.0);
     }
 
     /**
@@ -116,6 +116,17 @@ final class PythonRandom {
     }
 
     /**
+     * Returns the next float of {@code [0, 1)}, as {@code random.random()}.
+     *
+     * @return the float, made of 53 bits
+     */
+    double random() {
+        long a = (nextInt32() & 0xFFFFFFFFL) >>> 5;
+        long b = (nextInt32() & 0xFFFFFFFFL) >>> 6;
+        return (a * 67108864.0 + b) * (1.0 / 9007199254740992.0);
+    }
+
+    /**
      * Shuffles a list in place, as {@code random.shuffle(list)}.
      *
      * @param list the list to shuffle
@@ -128,16 +139,5 @@ final class PythonRandom {
             list.set(i, list.get(j));
             list.set(j, t);
         }
-    }
-
-    /**
-     * Chooses one element, as {@code random.choice(list)}.
-     *
-     * @param list a non-empty list
-     * @param <T>  the type of the elements
-     * @return the element
-     */
-    <T> T choice(List<T> list) {
-        return list.get(randBelow(list.size()));
     }
 }
