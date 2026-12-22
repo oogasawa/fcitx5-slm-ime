@@ -37,6 +37,7 @@ public:
 private:
     // The converter, ready when the model has been read (or holding the error of reading it)
     std::shared_future<std::shared_ptr<llmime::conversion::Converter>> converter_;
+    // Set when the user dictionary was changed: the next conversion reads the table of hints again first
     std::atomic<bool> hintsDirty_{false};
 };
 

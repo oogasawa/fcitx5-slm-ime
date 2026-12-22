@@ -19,6 +19,7 @@ namespace llmime {
 /// limits (kShortestReading, kFewestWordChars) the engine uses too.
 bool givenAsHint(const DictionaryEntry &entry);
 
+/// The editing window of the user dictionary.
 class DictionaryWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -43,13 +44,19 @@ public:
     bool rowMarked(int row) const;
 
 public slots:
+    /// Appends an empty row and starts editing its reading.
     void addRow();
+    /// Deletes the selected rows.
     void deleteRows();
+    /// Opens the list of the distributed hard words to choose from and adds the chosen ones.
     void importFromHardWords();
 
 private:
+    /// Replaces the rows of the table with `entries`.
     void fill(const std::vector<DictionaryEntry> &entries);
+    /// Shows only the rows whose reading or word holds `text`.
     void applyFilter(const QString &text);
+    /// Marks the row (grey, with a tooltip) when the engine would not give its word to the model as a hint.
     void mark(int row);
 
     std::filesystem::path userFile_;

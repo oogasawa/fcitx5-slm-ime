@@ -6,7 +6,7 @@
 // of them: the rules of add_hints.py, so that the model gets the form it was trained on. The words it could not copy
 // are put in by HintSubstitution.
 //
-// Read once and not changed after, so that any thread may use it.
+// A DictionaryHints is read once and not changed after, so that any thread may use it (HintTable swaps in a new one).
 #include <memory>
 #include <mutex>
 #include <string>
@@ -16,9 +16,9 @@
 namespace llmime::conversion {
 
 // The two conditions a word of the user dictionary has to meet to be given to the model as a hint, the limits that the
-// engine of version 4 applies (the model of version 4 was trained with a reading of at least 6 kana). They are counted in characters (code points: the strings are std::u32string),
-// not in bytes. The engine (DictionaryHints) and the window of slm-ime-dictionary both take them from here, so a change
-// is made in this one place.
+// engine of version 4 applies (the model of version 4 was trained with a reading of at least 5 kana). They are counted
+// in characters (code points: the strings are std::u32string), not in bytes. The engine (DictionaryHints) and the
+// window of slm-ime-dictionary both take them from here, so a change is made in this one place.
 // The reading of a hint is at least this many kana long.
 inline constexpr size_t kShortestReading = 5;
 // The word of a hint is at least this many characters long.
@@ -39,19 +39,22 @@ struct Hint {
     std::u32string word;
 };
 
+// The words of a dictionary file that can be hints, found by the stretches of a typed reading.
 class DictionaryHints {
 public:
     // No words: no hints.
     DictionaryHints() = default;
     // Reads a table of "reading TAB word [TAB kind [TAB field]]" lines
     // (data-processing/src/main/python/prep/hard_words.py), keeping the words of at least `fewestChars` characters in
-    // the order of the file. Throws std::runtime_error when it cannot be read. The defaults are the limits of the
-    // constants above.
+    // the order of the file; the words of a reading shorter than `shortest` are not kept, as they can never be found.
+    // A CR before the line end is ignored. Throws std::runtime_error when it cannot be read. The defaults are the
+    // limits of the constants above.
     explicit DictionaryHints(const std::string &path, size_t shortest = kShortestReading,
                              size_t fewestChars = kFewestWordChars, size_t most = kMostHints);
 
+    // Whether the table holds no word.
     bool empty() const { return words_.empty(); }
-    // How many words the table holds.
+    // How many words the table holds (those that can be hints).
     size_t size() const { return count_; }
     // The words whose readings are stretches of the reading, the longest readings first.
     std::vector<Hint> of(const std::u32string &reading) const;
@@ -76,10 +79,13 @@ public:
     size_t reload();
     // The words whose readings are stretches of the reading (DictionaryHints::of), by the table at this moment.
     std::vector<Hint> of(const std::u32string &reading) const;
+    // How many words the table at this moment holds.
     size_t size() const;
 
 private:
+    // The table read from the file now (without words when there is no file).
     std::shared_ptr<const DictionaryHints> read() const;
+    // The table in use now.
     std::shared_ptr<const DictionaryHints> current() const;
 
     std::string path_;
@@ -89,7 +95,7 @@ private:
 };
 
 // The source of a model trained with hints, as text, with U+001F where the tokenizer is to put SEP:
-// "reading=word ... reading~text ... SEP <text before the cursor> SEP <reading>", the text before the cursor cut to its last
+// "reading=word ... SEP <text before the cursor> SEP <reading>", the text before the cursor cut to its last
 // `contextChars` characters and then from the left so that the source stays within `maxLen` characters. Without
 // hints, or when the hints and the reading alone are too long, "<text before the cursor> SEP <reading>".
 std::u32string hintedSource(const std::u32string &context, const std::u32string &reading, size_t contextChars,

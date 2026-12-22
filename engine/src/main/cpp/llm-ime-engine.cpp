@@ -284,7 +284,7 @@ public:
         reset(entry, event);
     }
 
-    // Gives up the waiting keys, clears the reading and the conversion, and sends the pending record
+    // Gives up the waiting keys, clears the reading and the conversion
     void reset(const InputMethodEntry & /*entry*/,
                InputContextEvent &event) override {
         auto *ic = event.inputContext();
@@ -1154,8 +1154,8 @@ private:
         resetState(ic, state);
     }
 
-    // Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, records the choices
-    // to be learned, remembers the text as committed, and clears the state
+    // Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, remembers the text as
+    // committed, and clears the state
     void commitConversion(InputContext *ic, LlmImeState *state) {
         std::string result;
         for (auto &seg : state->segments_) {
@@ -1171,6 +1171,8 @@ private:
         resetState(ic, state);
     }
 
+    // Shows the reading (with its live conversion) as the underlined preedit, asks for the live conversion if due,
+    // and refreshes the input panel
     void updatePreedit(InputContext *ic, LlmImeState *state) {
         auto &panel = ic->inputPanel();
         panel.reset();

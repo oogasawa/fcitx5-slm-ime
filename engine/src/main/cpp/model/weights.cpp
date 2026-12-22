@@ -21,6 +21,7 @@ constexpr int kLargestDimension = 1 << 24;
 // The numbers of the file are little-endian, whatever machine wrote it.
 constexpr bool kTurnBytes = std::endian::native == std::endian::big;
 
+// The 4 bytes at `p` as a little-endian number.
 uint32_t littleEndian32(const char *p) {
     const auto *b = reinterpret_cast<const unsigned char *>(p);
     return static_cast<uint32_t>(b[0]) | static_cast<uint32_t>(b[1]) << 8 | static_cast<uint32_t>(b[2]) << 16 |
@@ -36,6 +37,7 @@ void turnBytes(float *data, size_t count) {
     }
 }
 
+// The size `value` of the header, which must be positive and not above kLargestDimension; `what` names it.
 int dimension(const nlohmann::json &value, const char *what) {
     long long n = value.get<long long>();
     if (n <= 0 || n > kLargestDimension) {

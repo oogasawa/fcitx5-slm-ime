@@ -35,13 +35,14 @@ struct ConverterSettings {
 // file comment.
 class Converter {
 public:
+    // One bunsetsu of a conversion: the reading typed for it and its candidates, best first.
     struct Segment {
         std::u32string reading;
         std::vector<std::u32string> candidates;
     };
 
-    // Throws std::runtime_error when the model or the tokenizer cannot be read. A null source gives no
-    // dictionary candidates.
+    // Throws std::runtime_error when the model or the tokenizer cannot be read, or when the table of hints exists and
+    // cannot be read. A null source gives no dictionary candidates.
     Converter(const ConverterSettings &settings, std::unique_ptr<CandidateSource> source);
 
     // One candidate for the whole text.
@@ -72,6 +73,7 @@ public:
     std::u32string translate(const std::u32string &input, const std::u32string &context) const;
 
 private:
+    // The bunsetsu of the model's answer `translated` for `input`, with the characters it left out put back.
     std::vector<std::u32string> modelSegments(const std::u32string &input, const std::u32string &translated) const;
     // The model's conversion of a reading short enough for one run, with the words of its hints put in
     // (substituteHints); `memory` gets the encoded source, for the scores of the dictionary candidates. The model's
@@ -81,18 +83,25 @@ private:
     // The source of the model, with the hints of the dictionary in front when there are any (`hints` gets them).
     std::vector<int> sourceIds(const std::u32string &input, const std::u32string &context,
                                std::vector<Hint> *hints = nullptr) const;
+    // The model's conversion of the reading whose encoding is `memory`, with '|' between the bunsetsu.
     std::u32string translate(const model::Transformer::Memory &memory, const std::u32string &input) const;
     // `memory`: the encoded reading and context, to score the dictionary candidates with; null: not scored.
     std::vector<std::u32string> withAlternatives(const std::u32string &own, const std::u32string &reading,
                                                  const model::Transformer::Memory *memory, size_t wanted);
 
+    // The token of '|' in the vocabulary of the tokenizer
     int barId_ = 0;
+    // The words of the user dictionary that a typed reading may be given as hints
     HintTable hints_;
+    // The model
     model::Transformer model_;
     // The live conversion and Space ask for the same reading after the same text: the model runs once for both
     mutable RecentAnswers recent_{32};
+    // The settings this converter was built with
     ConverterSettings settings_;
+    // The dictionary candidates (may be null)
     std::unique_ptr<CandidateSource> source_;
+    // The tokenizer of the model
     Tokenizer tokenizer_;
 };
 

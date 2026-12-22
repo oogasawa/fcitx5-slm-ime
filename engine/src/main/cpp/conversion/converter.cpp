@@ -43,6 +43,7 @@ size_t pieceEnd(const std::u32string &reading, size_t start) {
     return end;
 }
 
+// Whether every character of `text` is Japanese: kana, kanji, the Japanese punctuation and half-width katakana.
 bool onlyJapanese(const std::u32string &text) {
     static const std::u32string extra = U"ー々、。！？「」『』（）…・";
     for (char32_t c : text) {
@@ -56,6 +57,7 @@ bool onlyJapanese(const std::u32string &text) {
     return true;
 }
 
+// The parts one after the other.
 std::u32string joined(const std::vector<std::u32string> &parts) {
     std::u32string all;
     for (const auto &p : parts) {
@@ -64,11 +66,13 @@ std::u32string joined(const std::vector<std::u32string> &parts) {
     return all;
 }
 
+// The string member `name` of a request as UTF-32; empty when there is none.
 std::u32string text(const nlohmann::json &object, const char *name) {
     auto it = object.find(name);
     return it != object.end() && it->is_string() ? toU32(it->get<std::string>()) : std::u32string();
 }
 
+// How many candidates a request asks for ("n"): at least kAtLeastCandidates.
 size_t wanted(const nlohmann::json &request) {
     auto it = request.find("n");
     size_t asked = it != request.end() && it->is_number_integer() && it->get<long>() > 0
@@ -77,6 +81,7 @@ size_t wanted(const nlohmann::json &request) {
     return std::max(asked, kAtLeastCandidates);
 }
 
+// The strings as a JSON array of UTF-8 strings.
 nlohmann::json strings(const std::vector<std::u32string> &values) {
     nlohmann::json array = nlohmann::json::array();
     for (const auto &v : values) {

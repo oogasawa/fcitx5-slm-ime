@@ -13,14 +13,15 @@ namespace {
 // 下葉無気肺). A short list, so that a hint is not taken where a kana of another word comes before it.
 const std::vector<Hint> kPrefixes = {{U"う", U"右"}, {U"さ", U"左"}, {U"りょう", U"両"}};
 
+// Whether `c` is a hiragana (with the iteration mark and ー); katakana is not counted as kana here.
 bool isKana(char32_t c) { return (c >= 0x3041 && c <= 0x309F) || c == U'ー'; }
 
-bool allKana(const std::u32string &text) { return std::all_of(text.begin(), text.end(), isKana); }
-
+// Whether `text` holds `prefix` at the index `at`.
 bool startsWith(const std::u32string &text, const std::u32string &prefix, size_t at = 0) {
     return text.size() >= at + prefix.size() && text.compare(at, prefix.size(), prefix) == 0;
 }
 
+// The bunsetsu of the output of the model, which has '|' between them.
 std::vector<std::u32string> split(const std::u32string &output) {
     std::vector<std::u32string> parts(1);
     for (char32_t c : output) {

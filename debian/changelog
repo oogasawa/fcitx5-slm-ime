@@ -5,6 +5,8 @@ fcitx5-slm-ime (4.0.0~SNAPSHOT-1) UNRELEASED; urgency=medium
     the model: the hard words of JMdict and the medical terms of the Manbyo
     dictionary), and the words it cannot copy are put in by rule, so that a
     new field needs a dictionary, not a new model.
+  * The history of the choices of the user is removed: hints come from the
+    user dictionary only.
 
  -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Wed, 04 Nov 2026 15:00:00 +0900
 

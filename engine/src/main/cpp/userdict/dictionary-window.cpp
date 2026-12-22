@@ -19,21 +19,27 @@
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <libintl.h>
+#include <utility>
 
 namespace llmime {
 
 namespace {
 
+// The translation of `msg` in the domain of the package.
 QString tr_(const char *msg) { return QString::fromUtf8(dgettext("fcitx5-slm-ime", msg)); }
 
+// The text of a cell, without the spaces around it (empty when the cell does not exist).
 QString text(const QTableWidget *t, int row, int col) {
     const QTableWidgetItem *item = t->item(row, col);
     return item ? item->text().trimmed() : QString();
 }
 
+// How many hard words the import dialog lists at most.
 constexpr size_t kMaxImportRows = 5000;
 
+// The sentence that states the conditions of a hint, with the limits the engine uses.
 QString conditionText() {
     return tr_("Only words whose reading has at least %1 kana and whose word has at least %2 characters are given to "
                "the model as hints; other rows are shown in grey and ignored.")
