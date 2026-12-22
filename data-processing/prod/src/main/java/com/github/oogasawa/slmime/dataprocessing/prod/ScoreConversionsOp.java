@@ -170,6 +170,10 @@ public final class ScoreConversionsOp implements Operation {
                 for (String line : Files.readAllLines(timesFile, StandardCharsets.UTF_8)) {
                     times.add(Double.parseDouble(line.strip()));
                 }
+                if (times.size() != refs.size()) {
+                    throw new IllegalStateException("the reference has " + refs.size() + " rows but --times has "
+                            + times.size());
+                }
             }
         }
         if (outputs.size() != refs.size()) {
