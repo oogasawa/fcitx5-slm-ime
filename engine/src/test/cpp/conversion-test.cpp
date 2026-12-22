@@ -145,6 +145,24 @@ static void userHistory() {
     bad.learn(U"ば\tい", U"倍");
     bad.learn(U"ばい", U"倍\n");
     check("empty text and text with tabs or newlines is not learned", bad.size() == 0);
+
+    // A line that learn() would not have written is not read back either: no chosen text, or a carriage return
+    fd = mkstemp(path);
+    close(fd);
+    {
+        std::ofstream out(path);
+        out << "ねこ\t\nいぬ\t犬\r\nばい\t倍\n";
+    }
+    UserHistory damaged{std::string(path)};
+    check("a line with no chosen text gives no choice", !damaged.preferred(U"ねこ").has_value());
+    check("a line that ends in a carriage return gives no choice", !damaged.preferred(U"いぬ").has_value());
+    check("the good line is read", damaged.preferred(U"ばい").value_or(U"") == U"倍" && damaged.size() == 1);
+    unlink(path);
+
+    // A history file that cannot be written is told to the caller; the choice stays in memory
+    UserHistory unwritable{std::string("/nonexistent-directory-of-conversion-test/history.tsv")};
+    check("a history file that cannot be written is reported", !unwritable.learn(U"ばい", U"倍"));
+    check("the choice is kept in memory then", unwritable.preferred(U"ばい").value_or(U"") == U"倍");
 }
 
 static std::string firstTexts(const Substituted &s) { return joined(s.texts); }

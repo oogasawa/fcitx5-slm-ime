@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <numeric>
 
 namespace llmime::conversion {
@@ -294,7 +295,9 @@ void Converter::record(const std::u32string &reading, const std::u32string &chos
             }
         }
     }
-    history_.learn(reading, chosen);
+    if (!history_.learn(reading, chosen)) {
+        std::fprintf(stderr, "slm-ime: the history file could not be written; the choice is kept until exit\n");
+    }
 }
 
 nlohmann::json Converter::post(const std::string &path, const nlohmann::json &request) {

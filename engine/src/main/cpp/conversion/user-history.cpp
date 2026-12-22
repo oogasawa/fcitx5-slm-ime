@@ -24,22 +24,32 @@ UserHistory::UserHistory(std::string path) : path_(std::move(path)) {
     std::string line;
     while (std::getline(in, line)) {
         size_t tab = line.find('\t');
-        if (tab != std::string::npos && tab > 0) {
-            remember(toU32(line.substr(0, tab)), toU32(line.substr(tab + 1)));
+        if (tab == std::string::npos) {
+            continue;
+        }
+        // The same rule as learn(): a line that learn() would not have written is not a choice (an empty text, a
+        // text that is too long, a carriage return of a file with CRLF line ends)
+        const std::u32string reading = toU32(line.substr(0, tab));
+        const std::u32string chosen = toU32(line.substr(tab + 1));
+        if (acceptable(reading) && acceptable(chosen)) {
+            remember(reading, chosen);
         }
     }
 }
 
-void UserHistory::learn(const std::u32string &reading, const std::u32string &chosen) {
+bool UserHistory::learn(const std::u32string &reading, const std::u32string &chosen) {
     if (!acceptable(reading) || !acceptable(chosen)) {
-        return;
+        return true;
     }
     std::lock_guard<std::mutex> lock(mutex_);
     remember(reading, chosen);
-    if (!path_.empty()) {
-        std::ofstream out(path_, std::ios::app);
-        out << toU8(reading) << '\t' << toU8(chosen) << '\n';
+    if (path_.empty()) {
+        return true;
     }
+    std::ofstream out(path_, std::ios::app);
+    out << toU8(reading) << '\t' << toU8(chosen) << '\n';
+    out.flush();
+    return static_cast<bool>(out);
 }
 
 void UserHistory::forget(const std::u32string &reading, const std::u32string &chosen) {

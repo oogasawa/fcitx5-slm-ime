@@ -21,8 +21,10 @@ public:
     // A history kept in `path`; the lines already in it are read now.
     explicit UserHistory(std::string path);
 
-    // Records that the user chose `chosen` for the bunsetsu typed as `reading`.
-    void learn(const std::u32string &reading, const std::u32string &chosen);
+    // Records that the user chose `chosen` for the bunsetsu typed as `reading`. The choice is kept in memory in any
+    // case. Returns false when the history file could not be written (the choice is then lost at exit), true
+    // otherwise (also for a text that is not learned: an empty one, or one with a tab or a line end).
+    bool learn(const std::u32string &reading, const std::u32string &chosen);
 
     // Forgets every time the user chose `chosen` for `reading`: the user turned it down where it was put in. The file
     // is written again without it.
@@ -44,6 +46,7 @@ public:
     // their position in `reading`.
     std::vector<Match> matchesIn(const std::u32string &reading, size_t shortest) const;
 
+    // The number of readings that have a choice.
     size_t size() const;
 
 private:
