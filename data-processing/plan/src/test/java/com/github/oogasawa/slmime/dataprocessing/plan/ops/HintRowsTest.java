@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -24,43 +25,40 @@ class HintRowsTest {
     private static final Map<String, List<String>> WORDS =
             Map.of("かんせいこんすい", List.of("肝性昏睡"), "よしのや", List.of("吉野家"));
 
-    private static final Map<String, List<HintRows.HistoryWord>> HISTORY = Map.of(
-            "かんじ", List.of(new HintRows.HistoryWord("漢字", "E1"), new HintRows.HistoryWord("感じ", "E2")),
-            "かく", List.of(new HintRows.HistoryWord("書く", "E3"), new HintRows.HistoryWord("描く", "E4")));
-
-    private static HintRows rows(int shortest, int maxLen, int historyPercent) {
-        return new HintRows(WORDS, shortest, 4, maxLen, 0, historyPercent == 0 ? Map.of() : HISTORY, historyPercent);
+    private static HintRows rows(int shortest, int maxLen) {
+        return new HintRows(WORDS, shortest, 4, maxLen, 0);
     }
 
     @Test
     void rowWithDictionaryWordGetsItAsAHint() {
         assertEquals("かんせいこんすい=肝性昏睡" + SEP + "ここは" + SEP + "かんせいこんすい\tここは|肝性昏睡\n",
-                rows(6, 192, 0).convertTrainingLine("ここは" + SEP + "かんせいこんすい\tここは|肝性昏睡"));
+                rows(6, 192).convertTrainingLine("ここは" + SEP + "かんせいこんすい\tここは|肝性昏睡"));
     }
 
     @Test
     void rowWithoutDictionaryWordKeepsItsForm() {
         assertEquals("あいう" + SEP + "えお\tあいう|えお\n",
-                rows(6, 192, 0).convertTrainingLine("あいう" + SEP + "えお\tあいう|えお"));
+                rows(6, 192).convertTrainingLine("あいう" + SEP + "えお\tあいう|えお"));
     }
 
     @Test
     void rowThatTheHintsMakeTooLongKeepsItsForm() {
         String line = "ここここここここここここここここここここ" + SEP + "かんせいこんすい\tx";
-        assertEquals(line + "\n", rows(6, 20, 0).convertLine(line));
+        assertEquals(line + "\n", rows(6, 20).convertLine(line));
     }
 
     @Test
-    void historyHintIsGivenToTheTrainingRowOnly() {
+    void noHintLikeAUserChoiceIsEverMade() {
         String line = SEP + "かんじをかく\t漢字を|書く";
-        assertEquals("かんじをかく~漢字を描く" + SEP + SEP + "かんじをかく\t漢字を|書く\n",
-                rows(6, 192, 100).convertTrainingLine(line));
-        assertEquals(line + "\n", rows(6, 192, 100).convertLine(line));
+        assertEquals(line + "\n", rows(6, 192).convertTrainingLine(line));
+        assertEquals(line + "\n", rows(6, 192).convertLine(line));
+        String hinted = rows(6, 192).convertTrainingLine("ここは" + SEP + "かんせいこんすい\tここは|肝性昏睡");
+        assertFalse(hinted.contains("~"));
     }
 
     @Test
     void rowWithoutTabIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> rows(6, 192, 0).convertLine("no tab"));
+        assertThrows(IllegalArgumentException.class, () -> rows(6, 192).convertLine("no tab"));
     }
 
     @Test
@@ -78,9 +76,9 @@ class HintRowsTest {
         Path source = dir.resolve("in.tsv");
         Path out = dir.resolve("out.tsv");
         Files.writeString(source, in.toString(), StandardCharsets.UTF_8);
-        HintRows.Counts counts = rows(6, 192, 0).convertFile(source, out, true, 3);
+        HintRows.Counts counts = rows(6, 192).convertFile(source, out, true, 3);
         assertEquals(expected.toString(), Files.readString(out, StandardCharsets.UTF_8));
-        assertEquals(new HintRows.Counts(10_000, 3_334, 0), counts);
+        assertEquals(new HintRows.Counts(10_000, 3_334), counts);
     }
 
     @Test

@@ -113,9 +113,6 @@ public final class Strategy2 {
     /** The longest source, in characters; the same as the {@code max-len} of {@link TrainingSettings#SHARED}. */
     public static final int HINT_MAX_LEN = 192;
 
-    /** The share of the training rows, in percent, that get hints like the user's choices. */
-    public static final int HINT_HISTORY_PERCENT = 60;
-
     /** The number of threads that make hints, few enough for a job of 32 CPUs. */
     public static final int HINT_WORKERS = 24;
 
@@ -571,9 +568,8 @@ public final class Strategy2 {
     }
 
     /**
-     * Step 8, hint data: puts dictionary hints in front of the sources of the context data. The training data and
-     * the training-loss data get hints like the user's choices for {@link #HINT_HISTORY_PERCENT} percent of the rows;
-     * the context data of test-A and test-B get dictionary hints only. The files written are those of
+     * Step 8, hint data: puts dictionary hints in front of the sources of the context data. All four sets get
+     * dictionary hints only. The files written are those of
      * {@link Strategy2DataLayout#hint(Purpose)}, {@link Strategy2DataLayout#hintTestA()} and
      * {@link Strategy2DataLayout#hintTestB()}; the input files are not changed.
      *
@@ -583,10 +579,9 @@ public final class Strategy2 {
      */
     public static List<HintRows.Counts> hintData(Strategy2DataLayout layout) throws IOException {
         HintRows training = new HintRows(HintRows.loadHardWords(layout.hardWords(), HINT_FEWEST_CHARS),
-                HINT_SHORTEST, HINT_MOST, HINT_MAX_LEN, 0, HintRows.loadHistoryTable(layout.commonWords()),
-                HINT_HISTORY_PERCENT);
+                HINT_SHORTEST, HINT_MOST, HINT_MAX_LEN, 0);
         HintRows test = new HintRows(HintRows.loadHardWords(layout.hardWords(), HINT_FEWEST_CHARS),
-                HINT_SHORTEST, HINT_MOST, HINT_MAX_LEN, 0, Map.of(), 0);
+                HINT_SHORTEST, HINT_MOST, HINT_MAX_LEN, 0);
         Files.createDirectories(layout.hint(Purpose.TRAIN).getParent());
         List<HintRows.Counts> counts = new ArrayList<>();
         counts.add(training.convertFile(layout.context(Purpose.TRAIN), layout.hint(Purpose.TRAIN), true, HINT_WORKERS));

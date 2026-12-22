@@ -86,8 +86,7 @@ public final class StrategyMain {
             List<HintRows.Counts> counts = Strategy2.hintData(new Strategy2DataLayout(Path.of(args[1])));
             String[] names = {"training", "training-loss", "test-A", "test-B"};
             for (int i = 0; i < names.length; i++) {
-                out.println(names[i] + ": rows=" + counts.get(i).rows() + " hinted=" + counts.get(i).hintedRows()
-                        + " with-choices=" + counts.get(i).historyRows());
+                out.println(names[i] + ": rows=" + counts.get(i).rows() + " hinted=" + counts.get(i).hintedRows());
             }
             return 0;
         }
