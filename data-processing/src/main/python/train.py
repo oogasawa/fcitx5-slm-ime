@@ -15,6 +15,10 @@ GPUs (each GPU takes batch-size / GPUs rows), and the learning rate schedule has
 GPU, so a model trained on several GPUs can be compared with one trained on one. Only the first process prints and
 writes the checkpoints; they hold the same weights, under the same names, as those of a run on one GPU.
 Started without torchrun, the script runs on one GPU exactly as before.
+
+A batch that does not fit in the memory of the GPU: --accum-steps N computes the rows of one optimizer step in N parts
+and adds up their gradients before the step. --batch-size stays the rows of one optimizer step, so the number of steps
+and the learning rate schedule do not change. The validation rows are read in parts of the same size.
 """
 
 import os
@@ -120,6 +124,10 @@ def train(args: argparse.Namespace) -> None:
     else:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     rank_batch = args.batch_size // world_size
+    if args.accum_steps < 1 or rank_batch % args.accum_steps != 0:
+        raise SystemExit(f"the {rank_batch} rows of one step on one GPU cannot be divided into "
+                         f"--accum-steps {args.accum_steps} parts")
+    part_rows = rank_batch // args.accum_steps
 
     def log(msg: str) -> None:
         if main_process:
@@ -169,7 +177,7 @@ def train(args: argparse.Namespace) -> None:
     valid_sampler = DistributedSampler(valid_ds, shuffle=False) if distributed else None
     train_loader = DataLoader(train_ds, batch_size=rank_batch, shuffle=train_sampler is None, sampler=train_sampler,
                               collate_fn=collate_fn, num_workers=args.num_workers, pin_memory=True)
-    valid_loader = DataLoader(valid_ds, batch_size=rank_batch, shuffle=False, sampler=valid_sampler,
+    valid_loader = DataLoader(valid_ds, batch_size=part_rows, shuffle=False, sampler=valid_sampler,
                               collate_fn=collate_fn, num_workers=args.num_workers, pin_memory=True)
 
     # Model
@@ -196,6 +204,9 @@ def train(args: argparse.Namespace) -> None:
         pct_start=0.05,
     )
     criterion = nn.CrossEntropyLoss(ignore_index=PAD_ID)
+    # Training divides the sum over the parts of a step by the tokens of the whole step: the mean over the step, however
+    # it is divided (the parts differ in their numbers of tokens, so their means must not simply be averaged)
+    criterion_sum = nn.CrossEntropyLoss(ignore_index=PAD_ID, reduction="sum")
 
     best_valid_loss = float("inf")
     start_epoch = 1
@@ -231,26 +242,31 @@ def train(args: argparse.Namespace) -> None:
         total_loss = 0.0
         t0 = time.time()
         for step, (src, tgt) in enumerate(train_loader, 1):
-            src = src.to(device)
-            tgt = tgt.to(device)
-
-            # Teacher forcing: decoder input = tgt[:-1], target = tgt[1:]
-            tgt_in = tgt[:, :-1]
-            tgt_out = tgt[:, 1:]
-
-            with torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=use_amp):
-                logits = model(src, tgt_in)  # (B, T-1, V)
-            loss = criterion(logits.float().reshape(-1, tokenizer.vocab_size), tgt_out.reshape(-1))
-
+            step_tokens = (tgt[:, 1:] != PAD_ID).sum().item()
             optimizer.zero_grad()
-            loss.backward()
+            step_loss = 0.0
+            for part_src, part_tgt in zip(src.split(part_rows), tgt.split(part_rows)):
+                # Each part is cut to its own longest row (the padding is masked, so the result is the same)
+                part_src = part_src[:, :(part_src != PAD_ID).sum(1).max()].to(device)
+                part_tgt = part_tgt[:, :(part_tgt != PAD_ID).sum(1).max()].to(device)
+                # Teacher forcing: decoder input = tgt[:-1], target = tgt[1:]
+                tgt_in = part_tgt[:, :-1]
+                tgt_out = part_tgt[:, 1:]
+
+                with torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=use_amp):
+                    logits = model(part_src, tgt_in)  # (B, T-1, V)
+                loss = criterion_sum(logits.float().reshape(-1, tokenizer.vocab_size),
+                                     tgt_out.reshape(-1)) / step_tokens
+                loss.backward()
+                step_loss += loss.item()
+
             grad_norm = nn.utils.clip_grad_norm_(model.parameters(), 1.0)  # the norm before clipping
             optimizer.step()
             scheduler.step()
 
-            total_loss += loss.item()
+            total_loss += step_loss
             if diag is not None:
-                diag.write(f"{epoch}\t{step}\t{loss.item():.6f}\t{grad_norm.item():.6f}\t"
+                diag.write(f"{epoch}\t{step}\t{step_loss:.6f}\t{grad_norm.item():.6f}\t"
                            f"{scheduler.get_last_lr()[0]:.6e}\n")
                 if step % 50 == 0:
                     diag.flush()
@@ -367,6 +383,9 @@ def parse_args() -> argparse.Namespace:
                         "absolute (default: %(default)s)")
     p.add_argument("--epochs", type=int, default=20)
     p.add_argument("--batch-size", type=int, default=512)
+    p.add_argument("--accum-steps", type=int, default=1,
+                   help="compute the rows of one optimizer step in this many parts and add up the gradients "
+                        "(default: %(default)s)")
     p.add_argument("--amp", choices=["none", "bf16", "tf32"], default="bf16",
                    help="bf16: the forward pass runs in bfloat16 autocast; the loss, the weights and the optimizer stay float32")
     p.add_argument("--max-steps", type=int, default=0,
