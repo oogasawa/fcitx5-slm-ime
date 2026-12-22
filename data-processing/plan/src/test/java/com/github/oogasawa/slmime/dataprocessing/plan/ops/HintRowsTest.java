@@ -97,22 +97,32 @@ class HintRowsTest {
     }
 
     @Test
-    void aboutOneTenthOfTheHintedRowsGetOneWrongHomophone() {
-        HintRows rows = HintRows.answerAware(HOMOPHONES, 5, 10, 192, 10);
-        int hinted = 0;
+    void aboutOneTenthOfTheHintedRowsGetOneWrongHintThatTheAnswerDoesNotHave() {
+        HintRows rows = HintRows.answerAware(WORDS, 5, 10, 192, 10);
         int wrong = 0;
         for (int i = 0; i < 5_000; i++) {
-            String converted = rows.convertTrainingLine("文" + i + SEP + "いでんけん\t文" + i + "|遺伝研");
-            String head = converted.substring(0, converted.indexOf(SEP));
-            hinted++;
-            assertTrue(head.contains("いでんけん=遺伝研"), head);
-            if (head.contains("遺伝兼")) {
-                wrong++;
-                assertTrue(head.contains("いでんけん=遺伝兼"), head);
+            String answer = "文" + i + "遺伝研と完成";
+            String converted = rows.convertTrainingLine(
+                    "文" + i + SEP + "いでんけんとかんせいこんすい\t文" + i + "|遺伝研|と|完成");
+            List<String> hints = List.of(converted.substring(0, converted.indexOf(SEP)).split(" "));
+            assertTrue(hints.contains("いでんけん=遺伝研"), converted);
+            for (String hint : hints) {
+                String word = hint.substring(hint.indexOf('=') + 1);
+                if (!answer.contains(word)) {
+                    assertEquals("かんせいこんすい=肝性昏睡", hint);
+                    assertEquals(2, hints.size());
+                    wrong++;
+                }
             }
         }
-        assertEquals(5_000, hinted);
         assertTrue(wrong > 400 && wrong < 600, "wrong hints: " + wrong);
+    }
+
+    @Test
+    void wrongHintStaysWithinTheMostHints() {
+        HintRows rows = HintRows.answerAware(WORDS, 5, 1, 192, 100);
+        String converted = rows.convertTrainingLine(SEP + "いでんけんとかんせいこんすい\t遺伝研|と|完成");
+        assertEquals(1, converted.substring(0, converted.indexOf(SEP)).split(" ").length, converted);
     }
 
     @Test

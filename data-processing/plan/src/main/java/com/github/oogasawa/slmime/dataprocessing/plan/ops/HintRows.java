@@ -91,26 +91,20 @@ public final class HintRows {
     }
 
     /**
-     * Adds to the hints one wrong hint, for the share {@code wrongPercent} of the rows: another word with the reading
-     * of one of the hints, which the answer does not have. The row, the hint and the place of the wrong one are chosen
-     * by the checksum of the source, the same ones every time.
+     * Adds to the hints one wrong hint, for the share {@code wrongPercent} of the rows: a word of the dictionary whose
+     * reading is a stretch of the typed reading, as the engine would offer it, and which the answer does not have. A
+     * chosen row without such a word stays as it is. The row, the word and its place are chosen by the checksum of the
+     * source, the same ones every time. The row keeps at most {@code most} hints: the last right one makes room.
      */
-    private void addWrongHint(List<Hint> found, String answer, long key) {
+    private void addWrongHint(List<Hint> found, int[] reading, String answer, long key) {
         if (key % 100 >= wrongPercent) {
             return;
         }
-        long pick = key / 100;
-        List<Hint> wrong = new ArrayList<>();
-        for (Hint h : found) {
-            for (String word : words.get(h.reading())) {
-                if (!answer.contains(word)) {
-                    wrong.add(new Hint(h.reading(), word, DICTIONARY_MARK));
-                }
-            }
-        }
+        List<Hint> wrong = wrongCandidates(reading, answer);
         if (wrong.isEmpty()) {
             return;
         }
+        long pick = key / 100;
         if (found.size() >= most) {
             found.remove(found.size() - 1);
         }
@@ -121,15 +115,16 @@ public final class HintRows {
      * Makes the converter of the rows of strategy 1 for version 4. Its training rows get the words of the dictionary
      * whose reading is in the typed reading <em>and</em> that the answer has (the answer without the {@code |} marks),
      * so that the model learns to believe the hints it is given, as a user's dictionary is small and its words are
-     * meant. For the share {@code wrongPercent} of the rows that have a hint, one wrong hint is added: another word of
-     * the dictionary with the reading of a right hint, which the answer does not have. The rows of the test data
+     * meant. Of the rows that have a hint, the share {@code wrongPercent} is chosen to get one wrong hint: a word of
+     * the dictionary whose reading is in the typed reading and which the answer does not have. Only the chosen rows
+     * that have such a word get one, so the share of the rows with a wrong hint is smaller. The rows of the test data
      * ({@link #convertLine}) know no answer, and get the hints of the engine.
      *
      * @param words        the words of the dictionary by reading, from {@link #loadHardWords(Path, int)}
      * @param shortest     the shortest reading of a hint, in kana
      * @param most         the most hints in a row, wrong one included
      * @param maxLen       the longest source, in characters
-     * @param wrongPercent the share of the hinted training rows, in percent, that get a wrong hint
+     * @param wrongPercent the share of the hinted training rows, in percent, chosen to get a wrong hint
      * @return the converter
      */
     public static HintRows answerAware(Map<String, List<String>> words, int shortest, int most, int maxLen,
@@ -341,7 +336,7 @@ public final class HintRows {
         List<Hint> found = new ArrayList<>();
         found.addAll(hints(reading.codePoints().toArray(), answer));
         if (answer != null && !found.isEmpty()) {
-            addWrongHint(found, answer, crc32(source));
+            addWrongHint(found, reading.codePoints().toArray(), answer, crc32(source));
         }
         if (found.isEmpty()) {
             return source;
@@ -362,6 +357,25 @@ public final class HintRows {
         int[] c = context.codePoints().toArray();
         int start = Math.max(0, c.length - room);
         return head + sub(c, start, c.length) + SEP + reading;
+    }
+
+    /**
+     * The hints of every word of the dictionary whose reading is a stretch of the typed reading and which the answer
+     * does not have, each word once, the longest readings first.
+     */
+    private List<Hint> wrongCandidates(int[] reading, String answer) {
+        Map<String, Hint> wrong = new LinkedHashMap<>();
+        for (int n : lengths) {
+            for (int i = 0; i + n <= reading.length; i++) {
+                String key = sub(reading, i, i + n);
+                for (String word : words.getOrDefault(key, List.of())) {
+                    if (!answer.contains(word)) {
+                        wrong.putIfAbsent(word, new Hint(key, word, DICTIONARY_MARK));
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(wrong.values());
     }
 
     /**

@@ -16,9 +16,10 @@ import java.util.logging.Logger;
  * The model {@value #RUN_NAME} of strategy 1: the data of {@code strategy1-v2} with dictionary hints, trained on the
  * GPU of one computer (a RTX 4080 of 16 GB) with the hints of the engine of version 4.
  *
- * <p>The hints are those of {@link HintRows#answerAware}: the words of the dictionary that the answer has, and for a
- * tenth of the hinted rows one wrong homophone, so that the model learns to believe a hint it is given. The limits
- * are those of the engine: a reading of at least 5 kana, a word of at least 3 characters, at most 10 hints.</p>
+ * <p>The hints are those of {@link HintRows#answerAware}: the words of the dictionary that the answer has, and for
+ * about a tenth of the hinted rows one wrong word that the engine would offer for the reading and the answer does not
+ * have, so that the model learns not to believe every hint it is given. The limits are those of the engine: a reading
+ * of at least 5 kana, a word of at least 3 characters, at most 10 hints.</p>
  *
  * <p>The files are kept under a root such as {@code ~/kkime_termdict}: the input {@code strategy1/train.tsv},
  * {@code strategy1/valid.tsv} and {@code strategy1/tokenizer.json}, the dictionary
@@ -42,8 +43,11 @@ public final class Strategy1Hint {
     /** The longest source, in characters; the same as the {@code max-len} of {@link TrainingSettings#SHARED}. */
     public static final int MAX_LEN = 192;
 
-    /** The share of the hinted rows, in percent, that get one wrong hint. */
-    public static final int WRONG_PERCENT = 10;
+    /**
+     * The share of the hinted rows, in percent, chosen to get one wrong hint. About a quarter of the hinted rows of
+     * {@code strategy1-v2} have a word to give (26.11% of the training rows), so about a tenth of them get one.
+     */
+    public static final int WRONG_PERCENT = 38;
 
     /** The number of threads that make hints; the computer has 16 cores and is used by others. */
     public static final int WORKERS = 8;
