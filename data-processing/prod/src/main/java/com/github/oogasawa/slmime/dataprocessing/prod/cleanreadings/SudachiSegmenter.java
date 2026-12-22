@@ -17,9 +17,12 @@ import java.util.List;
  */
 public final class SudachiSegmenter implements Segmenter, AutoCloseable {
 
+    /** The system dictionary, closed by {@link #close()}. */
     private final Dictionary dictionary;
+    /** The segmenter that this object delegates to. */
     private final Segmenter segmenter;
 
+    /** Makes a segmenter on a loaded dictionary. */
     private SudachiSegmenter(Dictionary dictionary) {
         this.dictionary = dictionary;
         this.segmenter = new Recovering(dictionary);
@@ -27,8 +30,15 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
 
     /** Loads the system dictionary once; call {@link #newSegmenter()} per thread. */
     public static final class Loaded implements AutoCloseable {
+        /** The loaded system dictionary. */
         private final Dictionary dictionary;
 
+        /**
+         * Loads the system dictionary.
+         *
+         * @param systemDict the {@code system.dic} file
+         * @throws IOException if the dictionary cannot be read
+         */
         public Loaded(Path systemDict) throws IOException {
             Config config = Config.defaultConfig().systemDictionary(systemDict);
             this.dictionary = new DictionaryFactory().create(config);
@@ -54,9 +64,12 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
      * ("EOS isn't connected to BOS", e.g. on "( ˘ω˘ )") and gives wrong words for the next sentence.
      */
     private static final class Recovering implements Segmenter {
+        /** The dictionary the tokenizer is made from. */
         private final Dictionary dictionary;
+        /** The current tokenizer. */
         private Tokenizer tokenizer;
 
+        /** Makes a segmenter with a fresh tokenizer of the dictionary. */
         Recovering(Dictionary dictionary) {
             this.dictionary = dictionary;
             this.tokenizer = dictionary.create();
@@ -73,6 +86,7 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
         }
     }
 
+    /** Converts Sudachi morphemes to {@link Token}s. */
     private static List<Token> convert(List<Morpheme> morphemes) {
         List<Token> tokens = new ArrayList<>(morphemes.size());
         for (Morpheme m : morphemes) {
@@ -81,6 +95,13 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
         return tokens;
     }
 
+    /**
+     * Loads a system dictionary and makes a segmenter that closes it when closed.
+     *
+     * @param systemDict the {@code system.dic} file
+     * @return the segmenter
+     * @throws IOException if the dictionary cannot be read
+     */
     public static SudachiSegmenter open(Path systemDict) throws IOException {
         return new SudachiSegmenter(new Loaded(systemDict).dictionary);
     }

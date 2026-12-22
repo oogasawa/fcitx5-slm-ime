@@ -18,18 +18,21 @@ import java.util.regex.Pattern;
 public final class Comparison {
     private Comparison() {}
 
-    /** Converts a string of kana. */
+    /** Converts a string of kana (one engine). */
     @FunctionalInterface
     public interface Converter {
         String convert(String kana) throws IOException;
     }
 
+    /** Matches a run of kana and kana punctuation. */
     static final Pattern KANA_RUN = Pattern.compile("[ぁ-ゖー、。・「」『』（）！？…゛゜]+");
+    /** Separator between context and reading inside a with-context source. */
     static final String SEP_CHAR = "\u001f";
 
     /** One piece of a source: kana or other. */
     record Run(boolean kana, String text) {}
 
+    /** Splits the source into alternating kana and non-kana runs. */
     static List<Run> runs(String source) {
         List<Run> out = new ArrayList<>();
         int position = 0;
@@ -47,6 +50,7 @@ public final class Comparison {
         return out;
     }
 
+    /** Converts only the kana runs with the converter and keeps the other text as it is. */
     static String convertByRuns(String source, Converter convertKana) throws IOException {
         StringBuilder b = new StringBuilder();
         for (Run r : runs(source)) {
@@ -55,6 +59,7 @@ public final class Comparison {
         return b.toString();
     }
 
+    /** NFKC-normalises the text and folds the quote, comma, period and tilde variants to one form. */
     static String fold(String text) {
         String n = Normalizer.normalize(text, Normalizer.Form.NFKC);
         StringBuilder b = new StringBuilder(n.length());
@@ -75,10 +80,12 @@ public final class Comparison {
     /** One compared sentence: is the source pure kana, the reference and the system output. */
     record Row(boolean pure, String reference, String output) {}
 
+    /** Selects the rows that go into one summary column. */
     interface RowFilter {
         boolean keep(Row r);
     }
 
+    /** One summary line: CER and exact-match rate for all, kana-only and other rows. */
     static String summarise(String name, List<Row> rows, boolean normalise) {
         String[] labels = {"all", "kana only", "with other chars"};
         RowFilter[] keeps = {r -> true, Row::pure, r -> !r.pure()};
@@ -185,9 +192,10 @@ public final class Comparison {
         return 0;
     }
 
-    /** One hypotheses table of compare_cut.py. */
+    /** One hypotheses table of compare_cut.py: the lookup key is the source, the reading or SEP_CHAR + reading. */
     record Hypotheses(String name, String kind, Map<String, String> table) {}
 
+    /** Loads {@code name=file[:reading|:empty]}; the suffix selects the key kind (default: whole source). */
     static Hypotheses loadHypotheses(String spec) throws IOException {
         String[] nr = Py.split2(spec, "=");
         String name = nr[0];

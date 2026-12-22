@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Runs {@link EngineEvaluation} from the command line. Two forms:
+ * Runs {@link EngineEvaluation} from the command line. Three forms:
  * <ul>
  * <li>{@code engine --system NAME --weights W --tokenizer T --conversion-dump BIN --benchmark NAME --source FILE
  * --out-dir DIR [--count N | --per-band N] [--max-source-len N] [--shards K]}</li>

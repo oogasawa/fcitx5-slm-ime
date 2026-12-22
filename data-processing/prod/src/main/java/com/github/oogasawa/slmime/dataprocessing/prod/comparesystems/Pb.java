@@ -13,6 +13,7 @@ import java.util.Map;
 final class Pb {
     private Pb() {}
 
+    /** Encodes a non-negative or unsigned 64-bit value as a protobuf varint. */
     static byte[] varintEncode(long v) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         while (true) {
@@ -31,6 +32,7 @@ final class Pb {
     /** Result of a varint read: the value and the position after it. */
     record Varint(long value, int pos) {}
 
+    /** Decodes the varint that starts at {@code pos}. */
     static Varint varintDecode(byte[] data, int pos) {
         long result = 0;
         int shift = 0;
@@ -54,18 +56,22 @@ final class Pb {
         return out.toByteArray();
     }
 
+    /** Encodes a field: its tag (number and wire type) followed by the payload. */
     static byte[] field(int fieldNumber, int wireType, byte[] payload) {
         return cat(varintEncode(((long) fieldNumber << 3) | wireType), payload);
     }
 
+    /** Encodes a varint field. */
     static byte[] varint(int fieldNumber, long value) {
         return field(fieldNumber, 0, varintEncode(value));
     }
 
+    /** Encodes a length-delimited field. */
     static byte[] bytes(int fieldNumber, byte[] data) {
         return field(fieldNumber, 2, cat(varintEncode(data.length), data));
     }
 
+    /** Encodes an embedded message as a length-delimited field. */
     static byte[] submsg(int fieldNumber, byte[] msg) {
         return bytes(fieldNumber, msg);
     }

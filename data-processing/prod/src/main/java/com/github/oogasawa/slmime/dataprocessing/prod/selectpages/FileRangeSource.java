@@ -7,12 +7,20 @@ import java.nio.file.Path;
 /** A local file read by byte ranges. */
 public final class FileRangeSource implements RangeSource {
 
+    /** The open file. */
     private final RandomAccessFile file;
 
+    /**
+     * Opens the file for reading.
+     *
+     * @param path the file to read
+     * @throws IOException if the file cannot be opened
+     */
     public FileRangeSource(Path path) throws IOException {
         this.file = new RandomAccessFile(path.toFile(), "r");
     }
 
+    /** Returns the size of the file; an I/O failure is rethrown as {@link IllegalStateException}. */
     @Override
     public long length() {
         try {
@@ -22,6 +30,7 @@ public final class FileRangeSource implements RangeSource {
         }
     }
 
+    /** Reads exactly {@code len} bytes from {@code offset}; fails with an I/O error if the file is shorter. */
     @Override
     public byte[] read(long offset, int len) throws IOException {
         byte[] b = new byte[len];
@@ -30,6 +39,7 @@ public final class FileRangeSource implements RangeSource {
         return b;
     }
 
+    /** Closes the file. */
     @Override
     public void close() throws IOException {
         file.close();

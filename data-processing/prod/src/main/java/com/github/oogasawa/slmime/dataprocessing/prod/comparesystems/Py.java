@@ -46,7 +46,7 @@ public final class Py {
         return lines;
     }
 
-    /** Python's {@code str.split(sep, 1)} that must give two parts (the unpacking {@code a, b = ...} fails otherwise). */
+    /** Python's {@code str.split(sep, 1)}; throws unless it gives two parts (as the unpacking {@code a, b = ...}). */
     static String[] split2(String line, String sep) {
         int i = line.indexOf(sep);
         if (i < 0) {
@@ -75,10 +75,12 @@ public final class Py {
         return s.substring(b, e);
     }
 
+    /** The code points of the string. */
     static int[] cps(String s) {
         return s.codePoints().toArray();
     }
 
+    /** Python's {@code len(s)}: the number of code points. */
     static int len(String s) {
         return s.codePointCount(0, s.length());
     }
@@ -128,7 +130,7 @@ public final class Py {
         return (double) dp[n] / (double) n;
     }
 
-    /** The {@code edit_distance} of compare_systems.py. */
+    /** The {@code edit_distance} of compare_systems.py: Levenshtein distance over code points. */
     public static int editDistance(String a, String b) {
         int[] x = cps(a);
         int[] y = cps(b);

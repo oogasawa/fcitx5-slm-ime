@@ -22,13 +22,22 @@ public final class ReadingCleaner {
 
     /** One replaced reading: chunk, row, bunsetsu, old reading, new reading, kanji. */
     public record Change(String chunk, int row, int bunsetsu, String oldReading, String newReading, String text) {
+        /**
+         * Formats the change as one tab-separated line.
+         *
+         * @return the line, ending with a newline
+         */
         public String line() {
             return String.join("\t", chunk, Integer.toString(row), Integer.toString(bunsetsu), oldReading,
                     newReading, text) + "\n";
         }
     }
 
-    /** The counts of one chunk, in the key order of the Python dict. */
+    /**
+     * Makes the counts of one chunk, all zero, in the key order of the Python dict.
+     *
+     * @return the counts
+     */
     public static Map<String, Long> newCounts() {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (String key : List.of("rows", "bunsetsu", "ng", "fixed", "rows_changed", "rows_skipped")) {
@@ -37,19 +46,31 @@ public final class ReadingCleaner {
         return counts;
     }
 
+    /** The outcome of cleaning one file: its counts and the readings that were replaced. */
     public record Result(Map<String, Long> counts, List<Change> changes) {
     }
 
+    /** The readings of each kanji code point. */
     private final Map<Integer, Set<Reading>> readings;
+    /** The readings of each word. */
     private final Map<String, Set<String>> words;
+    /** The analyzer that gives the second opinion on a reading. */
     private final Segmenter segmenter;
 
+    /**
+     * Makes a cleaner.
+     *
+     * @param readings  the readings of each kanji
+     * @param words     the readings of each word
+     * @param segmenter the morphological analyzer
+     */
     public ReadingCleaner(Map<Integer, Set<Reading>> readings, Map<String, Set<String>> words, Segmenter segmenter) {
         this.readings = readings;
         this.words = words;
         this.segmenter = segmenter;
     }
 
+    /** Whether the reading can be made from the text, by the tables of this cleaner. */
     private boolean readable(String text, String reading) {
         return Checker.readable(text, reading, readings, words);
     }
@@ -124,7 +145,7 @@ public final class ReadingCleaner {
         return result;
     }
 
-    /** Python text-mode reading: UTF-8 (strict), universal newlines; lines keep a trailing "\n". */
+    /** Reads the lines of a file as Python's text mode does: strict UTF-8, universal newlines; lines keep "\n". */
     static List<String> readLines(Path path) throws IOException {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
@@ -146,6 +167,7 @@ public final class ReadingCleaner {
         return lines;
     }
 
+    /** Python's {@code str.split(sep)} for a one-character separator. */
     private static List<String> split(String s, char separator) {
         List<String> parts = new ArrayList<>();
         int from = 0;
@@ -160,7 +182,15 @@ public final class ReadingCleaner {
         }
     }
 
-    /** clean_readings.clean_file: reads {@code path}, writes {@code outPath} (UTF-8, "\n"). */
+    /**
+     * clean_readings.clean_file: reads {@code path}, writes {@code outPath} (UTF-8, "\n").
+     *
+     * @param path    the pairs file to clean
+     * @param outPath the file to write
+     * @param name    the chunk name given to each change
+     * @return the counts and the changes
+     * @throws IOException if a file cannot be read or written
+     */
     public Result cleanFile(Path path, Path outPath, String name) throws IOException {
         Map<String, Long> counts = newCounts();
         List<Change> changes = new ArrayList<>();

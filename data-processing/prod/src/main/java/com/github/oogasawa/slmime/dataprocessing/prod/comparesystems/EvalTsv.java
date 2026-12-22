@@ -20,15 +20,22 @@ public final class EvalTsv {
 
     /** The options of the argparse parsers of both programs. */
     public static final class Options {
+        /** Path of the input TSV (kana, tab, expected text); required. */
         public String tsv;
+        /** Maximum number of samples to convert; null or 0 means no limit. */
         public Integer limit;
+        /** Mozc socket path (only parsed for the Mozc program); null if not given. */
         public String socket;
+        /** File that gets the per-pair results (kana, reference, hypothesis, CER); null for none. */
         public String output;
         /** File that gets the wall-clock milliseconds of every conversion, one line per sample (optional). */
         public String msOut;
     }
 
-    /** Parses {@code tsv [--limit N] [--output F] [--socket S]} like argparse (also {@code --opt=value}, unique prefixes). */
+    /**
+     * Parses {@code tsv [--limit N] [--output F] [--ms-out F] [--socket S]} like argparse (also
+     * {@code --opt=value} and unique prefixes). {@code --socket} is accepted only when {@code withSocket} is true.
+     */
     public static Options parse(String[] args, boolean withSocket) {
         List<String> longs = new ArrayList<>(List.of("--limit", "--output", "--ms-out"));
         if (withSocket) {
@@ -101,6 +108,7 @@ public final class EvalTsv {
         void run() throws IOException;
     }
 
+    /** One converted sample with its character error rate. */
     private record Sample(String kana, String expected, String hypothesis, double cer) {}
 
     /** The loop and report shared by both programs. Returns the exit status. */
@@ -142,6 +150,7 @@ public final class EvalTsv {
         return report(o, totalCer, exact, n, rows, out, err);
     }
 
+    /** Prints the summary (and writes the per-pair file); returns 1 if there were no samples, else 0. */
     private static int report(Options o, double totalCer, int exact, int n, List<Sample> rows, PrintStream out,
             PrintStream err) throws IOException {
         if (n == 0) {

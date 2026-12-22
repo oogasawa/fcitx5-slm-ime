@@ -29,13 +29,21 @@ public final class ContextDataBuilder {
 
     /** The options of the Python program, with the same defaults. */
     public static final class Options {
+        /** The percentage of chunks assigned to the valid split. */
         public int validPercent = 1;
+        /** The percentage of chunks assigned to the test split. */
         public int testPercent = 1;
+        /** The maximum number of characters of text before the cursor; 0 writes plain reading/kanji rows. */
         public int contextChars = 0;
+        /** The percentage of rows whose text before the cursor is deliberately left empty. */
         public int emptyPercent = 20;
+        /** The percentage of rows that also get a twin row stopping inside the kana tail of the last bunsetsu. */
         public int partialEndPercent = 0;
+        /** The percentage of rows that also get a twin row starting inside the kana tail of the bunsetsu before. */
         public int partialStartPercent = 0;
+        /** The chunk-name prefixes whose pages are separate documents (the text before the cursor resets per page). */
         public List<String> pageIsDocument = new ArrayList<>(List.of("fw_"));
+        /** If true, the katakana of the reading are converted to hiragana. */
         public boolean hiraganaSource = false;
     }
 
@@ -52,12 +60,26 @@ public final class ContextDataBuilder {
 
     private ContextDataBuilder() { }
 
+    /**
+     * Computes the CRC-32 of a string.
+     *
+     * @param s the string, taken as UTF-8
+     * @return the CRC-32 value
+     */
     public static long crc32(String s) {
         CRC32 c = new CRC32();
         c.update(s.getBytes(StandardCharsets.UTF_8));
         return c.getValue();
     }
 
+    /**
+     * Decides the split of a chunk from the CRC-32 of its name.
+     *
+     * @param chunkName    the chunk file name
+     * @param validPercent the percentage of chunks for the valid split
+     * @param testPercent  the percentage of chunks for the test split
+     * @return {@code valid}, {@code test} or {@code train}
+     */
     public static String splitOf(String chunkName, int validPercent, int testPercent) {
         long bucket = crc32(chunkName) % 100;
         if (bucket < validPercent) {
@@ -69,7 +91,7 @@ public final class ContextDataBuilder {
         return "train";
     }
 
-    /** Katakana written in hiragana. */
+    /** Converts the katakana of a text (ァ to ヶ) to hiragana and leaves other characters as they are. */
     public static String toHiragana(String text) {
         StringBuilder sb = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
@@ -114,7 +136,7 @@ public final class ContextDataBuilder {
         }
     }
 
-    /** Reads a file as Python's text mode does: strict UTF-8, and \r\n and \r become \n. */
+    /** Reads the lines of a file as Python's text mode does: strict UTF-8, and \r\n, \r and \n end a line. */
     static List<String> readLines(Path path) throws IOException {
         List<String> lines = new ArrayList<>();
         try (LineReader in = new LineReader(path)) {
@@ -248,7 +270,8 @@ public final class ContextDataBuilder {
     }
 
     /**
-     * {@code rows_of}: (reading with '|', kanji with '|', page, skip) in the order of the file.
+     * {@code rows_of}: the rows of a pairs file (reading with '|', kanji with '|', page, source, skip) in the order
+     * of the file; the heading line and the lines with no reading or no kanji text are left out.
      *
      * @param path the file
      * @return the rows
@@ -264,6 +287,7 @@ public final class ContextDataBuilder {
         return rows;
     }
 
+    /** Decides, from the chunk name and the row index, whether the text before the cursor is left empty. */
     static boolean keepsContextEmpty(String chunkName, int index, int emptyPercent) {
         return crc32(chunkName + ":" + index) % 100 < emptyPercent;
     }
@@ -279,6 +303,7 @@ public final class ContextDataBuilder {
         return new int[] {start, end};
     }
 
+    /** Returns true if the code points [from, to) are a non-empty run of hiragana or the long-vowel mark. */
     static boolean isHiragana(int[] text, int from, int to) {
         if (from >= to) {
             return false;
@@ -306,6 +331,7 @@ public final class ContextDataBuilder {
         return reading.length - from;
     }
 
+    /** Builds a string from the code points [from, to). */
     private static String str(int[] cps, int from, int to) {
         return new String(cps, from, to - from);
     }
@@ -345,6 +371,7 @@ public final class ContextDataBuilder {
         return s.substring(s.offsetByCodePoints(0, count - (int) n));
     }
 
+    /** Concatenates the parts [from, to) with no separator. */
     private static String join(List<String> parts, int from, int to) {
         StringBuilder sb = new StringBuilder();
         for (int i = from; i < to; i++) {
@@ -353,6 +380,7 @@ public final class ContextDataBuilder {
         return sb.toString();
     }
 
+    /** Concatenates the parts [from, to) with {@code |} between them. */
     private static String joinBar(List<String> parts, int from, int to) {
         return String.join("|", parts.subList(from, to));
     }
@@ -387,7 +415,16 @@ public final class ContextDataBuilder {
     /** The names of the three splits, in the order of their index. */
     private static final String[] SPLITS = {"train", "valid", "test"};
 
-    /** The {@code main()} of the Python program, without the argument parsing. */
+    /**
+     * The {@code main()} of the Python program, without the argument parsing: writes {@code train.tsv},
+     * {@code valid.tsv} and {@code test.tsv} from the {@code *_pairs.tsv} files of a directory.
+     *
+     * @param pairsDir the directory of the {@code *_pairs.tsv} files
+     * @param outDir   the directory to write the three split files to
+     * @param o        the options
+     * @param stdout   where the counts are printed
+     * @throws IOException if a file cannot be read or written
+     */
     public static void build(Path pairsDir, Path outDir, Options o, PrintStream stdout) throws IOException {
         Files.createDirectories(outDir);
         Counts counts = new Counts();

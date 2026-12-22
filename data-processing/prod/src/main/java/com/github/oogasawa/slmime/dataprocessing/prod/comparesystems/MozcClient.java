@@ -16,15 +16,23 @@ import java.util.Map;
  * request is raw protobuf followed by a write shutdown, the response is read until the server closes.
  */
 public final class MozcClient {
+    /** Mozc command type: create a session. */
     static final int CREATE_SESSION = 1;
+    /** Mozc command type: delete a session. */
     static final int DELETE_SESSION = 2;
+    /** Mozc command type: send a key event. */
     static final int SEND_KEY = 3;
+    /** Mozc command type: send a session command. */
     static final int SEND_COMMAND = 5;
+    /** Mozc special key code for the space key. */
     static final int SPACE = 4;
+    /** Number of bytes read per receive call (Mozc's IPC response size). */
     static final int IPC_RESPONSESIZE = 16 * 8192;
 
+    /** Socket path of the server; a leading NUL means the Linux abstract namespace. */
     private final String socketPath;
 
+    /** Creates a client for the mozc_server listening on the given socket path. */
     public MozcClient(String socketPath) {
         this.socketPath = socketPath;
     }
@@ -52,6 +60,7 @@ public final class MozcClient {
         throw new IllegalStateException("mozc_server socket not found. Is mozc_server running?");
     }
 
+    /** Sends one command on a fresh connection and returns the raw response. */
     byte[] call(byte[] command) throws IOException {
         int fd = Libc.socket();
         try {
@@ -64,17 +73,19 @@ public final class MozcClient {
         }
     }
 
+    /** Creates a Mozc session and returns its id (0 if the response has none). */
     public long createSession() throws IOException {
         byte[] resp = call(Pb.varint(1, CREATE_SESSION));
         Object id = Pb.first(Pb.decodeFields(resp), 1);
         return id == null ? 0 : (Long) id;
     }
 
+    /** Deletes the given Mozc session. */
     public void deleteSession(long sessionId) throws IOException {
         call(concat(Pb.varint(1, DELETE_SESSION), Pb.varint(2, sessionId)));
     }
 
-    /** Port of {@code send_key}. */
+    /** Port of {@code send_key}: sends a key (and/or special key) and returns the decoded output fields. */
     Map<Integer, List<Object>> sendKey(long sessionId, int keyCode, int specialKey) throws IOException {
         byte[] keyEvent = new byte[0];
         if (keyCode != 0) {
@@ -87,6 +98,7 @@ public final class MozcClient {
         return Pb.decodeFields(call(input));
     }
 
+    /** Strictly decodes a length-delimited field value as UTF-8. */
     private static String utf8(Object value) {
         try {
             return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
@@ -96,11 +108,15 @@ public final class MozcClient {
         }
     }
 
+    /** Python truthiness of a decoded field value: not null, not empty bytes, not zero. */
     private static boolean truthy(Object o) {
         return o != null && !(o instanceof byte[] b && b.length == 0) && !(o instanceof Long l && l == 0);
     }
 
-    /** Port of {@code convert_kana}. */
+    /**
+     * Port of {@code convert_kana}: types the kana, presses space and returns the committed result, else the joined
+     * preedit segments, else the input kana unchanged.
+     */
     public String convertKana(long sessionId, String kana) throws IOException {
         for (int cp : Py.cps(kana)) {
             sendKey(sessionId, cp, 0);
@@ -132,7 +148,7 @@ public final class MozcClient {
         return kana;
     }
 
-    /** Port of {@code reset_session}. */
+    /** Port of {@code reset_session}: sends the session command that clears the session's state. */
     public void resetSession(long sessionId) throws IOException {
         byte[] sessionCmd = Pb.varint(1, 1);
         call(concat(Pb.varint(1, SEND_COMMAND), Pb.varint(2, sessionId), Pb.submsg(4, sessionCmd)));

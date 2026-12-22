@@ -20,7 +20,8 @@ public final class AccuracyByLengthOp implements Operation {
     @Override public String name() { return "accuracy-by-length"; }
 
     @Override public String usage() {
-        return "PER_SENTENCE.tsv [--fold]  reads the per-sentence tsv of compare_cut, writes the table by reading length to stdout";
+        return "PER_SENTENCE.tsv [--fold]  reads the per-sentence tsv of compare_cut,"
+                + " writes the table by reading length to stdout";
     }
 
     @Override
@@ -39,6 +40,13 @@ public final class AccuracyByLengthOp implements Operation {
         return ReadingBands.places(reference, output);
     }
 
+    /**
+     * Reads the per-sentence table and prints the table by reading length to {@code out}.
+     *
+     * @param args {@code PER_SENTENCE.tsv [--fold]}
+     * @param out  receives the table
+     * @throws IOException when the file cannot be read
+     */
     public void run(String[] args, PrintStream out) throws IOException {
         // Python: sys.argv[1] raises IndexError when absent
         if (args.length < 1) throw new IllegalArgumentException("missing PER_SENTENCE.tsv");

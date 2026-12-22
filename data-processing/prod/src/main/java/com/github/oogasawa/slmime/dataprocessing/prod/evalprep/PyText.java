@@ -23,6 +23,13 @@ public final class PyText {
     private PyText() {
     }
 
+    /**
+     * Compares two strings by code point, as Python compares {@code str}.
+     *
+     * @param a the first string
+     * @param b the second string
+     * @return a negative, zero or positive number as {@code a} is before, equal to or after {@code b}
+     */
     public static int compareCodePoints(String a, String b) {
         int i = 0;
         int j = 0;
@@ -38,7 +45,12 @@ public final class PyText {
         return Integer.compare(a.length() - i, b.length() - j);
     }
 
-    /** Python's {@code line.rstrip("\n")}. */
+    /**
+     * Python's {@code line.rstrip("\n")}.
+     *
+     * @param s the string
+     * @return the string without its trailing newlines
+     */
     public static String rstripNewlines(String s) {
         int end = s.length();
         while (end > 0 && s.charAt(end - 1) == '\n') {
@@ -67,6 +79,7 @@ public final class PyText {
     public static final class Lines implements AutoCloseable {
         private final BufferedReader reader;
 
+        /** Wraps a reader; closing this object closes the reader. */
         Lines(BufferedReader reader) {
             this.reader = reader;
         }

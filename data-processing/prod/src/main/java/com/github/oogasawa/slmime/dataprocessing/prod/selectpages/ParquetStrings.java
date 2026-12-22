@@ -27,9 +27,17 @@ import org.apache.parquet.format.Util;
  */
 public final class ParquetStrings {
 
+    /** The file, read by byte ranges. */
     private final RangeSource source;
+    /** The footer of the file. */
     private final FileMetaData meta;
 
+    /**
+     * Reads the footer of the file.
+     *
+     * @param source the Parquet file
+     * @throws IOException if the file is not a Parquet file or its footer cannot be read
+     */
     public ParquetStrings(RangeSource source) throws IOException {
         this.source = source;
         long size = source.length();
@@ -56,7 +64,13 @@ public final class ParquetStrings {
         return meta.getRow_groups().size();
     }
 
-    /** The values of one column of one row group; null where the value is null. */
+    /**
+     * Reads the values of one column of one row group; null where the value is null.
+     *
+     * @param rowGroup the index of the row group in file order
+     * @param column   the name of a top-level column
+     * @throws IOException if the column is missing or its encoding is not supported
+     */
     public String[] readColumn(int rowGroup, String column) throws IOException {
         RowGroup rg = meta.getRow_groups().get(rowGroup);
         List<org.apache.parquet.format.ColumnChunk> chunks = rg.getColumns();

@@ -5,13 +5,15 @@ import java.util.List;
 /** {@code build_dataset_g.rows_of} for one line. */
 final class RowsOf {
 
+    /** Not instantiable: static helper only. */
     private RowsOf() {
     }
 
     /**
-     * Returns {reading, kanji, page, skip} where skip is "skip" or null, or null when the line makes no row. The
-     * rules are those of Python: the columns are split at tabs after the line feed is removed, and the first two are
-     * stripped of Python whitespace.
+     * Returns {reading, kanji, page, skip} where page is the third column (empty if absent) and skip is "skip" when
+     * the fifth column says so, otherwise null. Returns null when the line makes no row (a header, fewer than two
+     * columns, or an empty reading or kanji). The columns are split at tabs after the line feed is removed, and the
+     * first two are stripped of Python whitespace.
      */
     static String[] parse(String line) {
         List<String> columns = PyText.split(PyText.rstripNewlines(line), "\t");

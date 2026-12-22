@@ -100,10 +100,15 @@ public final class PySequenceMatcher<T> {
         }
     }
 
+    /** The longest matching block of the whole of both sequences ({@code find_longest_match(0, len(a), 0, len(b))}). */
     public Match findLongestMatch() {
         return findLongestMatch(0, a.length, 0, b.length);
     }
 
+    /**
+     * The longest block {@code a[i..i+k) == b[j..j+k)} inside {@code a[alo..ahi)} and {@code b[blo..bhi)}; of
+     * several, the one that starts first in {@code a}, then first in {@code b}.
+     */
     public Match findLongestMatch(int alo, int ahi, int blo, int bhi) {
         int besti = alo, bestj = blo, bestsize = 0;
         Map<Integer, Integer> j2len = new HashMap<>();
@@ -142,6 +147,10 @@ public final class PySequenceMatcher<T> {
         return new Match(besti, bestj, bestsize);
     }
 
+    /**
+     * The matching blocks in increasing order, adjacent ones merged, ending with the sentinel
+     * {@code Match(len(a), len(b), 0)}.
+     */
     public List<Match> getMatchingBlocks() {
         if (matchingBlocks != null) return matchingBlocks;
         int la = a.length, lb = b.length;
@@ -176,6 +185,10 @@ public final class PySequenceMatcher<T> {
         return matchingBlocks;
     }
 
+    /**
+     * The opcodes ({@code replace}, {@code delete}, {@code insert}, {@code equal}) that turn {@code a} into
+     * {@code b}.
+     */
     public List<Opcode> getOpcodes() {
         int i = 0, j = 0;
         List<Opcode> answer = new ArrayList<>();

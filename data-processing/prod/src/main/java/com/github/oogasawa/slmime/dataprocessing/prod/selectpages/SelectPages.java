@@ -22,12 +22,18 @@ import java.util.stream.Stream;
  */
 public final class SelectPages {
 
+    /** The bands of the length of the reading: {lowest, highest} in characters. */
     private static final int[][] BANDS = {{20, 29}, {30, 39}, {40, 49}, {50, 59}, {60, Integer.MAX_VALUE}};
 
+    /** The old pairs. */
     private final Path simPairsDir;
+    /** The chunks of the new sample. */
     private final Path newChunksDir;
+    /** The pair directories whose sentences are already in the training data. */
     private final List<Path> trainDirs;
+    /** The output directory. */
     private final Path outDir;
+    /** The stream of the summary lines. */
     private final PrintStream out;
 
     /**
@@ -44,6 +50,7 @@ public final class SelectPages {
         this.out = out;
     }
 
+    /** The index of the band that holds the length, or null if the length is below the first band. */
     private static Integer band(int n) {
         for (int i = 0; i < BANDS.length; i++) {
             if (BANDS[i][0] <= n && n <= BANDS[i][1]) {
@@ -53,6 +60,7 @@ public final class SelectPages {
         return null;
     }
 
+    /** The bucket of the length of the kanji text: steps of 5 characters, the last bucket (20) holding the rest. */
     private static int bucket(int n) {
         return Math.min(n / 5, 20);
     }
@@ -76,9 +84,16 @@ public final class SelectPages {
         return files;
     }
 
+    /** A page of a chunk: the chunk file name, the page number and the sentences of the page. */
     private record Page(String chunk, String page, List<String> sentences) {
     }
 
+    /**
+     * Selects the pages and writes the two output files.
+     *
+     * @param target the number of rows each band is expected to have
+     * @throws IOException if an input file is empty or malformed, or an output file cannot be written
+     */
     public void run(int target) throws IOException {
         // 1. P[bucket][band] from the old pairs
         Map<Integer, Integer> cnt = new LinkedHashMap<>();
@@ -247,6 +262,7 @@ public final class SelectPages {
         Files.write(outDir.resolve("select_pages.tsv"), PyText.encodeUtf8(tsv.toString()));
     }
 
+    /** The expected rows per band of a page: the sum over its sentences of the probabilities of their bucket. */
     private static double[] yieldOf(Map<Integer, double[]> p, List<String> ss) {
         double[] y = new double[5];
         for (String s : ss) {

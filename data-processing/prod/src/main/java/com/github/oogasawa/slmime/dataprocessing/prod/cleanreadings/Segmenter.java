@@ -9,5 +9,11 @@ public interface Segmenter {
     record Token(int begin, int end, String surface, String readingForm) {
     }
 
+    /**
+     * Splits a sentence into morphemes.
+     *
+     * @param sentence the sentence
+     * @return the morphemes in order
+     */
     List<Token> tokenize(String sentence);
 }

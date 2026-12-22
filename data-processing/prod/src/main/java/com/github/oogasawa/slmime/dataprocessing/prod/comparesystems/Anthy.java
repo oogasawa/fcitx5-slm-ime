@@ -14,13 +14,20 @@ import java.nio.charset.StandardCharsets;
 
 /** Anthy through libanthyinput.so.0 with the Foreign Function and Memory API (port of eval_anthy.py). */
 public final class Anthy implements AutoCloseable {
+    /** Value of Anthy's UTF-8 encoding constant for {@code anthy_context_set_encoding}. */
     private static final int ANTHY_UTF8_ENCODING = 2;
+    /** Size in bytes of the buffer that receives one segment's text. */
     private static final int BUFFER_SIZE = 1024;
 
+    /** Arena that keeps the loaded library alive. */
     private final Arena arena = Arena.ofShared();
+    /** Downcall handle of {@code anthy_set_string}. */
     private final MethodHandle setString;
+    /** Downcall handle of {@code anthy_get_stat}. */
     private final MethodHandle getStat;
+    /** Downcall handle of {@code anthy_get_segment}. */
     private final MethodHandle getSegment;
+    /** The Anthy conversion context. */
     private final MemorySegment ctx;
 
     /** Port of the module-level setup: load, anthy_init, create a context and set UTF-8. */
@@ -48,6 +55,7 @@ public final class Anthy implements AutoCloseable {
         }
     }
 
+    /** Looks up a function in the library and binds it as a downcall handle. */
     private static MethodHandle down(Linker linker, SymbolLookup lib, String name, FunctionDescriptor fd) {
         return linker.downcallHandle(lib.find(name).orElseThrow(() -> new IllegalStateException("libanthyinput: " + name)), fd);
     }
@@ -95,8 +103,9 @@ public final class Anthy implements AutoCloseable {
         }
     }
 
+    /** Does nothing: like the Python original, the context is never released (the process ends right after). */
     @Override
     public void close() {
-        // Python never releases the context; neither do we (the process ends right after).
+        // Nothing to release.
     }
 }

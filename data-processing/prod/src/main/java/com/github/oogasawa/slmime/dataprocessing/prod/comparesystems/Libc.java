@@ -16,8 +16,11 @@ import java.nio.charset.StandardCharsets;
 public final class Libc {
     private Libc() {}
 
+    /** Address family of Unix-domain sockets. */
     public static final int AF_UNIX = 1;
+    /** Socket type for a reliable byte stream. */
     public static final int SOCK_STREAM = 1;
+    /** {@code shutdown} mode that closes the write side only. */
     public static final int SHUT_WR = 1;
     private static final int MSG_NOSIGNAL = 0x4000;
     private static final int EINTR = 4;
@@ -64,10 +67,12 @@ public final class Libc {
         return sa;
     }
 
+    /** Builds the exception for a failed libc call. */
     private static IOException error(String what, int errno) {
         return new IOException(what + " failed, errno " + errno);
     }
 
+    /** Creates a Unix-domain stream socket and returns its file descriptor. */
     public static int socket() throws IOException {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment cap = a.allocate(CAPTURE);
@@ -83,6 +88,7 @@ public final class Libc {
         }
     }
 
+    /** Connects the socket to the given path (abstract namespace if it starts with NUL), retrying on EINTR. */
     public static void connect(int fd, String path) throws IOException {
         try (Arena a = Arena.ofConfined()) {
             int[] len = new int[1];
@@ -104,7 +110,7 @@ public final class Libc {
         }
     }
 
-    /** Python's {@code sock.sendall}. */
+    /** Sends all bytes (like Python's {@code sock.sendall}), retrying on EINTR. */
     public static void sendAll(int fd, byte[] data) throws IOException {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment buf = a.allocate(Math.max(1, data.length));
@@ -128,6 +134,7 @@ public final class Libc {
         }
     }
 
+    /** Shuts down the write side of the socket so the peer sees end of input. */
     public static void shutdownWrite(int fd) throws IOException {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment cap = a.allocate(CAPTURE);
@@ -142,7 +149,7 @@ public final class Libc {
         }
     }
 
-    /** Reads until the peer closes, with the given receive size per call. */
+    /** Reads until the peer closes the connection, using {@code chunk} bytes per receive call. */
     public static byte[] recvAll(int fd, int chunk) throws IOException {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment buf = a.allocate(chunk);
@@ -168,6 +175,7 @@ public final class Libc {
         }
     }
 
+    /** Closes the file descriptor; the return code of {@code close} is ignored. */
     public static void close(int fd) {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment cap = a.allocate(CAPTURE);

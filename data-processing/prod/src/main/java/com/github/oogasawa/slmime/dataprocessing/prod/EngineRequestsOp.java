@@ -24,11 +24,11 @@ import java.util.logging.Logger;
  * The rows are chosen as {@code eval/greedy_check.py} does: the rows whose source is longer than
  * {@code --max-source-len} code points are left out (all rows are kept when the option is absent), then every
  * {@code step}-th row with {@code step = max(1, rows / count)}, the first {@code count} of them. A {@code count} of 0
- * (the default is 300) chooses every row. {@code SELECTED.tsv} receives the chosen rows unchanged;
+ * (the default is 300) chooses every row. {@code SELECTED.tsv} receives the chosen rows unchanged.
  * With {@code --per-band N [--seed S]} instead of {@code --count}, the rows are chosen per band of reading length
  * like {@link SampleByLengthOp}: after the length filter, the rows of each band (20-29, 30-39, 40-49, 50-59, 60+)
- * are shuffled with one {@link java.util.Random} (default seed 20261216; the shuffle also takes the band under 20 first,
- * as {@code sample-by-length} does) and the first {@code N} of each band are kept, or all of them when a band
+ * are shuffled with one {@link java.util.Random} (default seed 20261216; the shuffle also takes the band under 20
+ * first, as {@code sample-by-length} does) and the first {@code N} of each band are kept, or all of them when a band
  * has fewer; the chosen rows keep the order of the file.
  * {@code --plain-out} receives {@code reading TAB target without the bunsetsu marks}, the input of the
  * {@code compare-systems mozc} and {@code compare-systems anthy} operations.

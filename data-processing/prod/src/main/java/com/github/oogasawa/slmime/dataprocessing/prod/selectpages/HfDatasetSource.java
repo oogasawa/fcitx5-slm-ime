@@ -20,29 +20,52 @@ import java.util.regex.Pattern;
 /** A public data set on Hugging Face, read by HTTP: the commit, the file list and byte ranges of the files. */
 public final class HfDatasetSource implements DatasetSource {
 
+    /** The base URL of Hugging Face. */
     private static final String DEFAULT_HOST = "https://huggingface.co";
+    /** The maximum number of tries of one HTTP request. */
     private static final int ATTEMPTS = 5;
+    /** The JSON parser for the API replies. */
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** Finds the URL of the next page in a {@code Link} header. */
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
     /** The wait between two attempts; a test replaces it. */
     @FunctionalInterface
     interface Sleeper {
+        /**
+         * Waits.
+         *
+         * @param millis the time to wait in milliseconds
+         * @throws InterruptedException if the thread is interrupted
+         */
         void sleep(long millis) throws InterruptedException;
     }
 
+    /** The base URL of the server. */
     private final String host;
+    /** The data set name, such as {@code owner/name}. */
     private final String repo;
+    /** The directory of the Parquet files in the repository. */
     private final String dataDir;
+    /** Waits between two attempts of a request. */
     private final Sleeper sleeper;
+    /** The HTTP client; follows redirects. */
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(Duration.ofSeconds(30)).build();
+    /** The sizes in bytes of the Parquet files seen by {@code parquetFiles}, by file name. */
     private final Map<String, Long> sizes = new HashMap<>();
 
+    /**
+     * Reads the data set from the public Hugging Face server.
+     *
+     * @param repo    the data set name, such as {@code owner/name}
+     * @param dataDir the directory of the Parquet files in the repository
+     */
     public HfDatasetSource(String repo, String dataDir) {
         this(DEFAULT_HOST, repo, dataDir, Thread::sleep);
     }
 
+    /** As the public constructor, but with the server and the waiting given; a test uses it. */
     HfDatasetSource(String host, String repo, String dataDir, Sleeper sleeper) {
         this.host = host;
         this.repo = repo;
@@ -54,6 +77,13 @@ public final class HfDatasetSource implements DatasetSource {
         return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
+    /**
+     * Sends a GET request and returns the reply of status 200 or 206. A status of 429 or 5xx and an I/O error are
+     * tried again with a growing wait; any other status fails at once.
+     *
+     * @param url   the URL
+     * @param range the value of the {@code Range} header, or null for none
+     */
     private HttpResponse<byte[]> get(String url, String range) throws IOException {
         IOException last = null;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -93,6 +123,7 @@ public final class HfDatasetSource implements DatasetSource {
         throw last;
     }
 
+    /** Asks the API for the commit hash of the revision. */
     @Override
     public String commitOf(String revision) throws IOException {
         String url = host + "/api/datasets/" + repo + "/revision/" + enc(revision);
@@ -100,6 +131,7 @@ public final class HfDatasetSource implements DatasetSource {
         return n.get("sha").asText();
     }
 
+    /** Lists the Parquet files of the data directory, following the paged reply, and records their sizes. */
     @Override
     public List<String> parquetFiles(String commit) throws IOException {
         List<String> names = new ArrayList<>();
@@ -123,6 +155,7 @@ public final class HfDatasetSource implements DatasetSource {
         return names;
     }
 
+    /** Returns a source that reads the file by HTTP range requests; {@code parquetFiles} must have listed it first. */
     @Override
     public RangeSource open(String commit, String name) {
         long size = sizes.get(name);

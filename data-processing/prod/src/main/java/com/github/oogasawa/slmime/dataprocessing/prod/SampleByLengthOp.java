@@ -24,6 +24,7 @@ import java.util.stream.Stream;
  */
 public final class SampleByLengthOp implements Operation {
 
+    /** The names of the six bands of reading length, in band index order. */
     static final String[] BAND_NAMES = {"<20", "20-29", "30-39", "40-49", "50-59", "60+"};
 
     @Override
@@ -57,6 +58,14 @@ public final class SampleByLengthOp implements Operation {
         return run(args, out);
     }
 
+    /**
+     * Chooses the rows and writes the output file.
+     *
+     * @param args   see {@link #usage()}
+     * @param report receives the table of the shares per band and the final line
+     * @return 0 when the file was written, 1 when fewer rows than {@code --min-rows} could be chosen
+     * @throws IOException when a file cannot be read or written
+     */
     public int run(String[] args, PrintStream report) throws IOException {
         List<String> positional = new ArrayList<>();
         long seed = 20261216L;

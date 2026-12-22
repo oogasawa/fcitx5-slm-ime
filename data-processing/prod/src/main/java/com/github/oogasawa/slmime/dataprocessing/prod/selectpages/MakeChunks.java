@@ -17,28 +17,52 @@ import java.util.stream.Stream;
 /** Java version of {@code fineweb/make_chunks.py}: a sample of the Japanese part of FineWeb-2 as chunk files. */
 public final class MakeChunks {
 
+    /** The Hugging Face data set that is sampled. */
     public static final String REPO_ID = "HuggingFaceFW/fineweb-2";
+    /** The directory of the Japanese training files in the data set. */
     public static final String DATA_DIR = "data/jpn_Jpan/train";
 
     /** The command line options of the Python program. */
     public static final class Config {
+        /** The directory the chunk files are written to. */
         public Path outDir;
+        /** The revision (branch, tag or commit) of the data set. */
         public String revision = "main";
+        /** The number of row groups sampled from each Parquet file. */
         public int rowGroupsPerFile = 3;
+        /** The seed of the random choices. */
         public long seed = 1;
+        /** The maximum number of sentences taken from one document. */
         public int runLength = 10;
+        /** The number of sentences at which a chunk file is closed and the next one is started. */
         public int chunkSentences = 450;
+        /** The total number of sentences at which the sampling stops. */
         public long targetSentences = 3300000;
+        /** The number of Parquet files to read at most; 0 means all. */
         public int maxFiles = 0;
+        /** The number of the first chunk file written. */
         public int firstChunk = 0;
+        /** A directory of earlier chunks whose documents and sentences are left out; null for none. */
         public Path exclude;
     }
 
+    /** The options. */
     private final Config cfg;
+    /** Where the Parquet files come from. */
     private final DatasetSource source;
+    /** The stream of the progress and summary lines. */
     private final PrintStream out;
+    /** The stream of the lines about skipped files. */
     private final PrintStream err;
 
+    /**
+     * Creates the sampler.
+     *
+     * @param cfg    the options
+     * @param source where the Parquet files come from
+     * @param out    receives the progress and summary lines
+     * @param err    receives the lines about files that were skipped
+     */
     public MakeChunks(Config cfg, DatasetSource source, PrintStream out, PrintStream err) {
         this.cfg = cfg;
         this.source = source;
@@ -115,6 +139,13 @@ public final class MakeChunks {
         }
     }
 
+    /**
+     * Samples the data set: reads random row groups of each Parquet file, takes one run of sentences from each new
+     * document and writes the chunk files, {@code provenance.tsv} and {@code source.tsv}. Stops when the target number
+     * of sentences is reached or the files are used up.
+     *
+     * @throws IOException if a file of the output or of the exclusion directory cannot be written or read
+     */
     public void run() throws IOException {
         Files.createDirectories(cfg.outDir);
         String commit = source.commitOf(cfg.revision);

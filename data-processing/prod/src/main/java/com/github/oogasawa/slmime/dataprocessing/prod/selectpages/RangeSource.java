@@ -11,6 +11,7 @@ public interface RangeSource extends AutoCloseable {
     /** Reads exactly {@code len} bytes from {@code offset}. */
     byte[] read(long offset, int len) throws IOException;
 
+    /** Releases the file; does nothing by default. */
     @Override
     default void close() throws IOException {
     }

@@ -25,6 +25,13 @@ public final class Main {
     private Main() {
     }
 
+    /**
+     * Runs the operation named by the first argument with the remaining arguments and exits with its status.
+     * Exits with 2 (usage on standard error) when no operation or an unknown one is given.
+     *
+     * @param args the operation name followed by its arguments
+     * @throws Exception when the operation fails
+     */
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
             System.err.println("usage: java -jar prod-VERSION-shaded.jar OPERATION ARGUMENTS...");

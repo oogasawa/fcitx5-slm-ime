@@ -29,8 +29,9 @@ public final class DropEvalSentencesOp implements Operation {
 
     @Override
     public String usage() {
-        return "EVAL_WIKI_DIR EVAL_FW_DIR INPUT_DIR [INPUT_DIR ...] OUT_DIR: writes the wiki_*/fw_* .tsv files of the input"
-                + " directories to OUT_DIR without the rows whose kanji column is an evaluation sentence";
+        return "EVAL_WIKI_DIR EVAL_FW_DIR INPUT_DIR [INPUT_DIR ...] OUT_DIR: writes the wiki_*/fw_* .tsv files of the"
+                + " input directories (except the evaluation chunks) to OUT_DIR without the rows whose kanji column"
+                + " is an evaluation sentence";
     }
 
     /**
@@ -50,6 +51,7 @@ public final class DropEvalSentencesOp implements Operation {
         return col.replace("|", "");
     }
 
+    /** The chunk name of a file name: the name without {@code .tsv} and without a trailing {@code _pairs}. */
     static String chunkName(String fileName) {
         String stem = fileName.substring(0, fileName.length() - ".tsv".length());
         if (stem.endsWith("_pairs")) {
@@ -58,6 +60,7 @@ public final class DropEvalSentencesOp implements Operation {
         return stem;
     }
 
+    /** The names of the {@code .tsv} files directly in {@code dir}, in code point order. */
     static List<String> tsvFiles(Path dir) throws IOException {
         List<String> names = new ArrayList<>();
         try (Stream<Path> s = Files.list(dir)) {
@@ -92,6 +95,16 @@ public final class DropEvalSentencesOp implements Operation {
         return run(args, System.out, System.err);
     }
 
+    /**
+     * Copies the training files with the evaluation sentences removed.
+     *
+     * @param args the arguments of the operation (see {@link #usage()})
+     * @param out  receives the progress and summary lines
+     * @param err  receives the usage text and the error message
+     * @return 0 when no evaluation sentence is left in the output, 1 when some is, 2 on a usage error or when an
+     *         output file already exists
+     * @throws IOException when a file cannot be read or written
+     */
     public static int run(String[] args, PrintStream out, PrintStream err) throws IOException {
         if (args.length < 4) {
             err.print(DOC + "\n");

@@ -1,6 +1,9 @@
 package com.github.oogasawa.slmime.dataprocessing.prod;
 
-/** One table operation. {@code Main} runs it by name; the arguments are the ones of the Python program it replaces. */
+/**
+ * One command-line operation. {@code Main} runs it by name; the arguments are the ones of the Python program it
+ * replaces.
+ */
 public interface Operation {
 
     /** The name given on the command line. */

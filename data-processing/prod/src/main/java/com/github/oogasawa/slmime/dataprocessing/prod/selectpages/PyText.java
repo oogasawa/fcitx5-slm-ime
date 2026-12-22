@@ -15,6 +15,7 @@ import java.util.List;
 /** The small pieces of Python text handling that the two programs rely on, written so that they behave as in Python. */
 public final class PyText {
 
+    /** Not instantiable: static helpers only. */
     private PyText() {
     }
 
@@ -85,8 +86,8 @@ public final class PyText {
 
     /**
      * The lines of a file as Python's {@code for line in open(path, encoding="utf-8")} yields them: universal
-     * newlines ({@code \r\n} and {@code \r} become {@code \n}) and every line keeps its {@code \n}. Invalid UTF-8 is an
-     * error, as in Python.
+     * newlines ({@code \r\n} and {@code \r} become {@code \n}) and every line keeps its {@code \n} except a last
+     * line that has none. Invalid UTF-8 is an error, as in Python.
      */
     public static List<String> readLines(Path path) throws IOException {
         byte[] bytes = Files.readAllBytes(path);
@@ -160,7 +161,7 @@ public final class PyText {
         }
         // Double.toString gives the shortest digits that round-trip since JDK 19.
         BigDecimal bd = new BigDecimal(Double.toString(Math.abs(d))).stripTrailingZeros();
-        // Double.toString always has two digits; Python's repr uses one when one is enough (5e-324, not 4.9e-324)
+        // Double.toString may give two digits where one is enough; Python's repr uses one (5e-324, not 4.9e-324)
         if (bd.precision() == 2) {
             BigDecimal one = bd.round(new java.math.MathContext(1, java.math.RoundingMode.HALF_EVEN));
             if (one.doubleValue() == Math.abs(d)) {

@@ -30,6 +30,7 @@ public final class Checker {
     public record Reading(String text, String kind) {
     }
 
+    /** The longest word, in code points, that is looked up in the word table. */
     private static final int LONGEST_WORD = 12;
 
     private static final Map<Character, Character> VOICED = zip("かきくけこさしすせそたちつてとはひふへほ",
@@ -56,7 +57,12 @@ public final class Checker {
         return map;
     }
 
-    /** reading_check.hiragana: katakana ァ..ヶ to hiragana, other characters as they are. */
+    /**
+     * reading_check.hiragana: katakana ァ..ヶ to hiragana, other characters as they are.
+     *
+     * @param text the text
+     * @return the text with its katakana converted
+     */
     public static String hiragana(String text) {
         StringBuilder sb = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
@@ -66,19 +72,30 @@ public final class Checker {
         return sb.toString();
     }
 
-    /** bunsetsu_check.is_kanji */
+    /**
+     * bunsetsu_check.is_kanji: whether a code point is a CJK ideograph, the iteration mark 々 or an extension
+     * ideograph.
+     *
+     * @param c the code point
+     * @return true if it counts as a kanji
+     */
     public static boolean isKanji(int c) {
         return (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF) || c == 0x3005
                 || (c >= 0x20000 && c <= 0x3134F);
     }
 
-    /** clean_readings.has_kanji */
+    /**
+     * clean_readings.has_kanji: whether a text has at least one kanji code point.
+     *
+     * @param text the text
+     * @return true if it has a kanji
+     */
     public static boolean hasKanji(String text) {
         return text.codePoints().anyMatch(c -> (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF)
                 || c == 0x3005 || c >= 0x20000);
     }
 
-    /** Python str.strip("-") */
+    /** Python {@code str.strip("-")}. */
     private static String stripHyphen(String s) {
         int from = 0;
         int to = s.length();
@@ -151,7 +168,14 @@ public final class Checker {
         return readings;
     }
 
-    /** bunsetsu_check.load_readings: the kun readings with okurigana also as their stem alone ("stem"). */
+    /**
+     * bunsetsu_check.load_readings: the readings of KANJIDIC2, with the kun readings that have okurigana also
+     * added as their stem alone (kind {@code stem}).
+     *
+     * @param kanjidic the gzipped KANJIDIC2 XML file
+     * @return the readings of each kanji code point
+     * @throws IOException if the file cannot be read or is not valid UTF-8
+     */
     public static Map<Integer, Set<Reading>> loadReadings(Path kanjidic) throws IOException {
         Map<Integer, Set<Reading>> readings = loadKanjidic(kanjidic);
         Integer literal = null;
@@ -180,7 +204,13 @@ public final class Checker {
         return readings;
     }
 
-    /** bunsetsu_check.load_words: word -> set of readings, for the words that have a kanji. Null path: no words. */
+    /**
+     * bunsetsu_check.load_words: word -> set of readings, for the words that have a kanji and 2 to 12 characters.
+     *
+     * @param path the tab-separated file of reading and word, or null for no words
+     * @return the readings of each word (empty if {@code path} is null)
+     * @throws IOException if the file cannot be read or is not valid UTF-8
+     */
     public static Map<String, Set<String>> loadWords(Path path) throws IOException {
         Map<String, Set<String>> words = new HashMap<>();
         if (path == null) {
@@ -206,7 +236,16 @@ public final class Checker {
         return words;
     }
 
-    /** The forms a reading of one character (or of one word) may take at its place in the bunsetsu. */
+    /**
+     * The forms a reading of one character (or of one word) may take at its place in the bunsetsu.
+     *
+     * @param reading the reading
+     * @param kind    on, kun, stem, kana or word
+     * @param first   true if it is at the start of the bunsetsu
+     * @param last    true if it is at the end of the bunsetsu
+     * @param before  the reading text already matched before it
+     * @return the possible forms, the reading itself first
+     */
     static Set<String> forms(String reading, String kind, boolean first, boolean last, String before) {
         Set<String> found = new LinkedHashSet<>();
         found.add(reading);
@@ -243,6 +282,7 @@ public final class Checker {
         return found;
     }
 
+    /** The readings a code point of the text may take; the iteration mark 々 repeats the code point before it. */
     private static Set<Reading> charOptions(int[] text, int i, Map<Integer, Set<Reading>> readings) {
         int c = text[i];
         if (c == 0x3005 && i > 0) {
@@ -262,10 +302,19 @@ public final class Checker {
         return Set.of(new Reading(new String(Character.toChars(c)), "kana"));
     }
 
+    /** A search state: the text index, the position in the reading, the last form matched and its kind. */
     private record State(int i, int position, String before, String lastKind) {
     }
 
-    /** Whether the reading is made of a reading of every character (or word) of the bunsetsu text. */
+    /**
+     * Whether the reading is made of a reading of every character (or word) of the bunsetsu text.
+     *
+     * @param textString    the kanji text of the bunsetsu
+     * @param readingString the reading of the bunsetsu
+     * @param readings      the readings of the kanji
+     * @param words         the readings of the words
+     * @return true if the reading can be made from the text
+     */
     public static boolean readable(String textString, String readingString, Map<Integer, Set<Reading>> readings,
             Map<String, Set<String>> words) {
         String reading = hiragana(readingString);

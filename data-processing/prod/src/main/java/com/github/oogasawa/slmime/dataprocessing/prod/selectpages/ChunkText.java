@@ -17,16 +17,22 @@ import java.util.regex.Pattern;
  */
 public final class ChunkText {
 
+    /** Matches one sentence: text up to and including its closing marks, or a final piece with no ending mark. */
     private static final Pattern SENTENCE = Pattern.compile(
             "[^。！？]*[。！？]+[」』）)]*|[^。！？]+$",
             Pattern.UNIX_LINES);
+    /** Matches markers of URLs, e-mail addresses, copyright signs and HTML entities. */
     private static final Pattern URLISH = Pattern.compile(
             "https?:|www\\.|@|\\.com|\\.jp/|©|&#|&[a-z]+;", Pattern.UNIX_LINES);
+    /** Matches a character repeated five or more times in a row. */
     private static final Pattern REPEAT = Pattern.compile("(.)\\1{4,}", Pattern.UNIX_LINES);
+    /** Words of spam, adult, gambling and web-navigation text; a sentence containing one is rejected. */
     private static final String[] BLOCKED = {"出会い系", "カジノ", "アダルト", "エロ", "風俗", "無修正", "セフレ", "パチンコ",
         "消費者金融", "キャッシング", "オンラインカジノ", "副業で", "稼げる", "ログイン", "会員登録", "お問い合わせ", "クリックして", "この記事は"};
+    /** The characters that a usable sentence may end with. */
     private static final String ENDINGS = "。！？」』）)";
 
+    /** Not instantiable: static helpers only. */
     private ChunkText() {
     }
 
@@ -111,7 +117,15 @@ public final class ChunkText {
         return out;
     }
 
-    /** One run of neighbouring usable sentences (at least 3) from the document, or null. */
+    /**
+     * Picks one run of neighbouring usable sentences (at least 3) from the document, or null if there is none. A run
+     * longer than {@code runLength} is cut to a random window of that length.
+     *
+     * @param sentences the sentences of the document in order
+     * @param rng       the random source, shared with the caller so that the sequence is reproducible
+     * @param runLength the maximum number of sentences of the run
+     * @param reasons   counts of the rejection reasons; updated for every rejected sentence
+     */
     public static List<String> pickRun(List<String> sentences, PyRandom rng, int runLength,
             Map<String, Integer> reasons) {
         List<List<String>> runs = new ArrayList<>();

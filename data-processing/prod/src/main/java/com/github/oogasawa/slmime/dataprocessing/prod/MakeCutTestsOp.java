@@ -19,7 +19,8 @@ public final class MakeCutTestsOp implements Operation {
 
     @Override
     public String usage() {
-        return "TEST_TSV OUT_DIR [every=3]: keeps every EVERY-th row and writes with_context.tsv, empty_context.tsv, reading_only.tsv";
+        return "TEST_TSV OUT_DIR [every=3]: keeps every EVERY-th row that has a context separator and writes"
+                + " with_context.tsv, empty_context.tsv, reading_only.tsv";
     }
 
     @Override
@@ -31,6 +32,16 @@ public final class MakeCutTestsOp implements Operation {
         return 0;
     }
 
+    /**
+     * Writes the three cut variants of every {@code every}-th row of the test file; a row whose source has no
+     * U+001F separator is skipped.
+     *
+     * @param testPath path of the test tsv ({@code context U+001F reading TAB target})
+     * @param outDir   directory that receives the three files
+     * @param every    the step between kept rows
+     * @param out      receives the one summary line
+     * @throws IOException when a file cannot be read or written
+     */
     public static void run(String testPath, String outDir, int every, PrintStream out) throws IOException {
         Files.createDirectories(Path.of(outDir));
         int kept = 0;

@@ -17,9 +17,10 @@ import java.util.logging.Logger;
  * Scores the output of one system on the rows of a benchmark and writes the metrics table.
  *
  * <p>Arguments: {@code --system NAME --benchmark NAME --reference SELECTED.tsv (--answers ANSWERS.jsonl |
- * --hypotheses HYP.tsv) --output METRICS.tsv [--no-boundary] [--hypotheses-out FILE] [--places-out FILE]}.
- * The reference is the
- * {@code source TAB target} file written by {@code engine-requests} (or a plain {@code reading TAB target} file).
+ * --hypotheses HYP.tsv) --output METRICS.tsv [--no-boundary] [--times FILE] [--hypotheses-out FILE]
+ * [--places-out FILE]}. {@code --times} gives one time in milliseconds per line, for a hypotheses file.
+ * The reference is the {@code source TAB target} file written by {@code engine-requests} (or a plain
+ * {@code reading TAB target} file).
  * The answers are the lines of {@code conversion-dump} in the order of the requests; the output of a row is the
  * first candidate of every segment joined with {@code |}. A hypotheses file has {@code source TAB output} lines
  * (the dump of {@code greedy_check.py}) or the four columns {@code kana ref hyp cer} that {@code compare-systems}
@@ -39,8 +40,9 @@ import java.util.logging.Logger;
  *     {@code loose} does not count a difference of notation only ("P3", see {@link LooseScoring}); on {@code loose}
  *     lines {@code conversion_cer_percent} and {@code boundary_cer_percent} are empty, because the loose scoring
  *     counts places, not characters.</li>
- * <li>{@code rows}: the number of sentences of the line (a row with an empty reading or an empty target is left out for every system). {@code chars}: the sum, over these sentences, of the
- *     number of code points of the reference without marks.</li>
+ * <li>{@code rows}: the number of sentences of the line (a row with an empty reading or an empty target is left
+ *     out for every system). {@code chars}: the sum, over these sentences, of the number of code points of the
+ *     reference without marks.</li>
  * <li>{@code conversion_cer_percent}: 100 times the sum of the edit distances (Levenshtein, one insertion,
  *     deletion or substitution of a code point costs 1) between the output and the reference, both without marks,
  *     divided by {@code chars}. It is pooled over the sentences, not the mean of per-sentence rates.</li>
