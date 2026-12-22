@@ -5,7 +5,9 @@
 #   <suffix>     what is put after the Debian version, e.g. ubuntu24.04 or deb13: the packages become
 #                <version>~<suffix>, so the builds for two distributions have different names. With an empty
 #                suffix the version stays as it is: slm-ime-model, the same on every distribution, is taken from
-#                such a build, and <version> satisfies the dependency of fcitx5-slm-ime <version>~<suffix> on it
+#                such a build. The dependency of fcitx5-slm-ime on it is on the version without the suffix (at
+#                least the upstream version, below the upstream version followed by +), so a model built with any
+#                suffix of the same upstream version satisfies it
 #   <model dir>  a directory with slm-ime-weights.bin and tokenizer.json (MODEL_DIR of debian/rules)
 #   <output dir> where the .deb files are put
 #

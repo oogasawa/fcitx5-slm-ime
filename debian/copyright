@@ -6,7 +6,7 @@ Files: *
 Copyright: 2026 Osamu Ogasawara
 License: Apache-2.0
 
-Files: usr/share/slm-ime/model/*
+Files: model-release/*
 Copyright: 2026 Osamu Ogasawara
 License: CC-BY-SA-4.0
 Comment: The trained weights. They are trained on text of the Japanese Wikipedia
