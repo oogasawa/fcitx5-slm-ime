@@ -27,18 +27,33 @@ std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path) {
     return out;
 }
 
+namespace {
+
+// The text of a cell with each TAB and line end replaced by a space, so that it stays in its column of the file.
+std::string oneCell(std::string text) {
+    std::replace_if(text.begin(), text.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
+    return text;
+}
+
+}  // namespace
+
 void writeDictionary(const std::filesystem::path &path, const std::vector<DictionaryEntry> &entries) {
     std::error_code ec;
-    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+    namespace fs = std::filesystem;
+    // The words are the user's own: a directory made here and the file are for the user only
+    if (path.has_parent_path() && fs::create_directories(path.parent_path(), ec)) {
+        fs::permissions(path.parent_path(), fs::perms::owner_all, ec);
+    }
     std::filesystem::path tmp = path;
     tmp += ".tmp" + std::to_string(::getpid());
     {
         std::ofstream out(tmp, std::ios::trunc);
         if (!out) throw std::runtime_error("cannot write " + tmp.string());
+        fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);
         for (const DictionaryEntry &e : entries) {
-            out << e.reading << '\t' << e.word;
-            if (!e.kind.empty() || !e.field.empty()) out << '\t' << e.kind;
-            if (!e.field.empty()) out << '\t' << e.field;
+            out << oneCell(e.reading) << '\t' << oneCell(e.word);
+            if (!e.kind.empty() || !e.field.empty()) out << '\t' << oneCell(e.kind);
+            if (!e.field.empty()) out << '\t' << oneCell(e.field);
             out << '\n';
         }
         out.flush();

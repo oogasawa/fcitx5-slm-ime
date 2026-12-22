@@ -19,6 +19,9 @@ DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_
     std::set<size_t, std::greater<>> lengths;
     std::string line;
     while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
         size_t tab = line.find('\t');
         if (tab == std::string::npos) {
             continue;
@@ -26,14 +29,12 @@ DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_
         size_t end = line.find('\t', tab + 1);
         std::u32string reading = toU32(line.substr(0, tab));
         std::u32string word = toU32(line.substr(tab + 1, end == std::string::npos ? std::string::npos : end - tab - 1));
-        if (word.size() < fewestChars) {
+        if (word.size() < fewestChars || reading.size() < shortest) {
             continue;
         }
         words_[reading].push_back(word);
         count_++;
-        if (reading.size() >= shortest) {
-            lengths.insert(reading.size());
-        }
+        lengths.insert(reading.size());
     }
     lengths_.assign(lengths.begin(), lengths.end());
 }

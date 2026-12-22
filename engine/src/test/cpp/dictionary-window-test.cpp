@@ -106,6 +106,21 @@ int main(int argc, char **argv) {
     }
 
     fs::remove_all(dir);
+    // a TAB or a line end typed into a cell must not split the word when the file is read again
+    {
+        fs::path tabs = dir / "tabs" / "user_dictionary.tsv";
+        writeDictionary(tabs, {{"よみ", "a\tb\nc", "", ""}});
+        std::vector<DictionaryEntry> back = readDictionary(tabs);
+        CHECK(back.size() == 1, "a word with a TAB and a line end is one entry after reading");
+        CHECK(back.size() == 1 && back[0].word == "a b c" && back[0].kind.empty(),
+              "TAB and line end in a word become spaces");
+        // the file and the directory it made are for the user only (the words are the user's own)
+        CHECK((fs::status(tabs).permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none,
+              "the dictionary file is owner-only");
+        CHECK((fs::status(tabs.parent_path()).permissions() & (fs::perms::group_all | fs::perms::others_all)) ==
+                  fs::perms::none,
+              "the directory made for the dictionary is owner-only");
+    }
     if (failures) return 1;
     std::printf("dictionary-window-test: all passed\n");
     return 0;

@@ -214,6 +214,32 @@ static void theUserDictionaryIsReadAgain() {
     }
 }
 
+// The file may have CRLF line ends and "#" lines (the window of slm-ime-dictionary reads it so), and the table counts
+// only the words it can give as hints.
+static void theFileIsReadAsTheWindowReadsIt() {
+    std::string path = "/tmp/hints-test-file-format.tsv";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "# りゅうせんけい\t備考\r\n";
+        out << "りゅうせんけい\t流線型\r\n";
+        out << "ねこ\t猫猫猫\n";
+        out << "\n";
+    }
+    DictionaryHints table(path);
+    std::vector<Hint> found = table.of(toU32("きょうのてんきはりゅうせんけい"));
+    if (found.size() != 1) {
+        std::printf("FAIL the file format: got %zu hints, want 1 (the \"#\" line is no word)\n", found.size());
+        failures++;
+    } else {
+        check("a word at the end of a CRLF line", found[0].word, toU32("流線型"));
+    }
+    if (table.size() != 1) {
+        std::printf("FAIL size() counts the words that can be hints: got %zu, want 1\n", table.size());
+        failures++;
+    }
+    std::filesystem::remove(path);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         std::printf("usage: hints-test DATA_DIR\n");
@@ -226,6 +252,7 @@ int main(int argc, char **argv) {
     substitution();
     theTableGivesTheShortestReading();
     theUserDictionaryIsReadAgain();
+    theFileIsReadAsTheWindowReadsIt();
     if (failures == 0) {
         std::printf("hints-test: all passed\n");
     }
