@@ -21,6 +21,7 @@ inline bool isOneKanji(const std::string &text) {
            (c >= 0x20000 && c <= 0x2FFFF) || c == U'々';
 }
 
+// Hiragana (and the iteration marks ゝ ゞ) in full-width katakana; other characters stay as they are.
 inline std::string hiraganaToKatakana(const std::string &text) {
     std::u32string s = conversion::toU32(text);
     for (char32_t &c : s) {
@@ -33,6 +34,7 @@ inline std::string hiraganaToKatakana(const std::string &text) {
     return conversion::toU8(s);
 }
 
+// Full-width katakana (and the iteration marks ヽ ヾ) in hiragana; other characters stay as they are.
 inline std::string katakanaToHiragana(const std::string &text) {
     std::u32string s = conversion::toU32(text);
     for (char32_t &c : s) {

@@ -7,10 +7,14 @@
 
 namespace llmime::conversion {
 
+// Maps characters to the ids of the model and back.
 class Tokenizer {
 public:
+    // Id of [UNK], for a character outside the vocabulary.
     static constexpr int kUnk = 3;
+    // Id of [SEP].
     static constexpr int kSep = 4;
+    // The first id that stands for a character.
     static constexpr int kFirstCharacter = 5;
 
     // Throws std::runtime_error when the file cannot be read.
@@ -21,7 +25,9 @@ public:
     // The characters of the ids, without the special tokens.
     std::u32string decode(const std::vector<int> &ids) const;
 
+    // The id of the character `c`, or kUnk when it is not in the vocabulary.
     int idOf(char32_t c) const;
+    // The number of ids, which is one more than the largest id of the file (special tokens included).
     size_t size() const { return idToChar_.size(); }
 
 private:

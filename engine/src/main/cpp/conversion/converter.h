@@ -18,6 +18,7 @@
 
 namespace llmime::conversion {
 
+// What a Converter is built from: the files of the model, the table of hints and the tuning of the candidates.
 struct ConverterSettings {
     // the table of the words given to the model as hints, "reading TAB word [TAB kind [TAB field]]" lines (the user
     // dictionary, which reloadHints() reads again); empty or a file that does not exist: no hints
@@ -30,6 +31,8 @@ struct ConverterSettings {
     std::string weightsPath;   // data-processing/src/main/python/export_weights.py
 };
 
+// Converts typed hiragana with the model, the hints of the user dictionary and the dictionary candidates. See the
+// file comment.
 class Converter {
 public:
     struct Segment {

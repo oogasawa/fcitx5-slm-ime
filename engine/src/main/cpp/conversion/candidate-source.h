@@ -12,8 +12,10 @@
 
 namespace llmime::conversion {
 
+// The interface of a source of candidates; one implementation per dictionary-based converter.
 class CandidateSource {
 public:
+    // Virtual so that a source can be deleted through this interface.
     virtual ~CandidateSource() = default;
     // The candidates for the reading of one bunsetsu, best first, without duplicates, at most `limit`.
     virtual std::vector<std::u32string> candidates(const std::u32string &reading, size_t limit) = 0;
@@ -28,7 +30,9 @@ class AnthyCandidates : public CandidateSource {
 public:
     // Throws std::runtime_error when Anthy cannot be started.
     AnthyCandidates();
+    // Releases the Anthy context.
     ~AnthyCandidates() override;
+    // Anthy's candidates for `reading`, as described for the class; at most `limit`, without duplicates.
     std::vector<std::u32string> candidates(const std::u32string &reading, size_t limit) override;
 
 private:

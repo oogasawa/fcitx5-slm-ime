@@ -17,11 +17,14 @@ using llmime::conversion::CandidateSource;
 using llmime::conversion::Converter;
 using llmime::conversion::ConverterSettings;
 
+// The value of the environment variable `name`; `otherwise` when it is unset or empty.
 std::string environment(const char *name, const std::string &otherwise) {
     const char *value = std::getenv(name);
     return value != nullptr && *value != '\0' ? value : otherwise;
 }
 
+// Reads the model and the user dictionary (made readable by the user only) and builds the converter; the first
+// conversion is run here as a warm-up. Throws when the model cannot be read.
 std::shared_ptr<Converter> load() {
     std::string model = environment("SLM_IME_MODEL_DIR", "/usr/share/slm-ime/model");
     std::filesystem::path data =
@@ -52,6 +55,7 @@ std::shared_ptr<Converter> load() {
 
 } // namespace
 
+// Starts load() with std::async; a failure is logged and left in the future for post() to report.
 LocalConversion::LocalConversion() : converter_(std::async(std::launch::async, [] {
                                          try {
                                              return load();
@@ -61,8 +65,10 @@ LocalConversion::LocalConversion() : converter_(std::async(std::launch::async, [
                                          }
                                      }).share()) {}
 
+// Does nothing of its own; see the declaration.
 LocalConversion::~LocalConversion() = default;
 
+// Waits for the model, and answers the request as the server of version 1.
 nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::json &body) {
     std::shared_ptr<Converter> converter;
     try {

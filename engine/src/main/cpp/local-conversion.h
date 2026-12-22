@@ -19,10 +19,12 @@ class Converter;
 
 namespace llm_ime {
 
+// The conversion server of version 1 run inside the engine; the model is read on another thread at construction.
 class LocalConversion {
 public:
     // Starts reading the model in the background, so that the first conversion does not wait for it.
     LocalConversion();
+    // Defined in the .cpp so that Converter is a complete type where the pointer to it is destroyed.
     ~LocalConversion();
 
     // Waits until the model is read. Throws std::runtime_error when it could not be read.
@@ -33,6 +35,7 @@ public:
     void reloadHints() { hintsDirty_ = true; }
 
 private:
+    // The converter, ready when the model has been read (or holding the error of reading it)
     std::shared_future<std::shared_ptr<llmime::conversion::Converter>> converter_;
     std::atomic<bool> hintsDirty_{false};
 };

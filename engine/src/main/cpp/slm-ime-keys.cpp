@@ -21,6 +21,7 @@
 
 using namespace llmime;
 
+// Reads the configuration, builds the page and writes it to a file for xdg-open (or to stdout with --stdout).
 int main(int argc, char **argv) {
     std::setlocale(LC_ALL, "");
     fcitx::registerDomain(FCITX_GETTEXT_DOMAIN, FCITX_INSTALL_LOCALEDIR);

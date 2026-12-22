@@ -17,8 +17,10 @@
 
 namespace llmime::conversion {
 
+// A least-recently-used cache of the model's answers, safe to call from several threads.
 class RecentAnswers {
 public:
+    // Keeps at most `capacity` answers; with 0 nothing is kept, and every request runs the model.
     explicit RecentAnswers(size_t capacity) : capacity_(capacity) {}
 
     // The answer kept for the source, or what `run` answers, which is then kept (an exception is not kept).
