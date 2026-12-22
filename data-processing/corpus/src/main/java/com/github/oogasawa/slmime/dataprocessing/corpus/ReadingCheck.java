@@ -32,6 +32,13 @@ public class ReadingCheck {
             System.err.println("usage: check term_reading_dict.tsv JMdict_e out_dir pairs.tsv...");
             System.exit(2);
         }
+        Set<Path> names = new HashSet<>();
+        for (int i = 4; i < a.length; i++) {
+            if (!names.add(Paths.get(a[i]).getFileName())) {
+                throw new IllegalArgumentException("two input files have the name " + Paths.get(a[i]).getFileName()
+                        + ", and their annotated files would overwrite each other");
+            }
+        }
         loadWiki(Paths.get(a[1]));
         int wiki = DICT.size();
         loadJmdict(Paths.get(a[2]));
@@ -47,6 +54,7 @@ public class ReadingCheck {
                 try (BufferedReader br = Files.newBufferedReader(in);
                      PrintStream ann = new PrintStream(Files.newOutputStream(out.resolve("annotated").resolve(in.getFileName())), false, "UTF-8")) {
                     String l = br.readLine();           // header
+                    if (l == null) continue;            // an empty file has no rows
                     ann.println(l + "\tdict_diff");
                     int n = 1;
                     while ((l = br.readLine()) != null) {
