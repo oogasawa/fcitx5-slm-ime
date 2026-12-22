@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: fcitx5-slm-ime
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, slm-ime-model (= ${source:Version})
+Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, slm-ime-model (>= ${source:Upstream-Version}), slm-ime-model (<< ${source:Upstream-Version}+)
 Recommends: xdg-utils
 Conflicts: slm-ime-server
 Description: Japanese input method for fcitx5 using a small language model
