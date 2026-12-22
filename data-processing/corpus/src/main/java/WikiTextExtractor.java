@@ -21,7 +21,6 @@ import java.util.logging.Logger;
  *     WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 [maxArticles] > jawiki_text.tsv
  */
 public class WikiTextExtractor {
-
     private static final Logger LOG = Logger.getLogger(WikiTextExtractor.class.getName());
 
     private static final Pattern HAS_KANJI = Pattern.compile("[\\u3040-\\u30FF\\u4E00-\\u9FFF]");
@@ -45,6 +44,55 @@ public class WikiTextExtractor {
     private static final Pattern EXT_LINK_T = Pattern.compile("\\[https?://\\S+\\s+([^\\]]*)\\]");
     private static final Pattern EXT_LINK   = Pattern.compile("\\[https?://\\S+\\]");
     private static final Pattern WS         = Pattern.compile("[ \\t\\x0B\\f\\r]+");
+
+    private static long emitArticle(String title, String wikitext, PrintStream out) {
+        String s = wikitext;
+        s = COMMENT.matcher(s).replaceAll("");
+        s = REF_BLOCK.matcher(s).replaceAll("");
+        s = REF_SELF.matcher(s).replaceAll("");
+        s = MATH_BLOCK.matcher(s).replaceAll(String.valueOf(FORMULA_MARK));  // mark formulas
+        s = TAG_BLOCK.matcher(s).replaceAll("");
+        // tables and templates can nest: strip innermost repeatedly
+        for (int i = 0; i < 8; i++)  { String t = TABLE.matcher(s).replaceAll("");    if (t.equals(s)) break; s = t; }
+        for (int i = 0; i < 12; i++) { String t = TEMPLATE.matcher(s).replaceAll(""); if (t.equals(s)) break; s = t; }
+        s = stripLinks(s);                          // [[...]] incl. File/Category, nesting-safe
+        s = EXT_LINK_T.matcher(s).replaceAll("$1");
+        s = EXT_LINK.matcher(s).replaceAll("");
+        s = HTML_TAG.matcher(s).replaceAll("");
+        s = s.replace("'''''", "").replace("'''", "").replace("''", "");
+
+        String titleTab = title + "\t";
+        long n = 0;
+        for (String line : s.split("\n")) {
+            String t = line.strip();
+            if (t.isEmpty()) continue;
+            char c0 = t.charAt(0);
+            // drop headings, list/table/definition markers, leftover braces/pipes
+            if (c0 == '=' || c0 == '|' || c0 == '!' || c0 == '*' || c0 == '#'
+                    || c0 == ':' || c0 == ';' || c0 == '{' || c0 == '}') continue;
+            t = WS.matcher(t).replaceAll(" ").strip();
+            // drop paragraphs that contained a formula, a stray file ref, or a URL
+            if (t.indexOf(FORMULA_MARK) >= 0 || t.contains("File:") || t.contains("http")) continue;
+            // safety net: drop any line still carrying markup residue
+            if (t.indexOf('[') >= 0 || t.indexOf(']') >= 0 || t.indexOf('{') >= 0
+                    || t.indexOf('}') >= 0 || t.indexOf('<') >= 0 || t.indexOf('>') >= 0) continue;
+            // keep only lines that actually contain Japanese and are prose-length
+            if (t.length() < 8) continue;
+            if (!HAS_KANJI.matcher(t).find()) continue;
+            out.print(titleTab);
+            out.println(t);
+            n++;
+        }
+        return n;
+    }
+
+    private static boolean isMediaOrCat(String inner) {
+        int c = inner.indexOf(':');
+        if (c < 0) return false;
+        String p = inner.substring(0, c).trim().toLowerCase();
+        return p.equals("file") || p.equals("image") || p.equals("media") || p.equals("category")
+            || p.equals("ファイル") || p.equals("画像") || p.equals("カテゴリ") || p.equals("メディア");
+    }
 
     /**
      * Runs the tool; the class comment says what the arguments are.
@@ -121,54 +169,5 @@ public class WikiTextExtractor {
             }
         }
         return b.toString();
-    }
-
-    private static boolean isMediaOrCat(String inner) {
-        int c = inner.indexOf(':');
-        if (c < 0) return false;
-        String p = inner.substring(0, c).trim().toLowerCase();
-        return p.equals("file") || p.equals("image") || p.equals("media") || p.equals("category")
-            || p.equals("ファイル") || p.equals("画像") || p.equals("カテゴリ") || p.equals("メディア");
-    }
-
-    private static long emitArticle(String title, String wikitext, PrintStream out) {
-        String s = wikitext;
-        s = COMMENT.matcher(s).replaceAll("");
-        s = REF_BLOCK.matcher(s).replaceAll("");
-        s = REF_SELF.matcher(s).replaceAll("");
-        s = MATH_BLOCK.matcher(s).replaceAll(String.valueOf(FORMULA_MARK));  // mark formulas
-        s = TAG_BLOCK.matcher(s).replaceAll("");
-        // tables and templates can nest: strip innermost repeatedly
-        for (int i = 0; i < 8; i++)  { String t = TABLE.matcher(s).replaceAll("");    if (t.equals(s)) break; s = t; }
-        for (int i = 0; i < 12; i++) { String t = TEMPLATE.matcher(s).replaceAll(""); if (t.equals(s)) break; s = t; }
-        s = stripLinks(s);                          // [[...]] incl. File/Category, nesting-safe
-        s = EXT_LINK_T.matcher(s).replaceAll("$1");
-        s = EXT_LINK.matcher(s).replaceAll("");
-        s = HTML_TAG.matcher(s).replaceAll("");
-        s = s.replace("'''''", "").replace("'''", "").replace("''", "");
-
-        String titleTab = title + "\t";
-        long n = 0;
-        for (String line : s.split("\n")) {
-            String t = line.strip();
-            if (t.isEmpty()) continue;
-            char c0 = t.charAt(0);
-            // drop headings, list/table/definition markers, leftover braces/pipes
-            if (c0 == '=' || c0 == '|' || c0 == '!' || c0 == '*' || c0 == '#'
-                    || c0 == ':' || c0 == ';' || c0 == '{' || c0 == '}') continue;
-            t = WS.matcher(t).replaceAll(" ").strip();
-            // drop paragraphs that contained a formula, a stray file ref, or a URL
-            if (t.indexOf(FORMULA_MARK) >= 0 || t.contains("File:") || t.contains("http")) continue;
-            // safety net: drop any line still carrying markup residue
-            if (t.indexOf('[') >= 0 || t.indexOf(']') >= 0 || t.indexOf('{') >= 0
-                    || t.indexOf('}') >= 0 || t.indexOf('<') >= 0 || t.indexOf('>') >= 0) continue;
-            // keep only lines that actually contain Japanese and are prose-length
-            if (t.length() < 8) continue;
-            if (!HAS_KANJI.matcher(t).find()) continue;
-            out.print(titleTab);
-            out.println(t);
-            n++;
-        }
-        return n;
     }
 }
