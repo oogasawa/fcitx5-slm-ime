@@ -9,6 +9,12 @@ import java.util.*;
  * Usage: java -Djdk.xml.entityExpansionLimit=0 -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.JmdictLook JMdict_e 並立 受精 ...
  */
 public class JmdictLook {
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] args) throws Exception {
         Set<String> want = new HashSet<>();
         for (int i = 1; i < args.length; i++) want.add(args[i]);

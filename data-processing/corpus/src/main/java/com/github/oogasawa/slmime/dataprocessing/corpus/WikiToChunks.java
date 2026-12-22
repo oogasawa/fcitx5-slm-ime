@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Logger;
 
 /**
  * Convert extracted jawiki paragraphs (title<TAB>paragraph, from WikiTextExtractor)
@@ -22,6 +23,8 @@ import java.util.List;
  *   stride>1 does deterministic every-Nth sampling (spread across the whole dump).
  */
 public class WikiToChunks {
+
+    private static final Logger LOG = Logger.getLogger(WikiToChunks.class.getName());
 
     /** The file name of chunk number {@code index}: wiki_0000000.tsv, wiki_0000001.tsv, ... */
     public static String chunkName(int index) {
@@ -51,6 +54,12 @@ public class WikiToChunks {
         }
     }
 
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] a) throws Exception {
         String input = a[0], outDir = a[1];
         long maxPara = a.length > 2 ? Long.parseLong(a[2]) : 0;   // 0 = all
@@ -83,7 +92,7 @@ public class WikiToChunks {
         }
         if (!chunk.isEmpty()) writeChunk(Paths.get(outDir, chunkName(chunkIdx++)), chunk);
         br.close();
-        System.err.println("chunks=" + chunkIdx + " paragraphs_written=" + taken
+        LOG.info("chunks=" + chunkIdx + " paragraphs_written=" + taken
             + " (scanned=" + seen + ", stride=" + stride + ", pagesPerChunk=" + perChunk + ")");
     }
 

@@ -67,7 +67,7 @@ public final class JmdictPairs {
      */
     public static void main(String[] args) throws IOException, InterruptedException {
         if (args.length != 1) {
-            System.err.println("usage: java -cp corpus-VERSION-shaded.jar "
+            LOG.severe("usage: java -cp corpus-VERSION-shaded.jar "
                     + "com.github.oogasawa.slmime.dataprocessing.corpus.JmdictPairs OUT.tsv");
             System.exit(2);
         }

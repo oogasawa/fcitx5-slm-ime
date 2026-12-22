@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Spliterator;
 import java.util.Spliterators;
+import java.util.logging.Logger;
 import java.util.regex.*;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -32,6 +33,8 @@ import java.util.stream.StreamSupport;
  *     com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor jawiki-latest-pages-articles.xml.bz2 [maxArticles] > jawiki_text.tsv
  */
 public class WikiTextExtractor {
+
+    private static final Logger LOG = Logger.getLogger(WikiTextExtractor.class.getName());
 
     private static final Pattern HAS_KANJI = Pattern.compile("[\\u3040-\\u30FF\\u4E00-\\u9FFF]");
 
@@ -75,6 +78,12 @@ public class WikiTextExtractor {
         private Article next;
         private long pages;
 
+        /**
+         * Opens a dump.
+         *
+         * @param dump the .bz2 dump
+         * @throws IOException if the dump cannot be opened
+         */
         public Articles(Path dump) throws IOException {
             in = new org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(
                 new BufferedInputStream(Files.newInputStream(dump), 1 << 20), true);
@@ -111,6 +120,7 @@ public class WikiTextExtractor {
             return a;
         }
 
+        /** The number of pages read so far, articles or not. */
         public long pages() {
             return pages;
         }
@@ -171,6 +181,12 @@ public class WikiTextExtractor {
             });
     }
 
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] args) throws Exception {
         long maxArticles = (args.length > 1) ? Long.parseLong(args[1]) : Long.MAX_VALUE;
 
@@ -190,7 +206,7 @@ public class WikiTextExtractor {
             pages = articles.pages();
         }
         out.flush();
-        System.err.println("pages=" + pages + " articles=" + emitted + " paragraphs=" + paras);
+        LOG.info("pages=" + pages + " articles=" + emitted + " paragraphs=" + paras);
     }
 
     // Remove [[...]] wiki links with correct nesting. File/Image/Category links are

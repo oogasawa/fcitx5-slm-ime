@@ -3,6 +3,7 @@ package com.github.oogasawa.slmime.dataprocessing.corpus;
 import javax.xml.stream.*;
 import java.io.*;
 import java.util.*;
+import java.util.logging.Logger;
 import java.util.regex.*;
 
 /**
@@ -26,6 +27,8 @@ import java.util.regex.*;
  */
 public class WikiTermDict {
 
+    private static final Logger LOG = Logger.getLogger(WikiTermDict.class.getName());
+
     // CJK unified ideographs (common block + ext A) -> "contains a kanji"
     private static final Pattern HAS_KANJI =
         Pattern.compile("[\\u4E00-\\u9FFF\\u3400-\\u4DBF]");
@@ -42,6 +45,12 @@ public class WikiTermDict {
     private static final Pattern HIRAGANA_ONLY =
         Pattern.compile("^[\\u3041-\\u3096\\u30FC]+$");
 
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] args) throws Exception {
         // Input: a .bz2 dump file (arg 0) decompressed in-process, or stdin.
         InputStream raw;
@@ -85,7 +94,7 @@ public class WikiTermDict {
             }
         }
         out.flush();
-        System.err.println("pages=" + pages + " emitted=" + emitted);
+        LOG.info("pages=" + pages + " emitted=" + emitted);
     }
 
     static boolean emit(String title, String text, PrintStream out) {

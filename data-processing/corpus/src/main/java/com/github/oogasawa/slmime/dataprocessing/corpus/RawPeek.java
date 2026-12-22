@@ -5,6 +5,12 @@ import java.io.*;
 /** Print the first N characters of a bz2-compressed text file (for a real raw sample).
  *  Usage: java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.RawPeek file.bz2 6000 */
 public class RawPeek {
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] a) throws Exception {
         int n = a.length > 1 ? Integer.parseInt(a[1]) : 4000;
         try (Reader r = new InputStreamReader(

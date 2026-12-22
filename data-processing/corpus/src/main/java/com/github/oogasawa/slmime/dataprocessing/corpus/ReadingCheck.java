@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Stage 3: check the readings an LLM gave to each bunsetsu against two dictionaries, without changing them.
@@ -24,12 +25,20 @@ import java.util.*;
  */
 public class ReadingCheck {
 
+    private static final Logger LOG = Logger.getLogger(ReadingCheck.class.getName());
+
     /** headword -> readings (hiragana). */
     static final Map<String, Set<String>> DICT = new HashMap<>(1 << 21);
 
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] a) throws Exception {
         if (a.length < 5 || !a[0].equals("check")) {
-            System.err.println("usage: check term_reading_dict.tsv JMdict_e out_dir pairs.tsv...");
+            LOG.severe("usage: check term_reading_dict.tsv JMdict_e out_dir pairs.tsv...");
             System.exit(2);
         }
         Set<Path> names = new HashSet<>();
@@ -42,7 +51,7 @@ public class ReadingCheck {
         loadWiki(Paths.get(a[1]));
         int wiki = DICT.size();
         loadJmdict(Paths.get(a[2]));
-        System.err.println("dictionary: wikipedia headwords=" + wiki + ", merged headwords=" + DICT.size());
+        LOG.info("dictionary: wikipedia headwords=" + wiki + ", merged headwords=" + DICT.size());
 
         Path out = Paths.get(a[3]);
         Files.createDirectories(out.resolve("annotated"));
