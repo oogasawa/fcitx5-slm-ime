@@ -14,6 +14,7 @@
 
 namespace llmime::conversion {
 
+// The user's choices by reading: counts, order of choice and the history file. Safe to call from several threads.
 class UserHistory {
 public:
     // A history that is lost at exit.

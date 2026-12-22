@@ -5,6 +5,7 @@
 
 namespace llmime::conversion {
 
+// Decodes UTF-8 into code points; a stray or cut-off byte sequence becomes U+FFFD.
 inline std::u32string toU32(const std::string &s) {
     std::u32string out;
     out.reserve(s.size());
@@ -41,6 +42,7 @@ inline std::u32string toU32(const std::string &s) {
     return out;
 }
 
+// Encodes code points as UTF-8.
 inline std::string toU8(const std::u32string &s) {
     std::string out;
     out.reserve(s.size() * 3);
@@ -64,18 +66,22 @@ inline std::string toU8(const std::u32string &s) {
     return out;
 }
 
+// Whether `c` is a CJK ideograph (unified, extension A, compatibility) or the iteration mark 々 or 〆.
 inline bool isKanji(char32_t c) {
     return (c >= U'一' && c <= U'鿿') || (c >= U'㐀' && c <= U'䶿') || c == U'々' || c == U'〆' ||
            (c >= U'豈' && c <= U'﫿');
 }
 
+// Whether `c` is hiragana or katakana, including the prolonged sound mark ー and the iteration marks.
 inline bool isKana(char32_t c) {
     return (c >= U'ぁ' && c <= U'ゖ') || (c >= U'ァ' && c <= U'ヺ') || c == U'ー' || c == U'ヽ' || c == U'ヾ' ||
            c == U'ゝ' || c == U'ゞ';
 }
 
+// Whether `c` is hiragana, including the iteration marks ゝ and ゞ.
 inline bool isHiragana(char32_t c) { return (c >= U'ぁ' && c <= U'ゖ') || c == U'ゝ' || c == U'ゞ'; }
 
+// `c` as hiragana when it is a katakana (ァ to ヶ); any other character is returned as it is.
 inline char32_t toHiragana(char32_t c) { return c >= U'ァ' && c <= U'ヶ' ? c - 0x60 : c; }
 
 // The character as NFKC would make it, for the characters the alignment meets: full-width ASCII and the
@@ -90,8 +96,9 @@ inline char32_t foldWidth(char32_t c) {
     return c;
 }
 
-// Whether a small kana (ゃ, ょ, ぁ, ...) in text stands where no kana can carry it: at the start, or after a kanji. A
-// dictionary that converted only the start of a reading gives such text ("気死ゃ" for きしゃ); it is not a word.
+// Whether a small kana (ゃ, ょ, ぁ, ...) in text stands where no kana can carry it: at the start, or after any
+// character that is not kana (a kanji, ASCII, punctuation, ...). A dictionary that converted only the start of a
+// reading gives such text ("気死ゃ" for きしゃ); it is not a word.
 inline bool hasStraySmallKana(const std::u32string &text) {
     static const std::u32string small = U"ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ";
     auto isKana = [](char32_t c) { return (c >= 0x3041 && c <= 0x309F) || (c >= 0x30A0 && c <= 0x30FF); };

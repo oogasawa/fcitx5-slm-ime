@@ -88,13 +88,17 @@ static void takeCandidates(Segment &seg, const nlohmann::json &resp) {
 // A candidate for the candidate list UI
 class LlmCandidate : public CandidateWord {
 public:
+    // Builds a list entry for candidate `candIndex` of segment `segIndex`, shown as `text`
     LlmCandidate(Text text, int segIndex, int candIndex)
         : CandidateWord(std::move(text)), segIndex_(segIndex),
           candIndex_(candIndex) {}
 
+    // Does nothing: the keys of the engine choose the candidate, not the candidate list UI
     void select(InputContext * /*ic*/) const override {}
 
+    // Index of the segment this candidate belongs to
     int segIndex() const { return segIndex_; }
+    // Index of this candidate within the candidates of its segment
     int candIndex() const { return candIndex_; }
 
 private:
@@ -102,6 +106,7 @@ private:
     int candIndex_;
 };
 
+// The state of the IME in one input context: the reading, the conversion, the waiting keys and the live conversion
 class LlmImeState : public InputContextProperty {
 public:
     // Romaji input buffer (user types ASCII, we convert to hiragana)
@@ -172,8 +177,12 @@ public:
     std::map<std::string, std::optional<nlohmann::json>> answers_;
 };
 
+// The input method engine: turns the keys of every input context into a reading, converts it through the
+// in-process conversion and shows the result in the preedit and the candidate list
 class LlmImeEngine : public InputMethodEngineV2 {
 public:
+    // Registers the per-input-context state, attaches the event dispatcher, watches the cursor and loads the
+    // configuration
     LlmImeEngine(Instance *instance)
         : instance_(instance),
           factory_([this](InputContext &ic) {
@@ -203,6 +212,7 @@ public:
         applyKeys();
         applyHistory();
     }
+    // The configuration shown by the configuration tool
     const Configuration *getConfig() const override { return &config_; }
     // Saved from the configuration tool: a profile just chosen puts its keys into the list; keys changed by hand
     // under a profile make it Custom.
@@ -221,6 +231,7 @@ public:
         applyKeys();
         applyHistory();
     }
+    // Puts the keys of `profile` into the list of keys of the configuration
     void takeKeysOf(KeyProfile profile) { configTakeKeysOf(config_, profile); }
     // Whether the conversion uses the choices of the user and learns new ones: the option of the configuration.
     void applyHistory() { conversion_.setHistoryUsed(*config_.history); }
@@ -243,6 +254,8 @@ public:
         }
     }
 
+    // Handles one key: the take-back and commit bookkeeping first, then the key of the converting or of the typing
+    // mode. It may throw Waiting through ask() when it needs an answer that is not there yet.
     void handleKey(InputContext *ic, LlmImeState *state, KeyEvent &event) {
         // The take-back key (Ctrl+Shift+Insert) right after a commit takes the commit back; any other key forgets the
         // commit.
@@ -297,6 +310,7 @@ public:
         reset(entry, event);
     }
 
+    // Gives up the waiting keys, clears the reading and the conversion, and sends the pending record
     void reset(const InputMethodEntry & /*entry*/,
                InputContextEvent &event) override {
         auto *ic = event.inputContext();
@@ -350,12 +364,14 @@ public:
         std::vector<Choice> offered;
     };
 
+    // Takes a copy of the part of the state a key may change, to put it back if the key has to wait
     static Conversion conversionOf(LlmImeState *state) {
         return {state->buffer_.userInput(), state->buffer_.cursor(), state->segments_, state->activeSegment_,
                 state->converting_, state->conversionId_, state->llmMode_, state->fullHiragana_,
                 state->textBefore_, state->offered_};
     }
 
+    // Puts back the copy of the state made by conversionOf
     static void restore(LlmImeState *state, Conversion c) {
         state->buffer_.clear();
         state->buffer_.type(c.input);
@@ -431,6 +447,8 @@ public:
     }
 
 private:
+    // Handles a key while the reading is being typed (no conversion shown): starts a conversion, commits or
+    // forgets the reading, moves the cursor in it, or types a letter
     void handleInputKey(InputContext *ic, LlmImeState *state,
                         KeyEvent &event) {
         if (event.isRelease()) return;
@@ -479,7 +497,8 @@ private:
             return;
         }
 
-        // Cursor keys edit the reading before the conversion: one kana left or right, the ends, and the kana after the cursor
+        // Cursor keys edit the reading before the conversion: one kana left or right, the ends, and the kana after
+        // the cursor
         {
             const std::string input = state->buffer_.userInput();
             const size_t cursor = state->buffer_.cursor();
@@ -524,6 +543,7 @@ private:
         return ch > 0 && ch < 128;
     }
 
+    // Adds the key to the reading when it is a printable ASCII letter; any other key is left to the application
     void typeLetter(InputContext *ic, LlmImeState *state, const Key &key, KeyEvent &event) {
         if (isLetter(key)) {
             state->buffer_.type(Key::keySymToUnicode(key.sym()));
@@ -532,6 +552,8 @@ private:
         }
     }
 
+    // Handles a key while a conversion is shown: choosing candidates, moving between and resizing bunsetsu,
+    // converting by kind, going back to the reading, and committing
     void handleConvertingKey(InputContext *ic, LlmImeState *state,
                              KeyEvent &event) {
         if (event.isRelease()) return;
@@ -563,16 +585,16 @@ private:
         if (is(key, Action::NextCandidate)) {
             auto &seg = state->segments_[state->activeSegment_];
             if (state->llmMode_) {
-                // In LLM mode: cycle through LLM candidates, then switch to Mozc
+                // In LLM mode: cycle through the model's candidates, then switch to the segment conversion
                 if (seg.selectedIndex < (int)seg.candidates.size() - 1) {
                     seg.selectedIndex++;
                     updateConversionDisplay(ic, state);
                 } else {
-                    // LLM candidates exhausted -> switch to Mozc conversion
+                    // The model's candidates are exhausted: switch to the segment conversion (/api/segment-convert)
                     startConversion(ic, state);
                 }
             } else {
-                // In Mozc mode: normal candidate cycling
+                // In segment conversion mode: cycle through the candidates, fetching the model's first if needed
                 if (!seg.llmFetched) {
                     fetchLlmCandidates(state);
                 }
@@ -772,7 +794,9 @@ private:
         updateConversionDisplay(ic, state);
     }
 
-    // Fetch LLM candidates for the active segment (blocking, called on first Space)
+    // Fetches the model's candidates for the active bunsetsu through ask(): the answer may be there already, or
+    // Waiting is thrown and the key is handled again when the answer arrives. Called by the keys that need the
+    // list (NextCandidate, PrevCandidate, NextPage, PrevPage, SingleKanji and the number keys).
     void fetchLlmCandidates(LlmImeState *state) {
         int idx = state->activeSegment_;
         if (idx < 0 || idx >= (int)state->segments_.size()) return;
@@ -790,7 +814,7 @@ private:
             json resp = ask(state, "/api/segment-candidates", req);
             takeCandidates(seg, resp);
         } catch (const std::exception &) {
-            // LLM fetch failed; keep existing Mozc candidates
+            // The fetch failed; keep the candidates of the segment conversion
         }
     }
 
@@ -825,7 +849,7 @@ private:
                 resp = conversion_.post("/api/segment-candidates",
                                         {{"input", reading}, {"context", context}, {"n", 5}});
             } catch (const std::exception &) {
-                // the first Space fetches them then
+                // the first key that needs them fetches them then (fetchLlmCandidates)
             }
             dispatcher_.schedule([this, ref, idx, reading, id, resp = std::move(resp)]() {
                 prefetching_ = false;
@@ -999,6 +1023,7 @@ private:
         return ic->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive);
     }
 
+    // Appends the committed text to what is kept as the text before the cursor, except in a private field
     static void rememberCommitted(InputContext *ic, LlmImeState *state, const std::string &text) {
         if (isPrivate(ic)) {
             return;
@@ -1037,6 +1062,8 @@ private:
         return true;
     }
 
+    // Converts the whole reading into bunsetsu with /api/segment-convert and shows the first candidates. On a
+    // failed request the reading is committed as hiragana; Waiting from ask() passes through.
     void startConversion(InputContext *ic, LlmImeState *state) {
         std::string hiragana = romajiToHiragana(state->buffer_.userInput());
         state->fullHiragana_ = hiragana;
@@ -1142,7 +1169,7 @@ private:
             rememberOffered(state);
             updateConversionDisplay(ic, state);
         } catch (const std::exception &) {
-            // On error, fall back to normal Mozc conversion
+            // On error, fall back to the segment conversion (/api/segment-convert)
             if (!state->converting_) {
                 startConversion(ic, state);
             }
@@ -1169,6 +1196,8 @@ private:
         resetState(ic, state);
     }
 
+    // Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, records the choices
+    // to be learned, remembers the text as committed, and clears the state
     void commitConversion(InputContext *ic, LlmImeState *state) {
         std::string hiragana = state->fullHiragana_;
         std::string result;
@@ -1261,6 +1290,8 @@ private:
         });
     }
 
+    // Shows the reading (with its live conversion) as the underlined preedit, asks for the live conversion if due,
+    // and refreshes the input panel
     void updatePreedit(InputContext *ic, LlmImeState *state) {
         auto &panel = ic->inputPanel();
         panel.reset();
@@ -1350,7 +1381,7 @@ private:
         if (state->liveAsking_ || state->converting_ || !wanted) {
             return;
         }
-        // a letter still waiting for the rest of its kana (the k of か) is not a reading
+        // a letter still waiting for the rest of its kana (the k of ka) is not a reading
         unsigned char last = hiragana.empty() ? 0 : static_cast<unsigned char>(hiragana.back());
         if (last < 0x80) {
             return;
@@ -1417,7 +1448,7 @@ private:
     }
 
     // Every candidate of the dictionary for the reading of a bunsetsu, not only the first ones the list shows: the
-    // kanji of a reading like こう are more than a hundred. The model puts the first of them in order after the text
+    // kanji of a reading like kou are more than a hundred. The model puts the first of them in order after the text
     // before the bunsetsu. Without an answer, the candidates the bunsetsu has.
     std::vector<std::string> singleKanjiOf(LlmImeState *state, int idx) {
         auto &seg = state->segments_[idx];
@@ -1452,6 +1483,8 @@ private:
         return state->llmMode_ || state->segments_[state->activeSegment_].llmFetched;
     }
 
+    // Shows the selected candidate of every bunsetsu as the preedit, the active one highlighted, and the candidate
+    // list of the active bunsetsu when it is on the screen (listShown)
     void updateConversionDisplay(InputContext *ic, LlmImeState *state) {
         auto &panel = ic->inputPanel();
         panel.reset();
@@ -1474,7 +1507,7 @@ private:
             shownBytes += (int)display.size();
         }
         preedit.setCursor(activeStart);
-        // Set both client preedit and aux text for maximum compatibility
+        // Set both the client preedit and the preedit of the panel, so that it is shown either way
         panel.setClientPreedit(preedit);
         panel.setPreedit(preedit);
 
@@ -1505,6 +1538,7 @@ private:
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
 
+    // Clears the reading, the conversion and the live conversion, and empties the input panel
     void resetState(InputContext *ic, LlmImeState *state) {
         state->buffer_.clear();
         state->segments_.clear();
@@ -1526,6 +1560,7 @@ private:
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
 
+    // The configuration file of the engine, relative to the fcitx5 user configuration directory
     static constexpr const char *kConfigFile = "conf/llm-ime.conf";
 
     // The cursor moves a while after a commit, when the application shows the committed text. A later move is the
@@ -1579,6 +1614,7 @@ private:
         }
     }
 
+    // Whether the key is one of the keys bound to the action in the chosen profile
     bool is(const Key &key, Action action) const {
         size_t i = static_cast<size_t>(action);
         return i < keys_.size() && key.checkKeyList(keys_[i]);
@@ -1691,8 +1727,10 @@ private:
     bool learning_ = false;     // a thread takes them now
 };
 
+// The factory fcitx5 uses to create the engine addon
 class LlmImeEngineFactory : public AddonFactory {
 public:
+    // Registers the gettext domain and creates the engine
     AddonInstance *create(AddonManager *manager) override {
         registerDomain(FCITX_GETTEXT_DOMAIN, FCITX_INSTALL_LOCALEDIR);
         return new LlmImeEngine(manager->instance());

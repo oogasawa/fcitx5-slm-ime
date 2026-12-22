@@ -19,6 +19,7 @@
 
 namespace llmime::conversion {
 
+// What a Converter is built from: the files of the model, the history file and the tuning of the candidates.
 struct ConverterSettings {
     std::string weightsPath;     // data-processing/src/main/python/export_weights.py
     std::string tokenizerPath;   // tokenizer.json
@@ -28,12 +29,14 @@ struct ConverterSettings {
     bool historyUsed = true;     // false: the choices of the user are neither used nor added to (setHistoryUsed)
 };
 
+// Converts typed hiragana with the model, the user's history and the dictionary candidates. See the file comment.
 class Converter {
 public:
     // Throws std::runtime_error when the model or the tokenizer cannot be read. A null source gives no
     // dictionary candidates.
     Converter(const ConverterSettings &settings, std::unique_ptr<CandidateSource> source);
 
+    // One bunsetsu of a conversion: the reading typed for it and its candidates, best first.
     struct Segment {
         std::u32string reading;
         std::vector<std::u32string> candidates;
@@ -57,6 +60,7 @@ public:
     // candidates of a reading, and record() keeps nothing; the history file is left alone, and what is in it is used
     // again when this is turned back on. May be called from any thread, at any time.
     void setHistoryUsed(bool used) { historyUsed_ = used; }
+    // Whether the choices of the user are used now (see setHistoryUsed()).
     bool historyUsed() const { return historyUsed_; }
 
     // The requests of the engine as the conversion server of version 1 took them: /api/segment-convert,

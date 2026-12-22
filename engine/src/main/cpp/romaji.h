@@ -8,9 +8,10 @@
 
 namespace llmime {
 
-// Simple romaji to hiragana conversion table
+// The romaji to hiragana conversion table. The order of the entries does not matter: romajiToHiragana() looks for
+// the longest spelling first, by exact equality.
 inline const std::vector<std::pair<std::string, std::string>> romajiTable = {
-    // Double consonants (must come before single)
+    // Consonant plus y or h (kya, sha, ...), j and z spellings, and the first of two letters
     {"kya", "きゃ"}, {"kyi", "きぃ"}, {"kyu", "きゅ"}, {"kye", "きぇ"}, {"kyo", "きょ"},
     {"sha", "しゃ"}, {"shi", "し"}, {"shu", "しゅ"}, {"she", "しぇ"}, {"sho", "しょ"},
     {"sya", "しゃ"}, {"syi", "しぃ"}, {"syu", "しゅ"}, {"sye", "しぇ"}, {"syo", "しょ"},
@@ -29,7 +30,7 @@ inline const std::vector<std::pair<std::string, std::string>> romajiTable = {
     {"bya", "びゃ"}, {"byi", "びぃ"}, {"byu", "びゅ"}, {"bye", "びぇ"}, {"byo", "びょ"},
     {"pya", "ぴゃ"}, {"pyi", "ぴぃ"}, {"pyu", "ぴゅ"}, {"pye", "ぴぇ"}, {"pyo", "ぴょ"},
     {"tsu", "つ"}, {"dzu", "づ"},
-    // Foreign sounds (must come before 2-char entries)
+    // Foreign sounds (fa, va, tha, ...), then the plain syllables, n, vowels
     {"fa", "ふぁ"}, {"fi", "ふぃ"}, {"fu", "ふ"}, {"fe", "ふぇ"}, {"fo", "ふぉ"},
     {"va", "ゔぁ"}, {"vi", "ゔぃ"}, {"vu", "ゔ"}, {"ve", "ゔぇ"}, {"vo", "ゔぉ"},
     {"tha", "てぁ"}, {"thi", "てぃ"}, {"thu", "てゅ"}, {"the", "てぇ"}, {"tho", "てょ"},
@@ -139,7 +140,7 @@ inline size_t utf8CharCount(const std::string &s) {
     return count;
 }
 
-// Get the first N UTF-8 characters of a string
+// The `count` UTF-8 characters of a string from the character index `start` (fewer when the string ends first)
 inline std::string utf8Substr(const std::string &s, size_t start, size_t count) {
     size_t charIdx = 0;
     size_t byteStart = 0;

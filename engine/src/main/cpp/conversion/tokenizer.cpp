@@ -10,7 +10,8 @@
 namespace llmime::conversion {
 
 namespace {
-// No vocabulary is larger than this; a larger id in the file is damage (and would take gigabytes of memory).
+// No vocabulary is larger than this; a larger id in the file is damage (the id-to-character table
+// at this limit would be about 64 MB, far larger than the real one).
 constexpr int kLargestId = 1 << 24;
 } // namespace
 
