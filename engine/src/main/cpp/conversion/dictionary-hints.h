@@ -15,6 +15,21 @@
 
 namespace llmime::conversion {
 
+// The two conditions a word of the user dictionary has to meet to be given to the model as a hint, the limits that the
+// model of version 4 was trained with. They are counted in characters (code points: the strings are std::u32string),
+// not in bytes. The engine (DictionaryHints) and the window of slm-ime-dictionary both take them from here, so a change
+// is made in this one place.
+// The reading of a hint is at least this many kana long.
+inline constexpr size_t kShortestReading = 6;
+// The word of a hint is at least this many characters long.
+inline constexpr size_t kFewestWordChars = 3;
+
+// True when a word with this reading is given to the model as a hint: its reading is at least kShortestReading kana long
+// and the word is at least kFewestWordChars characters long (the rule DictionaryHints applies with its default limits).
+inline bool givenAsHint(const std::u32string &reading, const std::u32string &word) {
+    return reading.size() >= kShortestReading && word.size() >= kFewestWordChars;
+}
+
 // `mark` is = for a word of the dictionary, which the model copies, and ~ for a text the user chose before, which the
 // model is to take only where the text around it fits (data-processing/src/main/python/prep/add_hints.py
 // --history-table).
@@ -32,7 +47,8 @@ public:
     // (data-processing/src/main/python/prep/hard_words.py), keeping the words of at least `fewestChars` characters in
     // the order of the file. Throws std::runtime_error when it cannot be read. The defaults are the limits the model of
     // version 4 was trained with.
-    explicit DictionaryHints(const std::string &path, size_t shortest = 6, size_t fewestChars = 3, size_t most = 4);
+    explicit DictionaryHints(const std::string &path, size_t shortest = kShortestReading,
+                             size_t fewestChars = kFewestWordChars, size_t most = 4);
 
     bool empty() const { return words_.empty(); }
     // How many words the table holds.

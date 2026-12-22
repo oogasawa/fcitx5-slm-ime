@@ -1,5 +1,8 @@
 #include "dictionary-window.h"
 
+#include "conversion/dictionary-hints.h"
+#include "conversion/text.h"
+
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QDBusConnection>
@@ -11,7 +14,9 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPalette>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <libintl.h>
@@ -29,7 +34,18 @@ QString text(const QTableWidget *t, int row, int col) {
 
 constexpr size_t kMaxImportRows = 5000;
 
+QString conditionText() {
+    return tr_("Only words whose reading has at least %1 kana and whose word has at least %2 characters are given to "
+               "the model as hints; other rows are shown in grey and ignored.")
+        .arg(llmime::conversion::kShortestReading)
+        .arg(llmime::conversion::kFewestWordChars);
+}
+
 }  // namespace
+
+bool givenAsHint(const DictionaryEntry &entry) {
+    return conversion::givenAsHint(conversion::toU32(entry.reading), conversion::toU32(entry.word));
+}
 
 QString reloadThroughFcitx5() {
     QDBusInterface fcitx("org.fcitx.Fcitx5", "/controller", "org.fcitx.Fcitx.Controller1",
@@ -50,6 +66,10 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
     filter_ = new QLineEdit(central);
     filter_->setPlaceholderText(tr_("Search by reading or word"));
     layout->addWidget(filter_);
+
+    condition_ = new QLabel(conditionText(), central);
+    condition_->setWordWrap(true);
+    layout->addWidget(condition_);
 
     table_ = new QTableWidget(0, 4, central);
     table_->setHorizontalHeaderLabels(
@@ -80,6 +100,7 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
     connect(filter_, &QLineEdit::textChanged, this, &DictionaryWindow::applyFilter);
 
     fill(readDictionary(userFile_));
+    connect(table_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) { mark(item->row()); });
     status_->setText(tr_("Edit the words, then press Save."));
 }
 
@@ -94,6 +115,29 @@ void DictionaryWindow::addEntry(const DictionaryEntry &e) {
     const QString cells[4] = {QString::fromStdString(e.reading), QString::fromStdString(e.word),
                               QString::fromStdString(e.kind), QString::fromStdString(e.field)};
     for (int c = 0; c < 4; ++c) table_->setItem(row, c, new QTableWidgetItem(cells[c]));
+    mark(row);
+}
+
+QString DictionaryWindow::condition() const { return condition_->text(); }
+
+bool DictionaryWindow::rowMarked(int row) const {
+    const QTableWidgetItem *item = table_->item(row, 0);
+    return item && !item->toolTip().isEmpty();
+}
+
+// Greys the row and gives it a tooltip when its reading and word do not meet the condition; clears both otherwise.
+void DictionaryWindow::mark(int row) {
+    DictionaryEntry e{text(table_, row, 0).toStdString(), text(table_, row, 1).toStdString(), "", ""};
+    bool given = givenAsHint(e);
+    QBrush grey(table_->palette().color(QPalette::Disabled, QPalette::Text));
+    QString tip = given ? QString() : tr_("Not given to the model as a hint");
+    QSignalBlocker blocker(table_);
+    for (int c = 0; c < 4; ++c) {
+        QTableWidgetItem *item = table_->item(row, c);
+        if (!item) continue;
+        item->setForeground(given ? QBrush() : grey);
+        item->setToolTip(tip);
+    }
 }
 
 std::vector<DictionaryEntry> DictionaryWindow::entries() const {

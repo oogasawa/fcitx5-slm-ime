@@ -210,3 +210,13 @@ msgstr "先頭の行だけを表示しています。絞り込んでください
 
 msgid " words added; press Save to use them."
 msgstr " 語を追加しました。使うには「保存」を押してください。"
+
+msgid ""
+"Only words whose reading has at least %1 kana and whose word has at least %2 characters are given to the model as "
+"hints; other rows are shown in grey and ignored."
+msgstr ""
+"読みが %1 文字以上（かな）で、単語が %2 文字以上のものだけが、ヒントとしてモデルに渡されます。"
+"それ以外の行は灰色で表示され、使われません。"
+
+msgid "Not given to the model as a hint"
+msgstr "ヒントとしてモデルに渡されません"

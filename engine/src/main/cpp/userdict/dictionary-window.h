@@ -15,6 +15,10 @@ class QLabel;
 
 namespace llmime {
 
+/// True when the engine gives the word to the model as a hint: the rule of llmime::conversion::givenAsHint, whose
+/// limits (kShortestReading, kFewestWordChars) the engine uses too.
+bool givenAsHint(const DictionaryEntry &entry);
+
 class DictionaryWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -33,6 +37,10 @@ public:
     bool save();
     /// The text shown at the bottom.
     QString status() const;
+    /// The line that states what a word has to meet to be given to the model, with the engine's limits.
+    QString condition() const;
+    /// True when the row is marked as not given to the model as a hint (grey, with a tooltip).
+    bool rowMarked(int row) const;
 
 public slots:
     void addRow();
@@ -42,6 +50,7 @@ public slots:
 private:
     void fill(const std::vector<DictionaryEntry> &entries);
     void applyFilter(const QString &text);
+    void mark(int row);
 
     std::filesystem::path userFile_;
     std::filesystem::path hardWordsFile_;
@@ -49,6 +58,7 @@ private:
     QTableWidget *table_;
     QLineEdit *filter_;
     QLabel *status_;
+    QLabel *condition_;
 };
 
 /// The default reload: asks fcitx5 to call reloadConfig() of the addon `llm-ime`.
