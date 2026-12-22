@@ -163,4 +163,30 @@ class EvalPrepOpsTest {
         assertTrue(PyText.compareCodePoints("￿", "😀") < 0);
         assertTrue(PyText.compareCodePoints("ab", "abc") < 0);
     }
+
+    @Test
+    void splitEvalCanBeRunAgain() throws Exception {
+        Path w = tmp.resolve("W2");
+        Files.createDirectories(w.resolve("wiki_input"));
+        Files.createDirectories(w.resolve("eval/wiki_input"));
+        Files.createDirectories(w.resolve("wiki_input_ends05"));
+        for (int i = 0; i < 40; i++) {
+            Files.writeString(w.resolve(String.format("wiki_input/wiki_%03d0.tsv", i)), "h\nあ\tい\n");
+        }
+        String first = run(ps -> {
+            try {
+                SplitEvalOp.run(w.toString(), ps);
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        });
+        String second = run(ps -> {
+            try {
+                SplitEvalOp.run(w.toString(), ps);
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+        });
+        assertEquals(first, second);
+    }
 }

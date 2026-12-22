@@ -1,5 +1,6 @@
 package com.github.oogasawa.slmime.dataprocessing.prod;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.charset.StandardCharsets;
@@ -131,5 +132,22 @@ class ScoreConversionsOpTest {
         // loose: only 猫 / 犬 (different kanji) remains; the character rates are empty
         assertEquals("s\ttest-A\tloose\t4\t10\t\t75.0\t\t\tall\t0.25\t75.0", lines[7]);
         assertEquals("s\ttest-A\tloose\t4\t10\t\t75.0\t\t\t20-29\t0.25\t75.0", lines[8]);
+    }
+
+    @Test
+    void theTimesFileMustHaveOneLinePerRow() throws Exception {
+        Path reference = dir.resolve("plain3.tsv");
+        Path hyp = dir.resolve("anthy3.tsv");
+        Path metrics = dir.resolve("metrics3.tsv");
+        Files.writeString(reference, "きょうは\t今日は\nあした\t明日\n", StandardCharsets.UTF_8);
+        Files.writeString(hyp, "kana\tref\thyp\tcer\nきょうは\t今日は\t今日は\t0.0\nあした\t明日\t明日\t0.0\n",
+                StandardCharsets.UTF_8);
+        for (String lines : List.of("1.500\n", "1.500\n2.500\n3.500\n")) {
+            Path times = dir.resolve("times" + lines.length() + ".txt");
+            Files.writeString(times, lines, StandardCharsets.UTF_8);
+            assertThrows(IllegalStateException.class, () -> new ScoreConversionsOp().run(new String[] {"--system",
+                "anthy", "--benchmark", "test-A", "--reference", reference.toString(), "--hypotheses", hyp.toString(),
+                "--output", metrics.toString(), "--no-boundary", "--times", times.toString()}));
+        }
     }
 }

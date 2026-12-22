@@ -217,7 +217,7 @@ public final class EngineEvaluation {
     }
 
     /** Sends the requests to {@link #shards} processes of {@code conversion-dump} and joins the answers in order. */
-    private void converse(Path weights, Path tokenizer, Path requests, Path answers)
+    void converse(Path weights, Path tokenizer, Path requests, Path answers)
             throws IOException, InterruptedException {
         List<String> lines = Files.readAllLines(requests, StandardCharsets.UTF_8);
         int size = (lines.size() + shards - 1) / shards;

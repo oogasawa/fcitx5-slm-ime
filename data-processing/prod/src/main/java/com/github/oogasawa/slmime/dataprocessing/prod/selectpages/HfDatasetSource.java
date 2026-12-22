@@ -20,19 +20,33 @@ import java.util.regex.Pattern;
 /** A public data set on Hugging Face, read by HTTP: the commit, the file list and byte ranges of the files. */
 public final class HfDatasetSource implements DatasetSource {
 
-    private static final String HOST = "https://huggingface.co";
+    private static final String DEFAULT_HOST = "https://huggingface.co";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
+    /** The wait between two attempts; a test replaces it. */
+    @FunctionalInterface
+    interface Sleeper {
+        void sleep(long millis) throws InterruptedException;
+    }
+
+    private final String host;
     private final String repo;
     private final String dataDir;
+    private final Sleeper sleeper;
     private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(Duration.ofSeconds(30)).build();
     private final Map<String, Long> sizes = new HashMap<>();
 
     public HfDatasetSource(String repo, String dataDir) {
+        this(DEFAULT_HOST, repo, dataDir, Thread::sleep);
+    }
+
+    HfDatasetSource(String host, String repo, String dataDir, Sleeper sleeper) {
+        this.host = host;
         this.repo = repo;
         this.dataDir = dataDir;
+        this.sleeper = sleeper;
     }
 
     private static String enc(String s) {
@@ -66,7 +80,7 @@ public final class HfDatasetSource implements DatasetSource {
                 }
             }
             try {
-                Thread.sleep(2000L << attempt);
+                sleeper.sleep(2000L << attempt);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IOException(e);
@@ -77,7 +91,7 @@ public final class HfDatasetSource implements DatasetSource {
 
     @Override
     public String commitOf(String revision) throws IOException {
-        String url = HOST + "/api/datasets/" + repo + "/revision/" + enc(revision);
+        String url = host + "/api/datasets/" + repo + "/revision/" + enc(revision);
         JsonNode n = JSON.readTree(get(url, null).body());
         return n.get("sha").asText();
     }
@@ -85,7 +99,7 @@ public final class HfDatasetSource implements DatasetSource {
     @Override
     public List<String> parquetFiles(String commit) throws IOException {
         List<String> names = new ArrayList<>();
-        String url = HOST + "/api/datasets/" + repo + "/tree/" + commit + "/" + dataDir;
+        String url = host + "/api/datasets/" + repo + "/tree/" + commit + "/" + dataDir;
         while (url != null) {
             HttpResponse<byte[]> r = get(url, null);
             for (JsonNode e : JSON.readTree(r.body())) {
@@ -108,7 +122,7 @@ public final class HfDatasetSource implements DatasetSource {
     @Override
     public RangeSource open(String commit, String name) {
         long size = sizes.get(name);
-        String url = HOST + "/datasets/" + repo + "/resolve/" + commit + "/" + dataDir + "/" + name;
+        String url = host + "/datasets/" + repo + "/resolve/" + commit + "/" + dataDir + "/" + name;
         return new RangeSource() {
             @Override
             public long length() {

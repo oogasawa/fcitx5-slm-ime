@@ -1,5 +1,7 @@
 package com.github.oogasawa.slmime.dataprocessing.prod.selectpages;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.ByteArrayOutputStream;
@@ -53,5 +55,26 @@ class MakeChunksTest {
         String outB = stdoutOf(b);
         TestFiles.assertSameTree(TestFiles.resource("chunks_b"), b.outDir);
         assertEquals(stable(Files.readString(TestFiles.resource("chunks_b.stdout.txt"))), stable(outB));
+    }
+
+    @Test
+    void aFailureToWriteIsNotTakenForAnUnreadableFile(@TempDir Path tmp) throws IOException {
+        MakeChunks.Config cfg = new MakeChunks.Config();
+        cfg.outDir = tmp.resolve("w");
+        cfg.seed = 3;
+        cfg.chunkSentences = 20;
+        // a directory where the first chunk file has to be written
+        Files.createDirectories(cfg.outDir.resolve("fw_0000000.tsv"));
+        assertThrows(IOException.class, () -> stdoutOf(cfg));
+    }
+
+    @Test
+    void nothingIsLeftOpenWhenTheExcludedDirectoryCannotBeRead(@TempDir Path tmp) {
+        MakeChunks.Config cfg = new MakeChunks.Config();
+        cfg.outDir = tmp.resolve("w");
+        cfg.exclude = tmp.resolve("no-such-directory");
+        assertThrows(IOException.class, () -> stdoutOf(cfg));
+        // the file of the provenance is opened only after the input is known to be usable
+        assertFalse(Files.exists(cfg.outDir.resolve("provenance.tsv")));
     }
 }

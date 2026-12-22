@@ -1,5 +1,6 @@
 package com.github.oogasawa.slmime.dataprocessing.prod.selectpages;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -32,5 +33,18 @@ class SelectPagesTest {
             assertArrayEquals(Files.readAllBytes(expected.resolve(name)), Files.readAllBytes(out.resolve(name)), name);
         }
         assertEquals(Files.readString(expected.resolve("stdout.txt")), stdout.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aRowWithFewerReadingsThanKanjiBunsetsuIsCountedNotFatal(@TempDir Path tmp) throws IOException {
+        Path pairs = Files.createDirectories(tmp.resolve("pairs"));
+        // the reading has 2 bunsetsu and the kanji 3: the cut covers all 3, which is more than the reading has
+        Files.writeString(pairs.resolve("fw_0000000_pairs.tsv"), "hiragana\tkanji\tpage\n"
+                + "あ|い\t亜|意|宇\t1\n", StandardCharsets.UTF_8);
+        Path out = Files.createDirectories(tmp.resolve("out"));
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        new SelectPages(pairs, tmp.resolve("no-new-chunks"), List.of(), out,
+                new PrintStream(stdout, true, StandardCharsets.UTF_8)).run(1);
+        assertTrue(Files.exists(out.resolve("select_P.json")));
     }
 }

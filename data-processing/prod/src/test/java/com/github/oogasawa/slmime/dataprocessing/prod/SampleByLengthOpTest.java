@@ -1,5 +1,6 @@
 package com.github.oogasawa.slmime.dataprocessing.prod;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -80,5 +81,32 @@ class SampleByLengthOpTest {
                 new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
         assertEquals(1, status);
         assertFalse(Files.exists(out));
+    }
+
+    @Test
+    void aReferenceWithoutRowsIsRefusedWithAMessage() throws Exception {
+        Path reference = dir.resolve("empty-ref.tsv");
+        Files.writeString(reference, "hiragana\tkanji\tpage\tsource\n", StandardCharsets.UTF_8);
+        Path in = Files.createDirectory(dir.resolve("in-empty-ref"));
+        Files.write(in.resolve("fw_1_pairs.tsv"), List.of("hiragana\tkanji\tpage\tsource", row(10, "s")),
+                StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> new SampleByLengthOp().run(
+                new String[] {reference.toString(), in.toString(), dir.resolve("o.tsv").toString()},
+                new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void anEmptyPairsFileIsSkipped() throws Exception {
+        Path reference = dir.resolve("ref2.tsv");
+        Files.write(reference, List.of("hiragana\tkanji\tpage\tsource", row(10, "r")), StandardCharsets.UTF_8);
+        Path in = Files.createDirectory(dir.resolve("in-with-empty"));
+        Files.write(in.resolve("fw_1_pairs.tsv"), new byte[0]);
+        Files.write(in.resolve("fw_2_pairs.tsv"), List.of("hiragana\tkanji\tpage\tsource", row(10, "s")),
+                StandardCharsets.UTF_8);
+        Path out = dir.resolve("o2.tsv");
+        int status = new SampleByLengthOp().run(new String[] {reference.toString(), in.toString(), out.toString()},
+                new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+        assertEquals(0, status);
+        assertEquals(2, Files.readAllLines(out, StandardCharsets.UTF_8).size());
     }
 }
