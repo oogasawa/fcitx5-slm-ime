@@ -77,10 +77,14 @@ public final class SampleByLengthOp implements Operation {
 
         long[] referenceCount = new long[BAND_NAMES.length];
         List<String> referenceLines = Files.readAllLines(reference, StandardCharsets.UTF_8);
+        if (referenceLines.size() < 2) {
+            throw new IllegalArgumentException("the reference has no rows: " + reference);
+        }
         for (String line : referenceLines.subList(1, referenceLines.size())) {
             referenceCount[band(line)]++;
         }
         long referenceTotal = referenceLines.size() - 1L;
+
 
         List<Path> files;
         try (Stream<Path> s = Files.list(inputDir)) {
@@ -93,6 +97,9 @@ public final class SampleByLengthOp implements Operation {
         List<String> rows = new ArrayList<>();
         for (Path f : files) {
             List<String> lines = Files.readAllLines(f, StandardCharsets.UTF_8);
+            if (lines.isEmpty()) {
+                continue;   // a file without even a header has no rows
+            }
             if (header == null) {
                 header = lines.get(0);
             }
