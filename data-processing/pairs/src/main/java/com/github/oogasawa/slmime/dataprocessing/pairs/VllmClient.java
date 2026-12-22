@@ -312,13 +312,13 @@ public class VllmClient {
     private String callVllm(String prompt) throws Exception {
         String body = """
                 {
-                    "model": "%s",
+                    "model": %s,
                     "messages": [{"role": "user", "content": %s}],
                     "max_tokens": 8192,
                     "temperature": 0.0,
                     "chat_template_kwargs": {"enable_thinking": false}
                 }
-                """.formatted(model, jsonEscape(prompt));
+                """.formatted(jsonEscape(model), jsonEscape(prompt));
 
         logger.info("vLLM request URL: " + vllmUrl);
         logger.info("vLLM request body (first 500 chars): " + body.substring(0, Math.min(500, body.length())));
@@ -420,14 +420,34 @@ public class VllmClient {
         return value;
     }
 
+    /**
+     * Writes a text as a JSON string, with the quotes.
+     *
+     * @param text the text
+     * @return the JSON string, in which the quote, the backslash and every character below U+0020 are escaped
+     */
     static String jsonEscape(String text) {
-        return "\"" + text
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("\t", "\\t")
-                + "\"";
+        StringBuilder sb = new StringBuilder(text.length() + 2).append('"');
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.append('"').toString();
     }
 
 }
