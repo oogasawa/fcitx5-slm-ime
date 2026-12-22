@@ -15,11 +15,8 @@ namespace llm_ime {
 namespace {
 
 using llmime::conversion::AnthyCandidates;
-
 using llmime::conversion::CandidateSource;
-
 using llmime::conversion::Converter;
-
 using llmime::conversion::ConverterSettings;
 
 // The value of the environment variable `name`; `otherwise` when it is unset or empty.

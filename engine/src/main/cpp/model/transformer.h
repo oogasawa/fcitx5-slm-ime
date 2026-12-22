@@ -24,20 +24,16 @@ public:
 
     // Id of [PAD].
     static constexpr int kPad = 0;
-
     // Id of [BOS], the first token fed to the decoder.
     static constexpr int kBos = 1;
-
     // Id of [EOS], which ends a source and an answer.
     static constexpr int kEos = 2;
 private:
-
     std::unique_ptr<Impl> impl_;
 public:
 
     // Loads the weights file; throws std::runtime_error when it cannot be read (see Weights).
     explicit Transformer(const std::string &weightsPath);
-
     // Defined in the .cpp file, where Impl is complete.
     ~Transformer();
 

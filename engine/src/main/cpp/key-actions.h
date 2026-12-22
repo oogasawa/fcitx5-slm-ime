@@ -58,17 +58,11 @@ enum ActionModes {
 // What is known about one operation: its names, the modes it works in, and its keys in each fixed profile.
 struct ActionInfo {
     Action action;
-
     const char *name;   // the name in the configuration file
-
     const char *label;  // the label in the configuration tool
-
     int modes;
-
     std::vector<std::string> defaultKeys;
-
     std::vector<std::string> msimeKeys;
-
     std::vector<std::string> atokKeys;
 };
 

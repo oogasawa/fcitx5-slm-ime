@@ -36,26 +36,18 @@
 namespace {
 
 using namespace fcitx;
-
 using namespace llmime;
-
 using json = nlohmann::json;
 
 // Segment from the /api/segment-convert answer
 struct Segment {
     std::string reading;
-
     std::vector<std::string> candidates;
-
     int selectedIndex = 0;
-
     bool llmFetched = false;
-
     // While the candidates of one kanji are shown (SingleKanji): the candidates and the selection to go back to
     bool singleKanji = false;
-
     std::vector<std::string> allCandidates;
-
     int allSelectedIndex = 0;
 };
 
@@ -96,14 +88,12 @@ static void takeCandidates(Segment &seg, const nlohmann::json &resp) {
 // A candidate for the candidate list UI
 class LlmCandidate : public CandidateWord {
     int segIndex_;
-
     int candIndex_;
 public:
     // Builds a list entry for candidate `candIndex` of segment `segIndex`, shown as `text`
     LlmCandidate(Text text, int segIndex, int candIndex)
         : CandidateWord(std::move(text)), segIndex_(segIndex),
           candIndex_(candIndex) {}
-
     // Index of this candidate within the candidates of its segment
     int candIndex() const { return candIndex_; }
 
@@ -121,105 +111,67 @@ public:
     // Ctrl+Shift+Insert can show it again. It is forgotten at the next key, at a reset and at the next commit.
     struct LastCommit {
         bool valid = false;
-
         std::string text;
-
         std::vector<Segment> segments;
-
         int activeSegment = 0;
-
         bool llmMode = false;
-
         std::string fullHiragana;
-
         std::string textBefore;
-
         std::vector<Choice> offered;
-
         std::chrono::steady_clock::time_point at;  // when it was committed
-
-    
     };
-
     // The bunsetsu of the last commit, sent to be learned only when the user goes on: a commit that is taken back,
     // or erased with BackSpace right after it, was a mistake and is not learned.
     struct PendingRecord {
         bool valid = false;
-
         std::string input;
-
         std::string output;
-
         std::vector<Choice> offered;
-
         std::vector<Choice> committed;
-
         size_t erased = 0;  // characters erased from its end since
-
-    
     };
     // Romaji input buffer (user types ASCII, we convert to hiragana)
     fcitx::InputBuffer buffer_{
         fcitx::InputBufferOption::AsciiOnly};
-
     // Segments after conversion
     std::vector<Segment> segments_;
-
     // Currently active segment index
     int activeSegment_ = 0;
-
     // Whether we are in conversion mode (showing segments)
     bool converting_ = false;
-
     // Counts the conversions, so that an answer fetched in the background for an earlier one is dropped
     unsigned conversionId_ = 0;
-
     // Whether current conversion was initiated by LLM (Ctrl+Enter)
     bool llmMode_ = false;
-
     // Full hiragana string (for re-segmentation)
     std::string fullHiragana_;
-
     // Text before the cursor when the conversion started (sent with every request of this conversion)
     std::string textBefore_;
-
     // What the server offered when the conversion started: each bunsetsu with its first candidate
     std::vector<Choice> offered_;
-
     // The text committed in this input context (the last characters). It stands for the text before the cursor
     // when the application does not tell it, and Ctrl+Shift+Insert takes the last commit back from its end.
     std::string committed_;
-
     LastCommit lastCommit_;
-
     PendingRecord pendingRecord_;
 
     // Live conversion: the conversion of the start of the reading, shown in its place; how long the reading was when
     // it was last asked for, and what it was; whether an answer is still to come
     LiveConversion live_;
-
     size_t liveAskedAt_ = 0;
-
     std::string liveAskedFor_;
-
     bool liveAsking_ = false;
-
     // The timer of the pause after the last key (LiveConversionPauseMs), for the reading it was set for; whether it
     // ran out while another conversion was being asked for, the reading then being asked for when that answer comes
     std::unique_ptr<fcitx::EventSourceTime> livePause_;
-
     std::string livePauseFor_;
-
     bool livePausePending_ = false;
 
     // The keys wait here while the model computes an answer one of them needs, and are handled in order when it
     // comes. The answers of the key being handled, by request.
     bool waiting_ = false;
-
     unsigned waitId_ = 0;  // counts the waits, so that an answer for a wait given up (reset) is dropped
-
     std::deque<Key> queued_;
-
     std::map<std::string, std::optional<nlohmann::json>> answers_;
 };
 
@@ -231,36 +183,22 @@ public:
     // requests let it through up to handleOrWait.
     struct Waiting {
         std::string path;
-
         json request;
-
-    
     };
 
     // What a key may change before it finds that it needs the model, put back when it waits. The committed text,
     // the last commit and what is to be learned are not in it: they change only after the model has answered.
     struct Conversion {
         std::string input;
-
         size_t cursor;
-
         std::vector<Segment> segments;
-
         int activeSegment;
-
         bool converting;
-
         unsigned conversionId;
-
         bool llmMode;
-
         std::string fullHiragana;
-
         std::string textBefore;
-
         std::vector<Choice> offered;
-
-    
     };
 private:
 
@@ -279,35 +217,20 @@ private:
     static constexpr std::chrono::milliseconds kCommitShown{500};
 
     Instance *instance_;
-
     SlmImeConfig config_;
-
     std::vector<KeyList> keys_;
-
     llm_ime::LocalConversion conversion_;
-
     FactoryFor<LlmImeState> factory_;
-
     EventDispatcher dispatcher_;
-
     std::vector<std::unique_ptr<HandlerTableEntry<EventHandler>>> eventHandlers_;
-
     bool prefetching_ = false;                          // a fetch of candidates runs in the background
-
     bool handlingKey_ = false;                          // a key is handled now: ask() does not make the request here
-
     TrackableObjectReference<InputContext> prefetchNext_;  // the input context to fetch for when it ends
-
     std::mutex backgroundMutex_;
-
     std::condition_variable backgroundDone_;
-
     int backgroundRunning_ = 0;  // work running on other threads (runInBackground)
-
     std::mutex learnMutex_;
-
     std::deque<json> toLearn_;  // choices to be learned, in the order they were made
-
     bool learning_ = false;     // a thread takes them now
 public:
     // Registers the per-input-context state, attaches the event dispatcher, watches the cursor and loads the
@@ -329,7 +252,6 @@ public:
         std::unique_lock<std::mutex> lock(backgroundMutex_);
         backgroundDone_.wait(lock, [this] { return backgroundRunning_ == 0; });
     }
-
     // Whether the conversion uses the choices of the user and learns new ones: the option of the configuration.
     void applyHistory() { conversion_.setHistoryUsed(*config_.history); }
 
@@ -371,7 +293,6 @@ public:
         }
         reset(entry, event);
     }
-
     // The configuration shown by the configuration tool
     const Configuration *getConfig() const override { return &config_; }
 
@@ -535,7 +456,6 @@ public:
             }
         }
     }
-
     // Saved from the configuration tool: a profile just chosen puts its keys into the list; keys changed by hand
     // under a profile make it Custom.
     void setConfig(const RawConfig &raw) override {
@@ -553,7 +473,6 @@ public:
         applyKeys();
         applyHistory();
     }
-
     // Puts the keys of `profile` into the list of keys of the configuration
     void takeKeysOf(KeyProfile profile) { configTakeKeysOf(config_, profile); }
 private:

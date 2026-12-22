@@ -22,13 +22,9 @@ class RecentAnswers {
     using Key = std::pair<std::vector<int>, int>;
 
     size_t capacity_;
-
     mutable std::mutex mutex_;
-
     std::list<Key> order_;  // the most recently used first
-
     std::map<Key, std::pair<std::u32string, std::list<Key>::iterator>> kept_;
-
     size_t runs_ = 0;
 public:
     // Keeps at most `capacity` answers; with 0 nothing is kept, and every request runs the model.

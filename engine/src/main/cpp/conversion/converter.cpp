@@ -15,21 +15,16 @@ namespace {
 
 // The user can pick among at least this many candidates for a bunsetsu, whatever the engine asked for.
 constexpr size_t kAtLeastCandidates = 50;
-
 // The model's answer is checked against the reading only if it cannot be explained better than this.
 constexpr double kUnexplainedCost = 3.0;
-
 // A reading explains the answer well if it costs no more than this.
 constexpr double kExplainedCost = 1.0;
-
 // The most characters of the end of a reading that are put back.
 constexpr size_t kMostPutBack = 3;
-
 // The longest reading the model converts in one run. The source (the context, SEP, the reading, EOS) and the answer
 // (the text with '|' between the bunsetsu) must both fit in max_len positions; a longer reading is converted in
 // pieces of at most this many characters.
 constexpr size_t kLongestPiece = 64;
-
 // A piece is cut after a punctuation mark when there is one in the last characters it may take.
 constexpr size_t kLookBackForPunctuation = 32;
 

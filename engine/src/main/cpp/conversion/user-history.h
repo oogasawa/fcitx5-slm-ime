@@ -20,33 +20,22 @@ public:
     // A stretch of a typed reading, start inclusive to end exclusive, for which the user chose a text.
     struct Match {
         size_t start;
-
         size_t end;
-
         std::u32string chosen;
-
-    
     };
 private:
     struct Choice {
         int count;
-
         long order;  // when it was chosen last; the larger, the later
-
-    
     };
 
     std::string path_;
-
     std::map<std::u32string, std::map<std::u32string, Choice>> choices_;
-
     long clock_ = 0;
-
     mutable std::mutex mutex_;
 public:
     // A history that is lost at exit.
     UserHistory() = default;
-
     // A history kept in `path`; the lines already in it are read now.
     explicit UserHistory(std::string path);
 
@@ -71,11 +60,8 @@ public:
     // The number of readings that have a choice.
     size_t size() const;
 private:
-
     std::optional<std::u32string> preferredLocked(const std::u32string &reading) const;
-
     void remember(const std::u32string &reading, const std::u32string &chosen);
-
     void rewrite() const;
 };
 } // namespace llmime::conversion

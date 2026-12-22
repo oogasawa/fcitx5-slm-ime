@@ -16,10 +16,8 @@ namespace llmime::model {
 
 namespace {
 constexpr char kMagic[8] = {'S', 'L', 'M', 'I', 'M', 'E', 'W', '1'};
-
 // No dimension of the model is larger than this; larger numbers in a header are damage.
 constexpr int kLargestDimension = 1 << 24;
-
 // The numbers of the file are little-endian, whatever machine wrote it.
 constexpr bool kTurnBytes = std::endian::native == std::endian::big;
 

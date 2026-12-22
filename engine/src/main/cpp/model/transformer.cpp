@@ -16,9 +16,7 @@ namespace llmime::model {
 namespace {
 
 using RowMat = Eigen::Matrix<float, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
-
 using ConstMat = Eigen::Map<const RowMat>;
-
 using ConstRow = Eigen::Map<const Eigen::RowVectorXf>;
 
 constexpr float kLayerNormEps = 1e-5f;
@@ -27,25 +25,15 @@ constexpr float kLayerNormEps = 1e-5f;
 // SLM_IME_THREADS, or the number of processors up to 4: more threads only fight for the memory bandwidth (8 were
 // slower than 4 on a 16-core machine).
 class Pool {
-
     std::vector<std::thread> workers_;
-
     std::mutex runMutex_;
-
     std::mutex mutex_;
-
     std::condition_variable wake_;
-
     std::condition_variable done_;
-
     size_t count_ = 0;
-
     size_t next_ = 0;
-
     size_t pending_ = 0;
-
     unsigned long generation_ = 0;
-
     bool stopping_ = false;
     Pool() {
         size_t n = std::min<size_t>(4, std::max(1u, std::thread::hardware_concurrency()));
@@ -115,7 +103,6 @@ private:
             work();
         }
     }
-
     const std::function<void(size_t)> *task_ = nullptr;
 
     // Takes the parts one by one until none is left.
@@ -146,21 +133,16 @@ constexpr int kSmallestShared = 256;
 // nn.Linear: y = x W^T + b, W of (out, in).
 struct Linear {
     const float *w = nullptr;
-
     const float *b = nullptr;
-
     int out = 0;
-
     int in = 0;
 
     Linear() = default;
-
     Linear(const Weights &weights, const std::string &name, int outRows, int inCols)
         : w(weights.get(name + ".weight", {outRows, inCols}).data),
           b(weights.get(name + ".bias", {outRows}).data),
           out(outRows),
           in(inCols) {}
-
     // A slice of the rows of a packed projection (the q, k and v of in_proj_weight).
     Linear(const float *weight, const float *bias, int outRows, int inCols)
         : w(weight), b(bias), out(outRows), in(inCols) {}
@@ -185,16 +167,12 @@ struct Linear {
 
 struct LayerNorm {
     const float *g = nullptr;
-
     const float *b = nullptr;
-
     int d = 0;
 
     LayerNorm() = default;
-
     LayerNorm(const Weights &weights, const std::string &name, int width)
         : g(weights.get(name + ".weight", {width}).data), b(weights.get(name + ".bias", {width}).data), d(width) {}
-
     RowMat apply(const RowMat &x) const {
         RowMat y(x.rows(), d);
         ConstRow gain(g, d), bias(b, d);
@@ -211,11 +189,9 @@ struct LayerNorm {
 // nn.MultiheadAttention with its packed input projection.
 struct Attention {
     Linear q, k, v, out;
-
     int heads = 0;
 
     Attention() = default;
-
     Attention(const Weights &weights, const std::string &name, int nhead, int d) : heads(nhead) {
         const Tensor &in = weights.get(name + ".in_proj_weight", {3 * d, d});
         const float *bias = weights.get(name + ".in_proj_bias", {3 * d}).data;
@@ -255,53 +231,38 @@ struct FeedForward {
     Linear linear1, linear2;
 
     FeedForward() = default;
-
     FeedForward(const Weights &weights, const std::string &name, int d, int dFf)
         : linear1(weights, name + ".linear1", dFf, d), linear2(weights, name + ".linear2", d, dFf) {}
-
     RowMat apply(const RowMat &x) const { return linear2.apply(linear1.apply(x).cwiseMax(0.0f)); }
 };
 
 struct EncoderLayer {
     LayerNorm norm1, norm2;
-
     Attention selfAttn;
-
     FeedForward ff;
 };
 
 struct DecoderLayer {
     LayerNorm norm1, norm2, norm3;
-
     Attention selfAttn, crossAttn;
-
     FeedForward ff;
 };
 } // namespace
 
 struct Transformer::Memory {
     std::vector<RowMat> crossK;  // per decoder layer: (source length, d_model)
-
     std::vector<RowMat> crossV;
 };
 
 struct Transformer::Impl {
     Weights weights;
-
     Config config;
-
     const float *srcEmbed = nullptr;
-
     const float *tgtEmbed = nullptr;
-
     const float *positions = nullptr;  // (max_len, d_model)
-
     float embedScale = 0;
-
     std::vector<EncoderLayer> encoder;
-
     std::vector<DecoderLayer> decoder;
-
     Linear outProj;
 
     // The decoder layers over the target rows x (positions firstPosition onward). With a cache, the keys and

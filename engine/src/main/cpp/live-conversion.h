@@ -14,7 +14,6 @@ namespace llmime {
 // A conversion of the start of the reading: the reading it was made from and the text the server gave for it.
 struct LiveConversion {
     std::string reading;
-
     std::string text;
 };
 
@@ -56,7 +55,6 @@ inline bool wantsPausedConversion(const std::string &reading, const std::string 
 // One bunsetsu of the answer of the server: its reading and the text the model gives for it.
 struct LiveBunsetsu {
     std::string reading;
-
     std::string text;
 };
 

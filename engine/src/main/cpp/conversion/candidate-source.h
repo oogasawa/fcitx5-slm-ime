@@ -17,7 +17,6 @@ class CandidateSource {
 public:
     // Virtual so that a source can be deleted through this interface.
     virtual ~CandidateSource() = default;
-
     // The candidates for the reading of one bunsetsu, best first, without duplicates, at most `limit`.
     virtual std::vector<std::u32string> candidates(const std::u32string &reading, size_t limit) = 0;
 };
@@ -29,15 +28,12 @@ public:
 // one Anthy context; calls are serialised.
 class AnthyCandidates : public CandidateSource {
     void *context_ = nullptr;  // anthy_context_t
-
     std::mutex mutex_;
 public:
     // Throws std::runtime_error when Anthy cannot be started.
     AnthyCandidates();
-
     // Releases the Anthy context.
     ~AnthyCandidates() override;
-
     // Anthy's candidates for `reading`, as described for the class; at most `limit`, without duplicates.
     std::vector<std::u32string> candidates(const std::u32string &reading, size_t limit) override;
 };

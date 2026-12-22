@@ -36,7 +36,6 @@ template <int Group>
 class SlmImeKeyGroup : public fcitx::Configuration {
     // The index in actionInfos() of each option, and the options themselves (parallel to it)
     std::vector<size_t> indexes_;
-
     std::vector<std::unique_ptr<fcitx::KeyListOption>> keys_;
 public:
     // Makes one key list option for each operation of this group, set to its Default profile keys.
@@ -51,16 +50,13 @@ public:
             }
         }
     }
-
     // Copies by making the options first, then copying their values (the options hold a pointer to this object).
     SlmImeKeyGroup(const SlmImeKeyGroup &other) : SlmImeKeyGroup() { copyHelper(other); }
-
     // Copies the values of the options of `other`.
     SlmImeKeyGroup &operator=(const SlmImeKeyGroup &other) {
         copyHelper(other);
         return *this;
     }
-
     // Whether the options of both have the same values.
     bool operator==(const SlmImeKeyGroup &other) const { return compareHelper(other); }
 
@@ -73,18 +69,13 @@ public:
         }
         return nullptr;
     }
-
     // The name of the type in the configuration description; defined for each Group below.
     const char *typeName() const override;
 };
-
 // The type names of the three groups.
 template <> inline const char *SlmImeKeyGroup<0>::typeName() const { return "SlmImeKeyGroup0"; }
-
 template <> inline const char *SlmImeKeyGroup<1>::typeName() const { return "SlmImeKeyGroup1"; }
-
 template <> inline const char *SlmImeKeyGroup<2>::typeName() const { return "SlmImeKeyGroup2"; }
-
 // The same names for the fcitx5 configuration type machinery.
 FCITX_SPECIALIZE_TYPENAME(SlmImeKeyGroup<0>, "SlmImeKeyGroup0")
 FCITX_SPECIALIZE_TYPENAME(SlmImeKeyGroup<1>, "SlmImeKeyGroup1")

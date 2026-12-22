@@ -22,9 +22,7 @@ namespace llmime::conversion {
 // The model's bunsetsu after the user's choices were put in, with what is needed to learn from them again.
 struct Substituted {
     std::vector<std::u32string> texts;      // the bunsetsu after the substitution
-
     std::vector<std::u32string> originals;  // the same bunsetsu as the model wrote them (joined where joined)
-
     std::vector<std::u32string> readings;   // the reading of each bunsetsu
 };
 
