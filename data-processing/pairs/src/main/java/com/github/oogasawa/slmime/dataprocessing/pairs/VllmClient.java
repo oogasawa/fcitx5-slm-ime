@@ -231,10 +231,12 @@ public class VllmClient {
                     .filter(l -> !l.isBlank())
                     .toList();
 
-            // Align response lines to Japanese input lines by index
+            // Align response lines to Japanese input lines by index. When the model left a line out, the lines
+            // after it are not where they belong, so every line is asked again one by one.
+            boolean aligned = responseLines.size() >= japaneseLines.size();
             for (int j = 0; j < japaneseLines.size(); j++) {
                 String inputLine = japaneseLines.get(j);
-                String responseLine = j < responseLines.size() ? responseLines.get(j) : "";
+                String responseLine = aligned ? responseLines.get(j) : "";
                 int origIndex = japaneseIndices.get(j);
 
                 if (isAcceptable(inputLine, responseLine)) {
