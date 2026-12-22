@@ -92,7 +92,7 @@ std::shared_ptr<const DictionaryHints> HintTable::read() const {
     if (path_.empty() || !std::filesystem::exists(path_, ignored)) {
         return std::make_shared<const DictionaryHints>();
     }
-    return std::make_shared<const DictionaryHints>(path_, 6, 3, most_);
+    return std::make_shared<const DictionaryHints>(path_, kShortestReading, kFewestWordChars, most_);
 }
 
 std::shared_ptr<const DictionaryHints> HintTable::current() const {

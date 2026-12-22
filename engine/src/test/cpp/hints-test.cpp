@@ -136,6 +136,21 @@ static void substitution() {
 
 // The user dictionary: a word written to the file is a hint after reload(), and is none after the file is removed and
 // reload() is called again; reloading while other threads ask for hints does not break them.
+// The table that the engine reads takes the limits of the constants: a reading of exactly kShortestReading kana
+static void theTableGivesTheShortestReading() {
+    std::string path = "/tmp/hints-test-shortest.tsv";
+    std::ofstream(path) << "いでんけん\t遺伝研\n";
+    HintTable table(path);
+    std::vector<Hint> found = table.of(toU32("いでんけん"));
+    if (found.size() != 1) {
+        std::printf("FAIL a reading of 5 kana must be a hint of the table, got %zu hints\n", found.size());
+        failures++;
+    } else {
+        check("the word of a reading of 5 kana", found[0].word, toU32("遺伝研"));
+    }
+    std::filesystem::remove(path);
+}
+
 static void theUserDictionaryIsReadAgain() {
     std::string path = "/tmp/hints-test-user-dictionary.tsv";
     std::filesystem::remove(path);
@@ -209,6 +224,7 @@ int main(int argc, char **argv) {
     theMostHintsIsASetting();
     theTextBeforeTheCursorIsCut();
     substitution();
+    theTableGivesTheShortestReading();
     theUserDictionaryIsReadAgain();
     if (failures == 0) {
         std::printf("hints-test: all passed\n");
