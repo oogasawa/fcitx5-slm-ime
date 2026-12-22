@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 public final class HfDatasetSource implements DatasetSource {
 
     private static final String DEFAULT_HOST = "https://huggingface.co";
+    private static final int ATTEMPTS = 5;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
@@ -55,7 +56,7 @@ public final class HfDatasetSource implements DatasetSource {
 
     private HttpResponse<byte[]> get(String url, String range) throws IOException {
         IOException last = null;
-        for (int attempt = 0; attempt < 5; attempt++) {
+        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             try {
                 HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(5));
                 if (range != null) {
@@ -78,6 +79,9 @@ public final class HfDatasetSource implements DatasetSource {
                 if (e.getMessage() != null && e.getMessage().startsWith("HTTP 4") && !e.getMessage().startsWith("HTTP 429")) {
                     throw e;
                 }
+            }
+            if (attempt == ATTEMPTS - 1) {
+                break;   // no wait after the last attempt
             }
             try {
                 sleeper.sleep(2000L << attempt);
