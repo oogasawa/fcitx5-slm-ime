@@ -1,6 +1,7 @@
 import javax.xml.stream.*;
 import java.io.*;
 import java.util.regex.*;
+import java.util.logging.Logger;
 
 /**
  * Extract plain-text prose from a Japanese Wikipedia XML dump.
@@ -20,6 +21,8 @@ import java.util.regex.*;
  *     WikiTextExtractor.java jawiki-latest-pages-articles.xml.bz2 [maxArticles] > jawiki_text.tsv
  */
 public class WikiTextExtractor {
+
+    private static final Logger LOG = Logger.getLogger(WikiTextExtractor.class.getName());
 
     private static final Pattern HAS_KANJI = Pattern.compile("[\\u3040-\\u30FF\\u4E00-\\u9FFF]");
 
@@ -43,6 +46,12 @@ public class WikiTextExtractor {
     private static final Pattern EXT_LINK   = Pattern.compile("\\[https?://\\S+\\]");
     private static final Pattern WS         = Pattern.compile("[ \\t\\x0B\\f\\r]+");
 
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] args) throws Exception {
         long maxArticles = (args.length > 1) ? Long.parseLong(args[1]) : Long.MAX_VALUE;
 
@@ -83,7 +92,7 @@ public class WikiTextExtractor {
             }
         }
         out.flush();
-        System.err.println("pages=" + pages + " articles=" + emitted + " paragraphs=" + paras);
+        LOG.info("pages=" + pages + " articles=" + emitted + " paragraphs=" + paras);
     }
 
     // Remove [[...]] wiki links with correct nesting. File/Image/Category links are

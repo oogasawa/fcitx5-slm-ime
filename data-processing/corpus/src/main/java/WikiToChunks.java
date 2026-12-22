@@ -1,5 +1,6 @@
 import java.io.*;
 import java.nio.file.*;
+import java.util.logging.Logger;
 
 /**
  * Convert extracted jawiki paragraphs (title<TAB>paragraph, from WikiTextExtractor)
@@ -16,6 +17,14 @@ import java.nio.file.*;
  *   stride>1 does deterministic every-Nth sampling (spread across the whole dump).
  */
 public class WikiToChunks {
+
+    private static final Logger LOG = Logger.getLogger(WikiToChunks.class.getName());
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param a the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] a) throws Exception {
         String input = a[0], outDir = a[1];
         long maxPara = a.length > 2 ? Long.parseLong(a[2]) : 0;   // 0 = all
@@ -61,7 +70,7 @@ public class WikiToChunks {
         }
         if (out != null) out.close();
         br.close();
-        System.err.println("chunks=" + chunkIdx + " paragraphs_written=" + taken
+        LOG.info("chunks=" + chunkIdx + " paragraphs_written=" + taken
             + " (scanned=" + seen + ", stride=" + stride + ", pagesPerChunk=" + perChunk + ")");
     }
 

@@ -4,6 +4,12 @@ import java.io.*;
 /** Print the first ns=0 article's raw title + wikitext (first N chars) from a bz2 dump.
  *  Usage: java -cp cc.jar:cio.jar -Djdk.xml...=0 RawFirstArticle.java dump.bz2 500 */
 public class RawFirstArticle {
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param a the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] a) throws Exception {
         int max = a.length > 1 ? Integer.parseInt(a[1]) : 500;
         InputStream raw = new org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(

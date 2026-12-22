@@ -8,6 +8,12 @@ import java.util.*;
  * Prints the full dict line for each query term, plus the entry count.
  */
 public class DictLook {
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param a the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] a) throws Exception {
         Map<String, String> m = new HashMap<>(1 << 21);
         try (BufferedReader br = Files.newBufferedReader(Paths.get(a[0]))) {

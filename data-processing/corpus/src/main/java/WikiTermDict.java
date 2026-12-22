@@ -2,6 +2,7 @@ import javax.xml.stream.*;
 import java.io.*;
 import java.util.*;
 import java.util.regex.*;
+import java.util.logging.Logger;
 
 /**
  * Build a term -> reading dictionary from a Japanese Wikipedia XML dump.
@@ -24,6 +25,8 @@ import java.util.regex.*;
  */
 public class WikiTermDict {
 
+    private static final Logger LOG = Logger.getLogger(WikiTermDict.class.getName());
+
     // CJK unified ideographs (common block + ext A) -> "contains a kanji"
     private static final Pattern HAS_KANJI =
         Pattern.compile("[\\u4E00-\\u9FFF\\u3400-\\u4DBF]");
@@ -43,6 +46,12 @@ public class WikiTermDict {
     // A line that starts a section: the lead ends there.
     private static final Pattern SECTION_HEADING = Pattern.compile("(?m)^=+[^=\\n]+=+[ \\t]*$");
 
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] args) throws Exception {
         // Input: a .bz2 dump file (arg 0) decompressed in-process, or stdin.
         InputStream raw;
@@ -86,7 +95,7 @@ public class WikiTermDict {
             }
         }
         out.flush();
-        System.err.println("pages=" + pages + " emitted=" + emitted);
+        LOG.info("pages=" + pages + " emitted=" + emitted);
     }
 
     static boolean emit(String title, String text, PrintStream out) {

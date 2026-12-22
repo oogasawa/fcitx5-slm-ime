@@ -7,6 +7,12 @@ import java.util.*;
  * Usage: java KanjiLook.java kanjidic2.xml 並立受精
  */
 public class KanjiLook {
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] args) throws Exception {
         Set<Integer> want = new HashSet<>();
         for (int i = 1; i < args.length; i++)
@@ -53,7 +59,7 @@ public class KanjiLook {
                 String k = new String(Character.toChars(cp));
                 String[] v = facts.get(k);
                 if (v == null) System.out.println(k + "  (not found)");
-                else System.out.println(k + "  音:[" + v[0] + "]  訓:[" + v[1] + "]  意:" + v[2]);
+                else System.out.println(k + "  on:[" + v[0] + "]  kun:[" + v[1] + "]  meaning:" + v[2]);
             }
     }
 }

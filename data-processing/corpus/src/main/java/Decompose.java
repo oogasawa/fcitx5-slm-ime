@@ -1,6 +1,7 @@
 import javax.xml.stream.*;
 import java.io.*;
 import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Prototype: greedy longest-match compound decomposer over JMdict kanji headwords.
@@ -11,6 +12,14 @@ import java.util.*;
  * Usage: java -Djdk.xml.entityExpansionLimit=0 Decompose.java JMdict_e 多細胞動物 受精 ...
  */
 public class Decompose {
+
+    private static final Logger LOG = Logger.getLogger(Decompose.class.getName());
+    /**
+     * Runs the tool; the class comment says what the arguments are.
+     *
+     * @param args the arguments of the tool
+     * @throws Exception if a file cannot be read or written
+     */
     public static void main(String[] args) throws Exception {
         Map<String, List<String>> dict = new HashMap<>();     // keb -> readings
         int maxLen = 1, CAP = 16;
@@ -41,7 +50,7 @@ public class Decompose {
                 cur = null;
             }
         }
-        System.err.println("dict entries=" + dict.size() + " maxKebLen=" + maxLen);
+        LOG.info("dict entries=" + dict.size() + " maxKebLen=" + maxLen);
 
         for (int i = 1; i < args.length; i++) {
             String s = args[i];
@@ -60,8 +69,8 @@ public class Decompose {
                 if (hit < 0) { pieces.append(s.charAt(pos)).append("?|");
                     reading.append("?|"); pos++; complete = false; }
             }
-            System.out.println(s + "  =>  " + pieces + "   読み: " + reading
-                + (complete ? "" : "  (辞書に無い要素あり)"));
+            System.out.println(s + "  =>  " + pieces + "   reading: " + reading
+                + (complete ? "" : "  (has an element that is not in the dictionary)"));
         }
     }
 }
