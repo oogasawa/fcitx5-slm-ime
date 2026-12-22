@@ -38,6 +38,9 @@ public class WikiTermDict {
     private static final Pattern LEAD_READING =
         Pattern.compile("（[\\s　]*([\\u3041-\\u3096\\u30A1-\\u30FA\\u30FC・、 　]+)");
 
+    // A line that starts a section: the lead ends there.
+    private static final Pattern SECTION_HEADING = Pattern.compile("(?m)^=+[^=\\n]+=+[ \\t]*$");
+
     private static final Pattern DEFAULTSORT =
         Pattern.compile("\\{\\{\\s*(?:DEFAULTSORT|デフォルトソート|drsort)\\s*[:：]\\s*([^}|]+)");
 
@@ -52,7 +55,7 @@ public class WikiTermDict {
 
         // reading(s) from the first kana parenthesis in the lead
         List<String> rs = new ArrayList<>();
-        Matcher m = LEAD_READING.matcher(text);
+        Matcher m = LEAD_READING.matcher(lead(text));
         if (m.find()) {
             for (String part : m.group(1).split("[、 　]")) {
                 String p = kataToHira(part.replace("・", "").trim());
@@ -82,6 +85,12 @@ public class WikiTermDict {
             b.append(c);
         }
         return b.toString();
+    }
+
+    /** The lead of an article: the text before its first section heading. */
+    private static String lead(String text) {
+        Matcher h = SECTION_HEADING.matcher(text);
+        return h.find() ? text.substring(0, h.start()) : text;
     }
 
     /**
