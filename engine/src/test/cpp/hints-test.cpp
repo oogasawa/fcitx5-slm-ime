@@ -38,7 +38,8 @@ static std::vector<Hint> hints(std::initializer_list<const char *> pairs) {
 }
 
 static void sourcesOfTheTrainingRows(const std::string &dir) {
-    DictionaryHints table(dir + "/table.tsv");
+    // the rows of cases.tsv were made with at most 4 hints (add_hints.py --most 4), as the training of strategy2-v4
+    DictionaryHints table(dir + "/table.tsv", kShortestReading, kFewestWordChars, 4);
     std::ifstream in(dir + "/cases.tsv");
     std::string line;
     int cases = 0, hinted = 0;
@@ -70,18 +71,20 @@ static void theLongestReadingsFirstAndEachWordOnce() {
     std::remove(path.c_str());
 }
 
-// The most hints of a reading is a setting: a table of six words whose readings the reading holds gives 4 of them by
-// default and 6 when 10 are allowed (HintTable, as the converter sets it).
+// The most hints of a reading is a setting: a table of twelve words whose readings the reading holds gives 10 of them by
+// default and 4 when 4 are allowed (HintTable, as the converter sets it).
 static void theMostHintsIsASetting() {
     std::string path = "/tmp/hints-test-most-table.tsv";
     std::ofstream(path) << "あいうえおか\t語一二\nきくけこさし\t語二三\nたちつてとな\t語三四\nはひふへほま\t語四五\n"
-                           "みむめもやゆ\t語五六\nらりるれろわ\t語六七\n";
-    const std::u32string reading = U"あいうえおかきくけこさしたちつてとなはひふへほまみむめもやゆらりるれろわ";
-    size_t four = HintTable(path).of(reading).size();
-    size_t ten = HintTable(path, 10).of(reading).size();
+                           "みむめもやゆ\t語五六\nらりるれろわ\t語六七\nがぎぐげござ\t語七八\nじずぜぞだぢ\t語八九\n"
+                           "づでどばびぶ\t語九十\nべぼぱぴぷぺ\t語十一\nんあかさたな\t語十二\nいきしちにひ\t語十三\n";
+    const std::u32string reading = U"あいうえおかきくけこさしたちつてとなはひふへほまみむめもやゆらりるれろわ"
+                                   U"がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺんあかさたないきしちにひ";
+    size_t byDefault = HintTable(path).of(reading).size();
+    size_t four = HintTable(path, 4).of(reading).size();
     std::remove(path.c_str());
-    if (four != 4 || ten != 6) {
-        std::printf("FAIL the most hints: %zu by default (want 4), %zu with 10 allowed (want 6)\n", four, ten);
+    if (byDefault != 10 || four != 4) {
+        std::printf("FAIL the most hints: %zu by default (want 10), %zu with 4 allowed (want 4)\n", byDefault, four);
         failures++;
     }
 }

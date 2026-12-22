@@ -30,9 +30,8 @@ struct ConverterSettings {
     // The user's earlier choices whose readings the typed reading holds are given to the model as hints too, so that
     // it can take them where the text before the cursor fits (いい感じ) and leave them where it does not (漢字を書く)
     bool historyHints = true;
-    // How many words of the table a typed reading is given as hints at most. The model of version 4 was trained with
-    // at most 4 of them (data-processing add_hints.py --most 4); a larger number is for a model trained with more.
-    size_t mostHints = 4;
+    // How many words of the table a typed reading is given as hints at most (kMostHints in dictionary-hints.h).
+    size_t mostHints = kMostHints;
     // The user's earlier choices are put into the model's answer whatever the text before the cursor
     // (substituteHistory), as in version 2
     bool historySubstitution = true;

@@ -23,6 +23,9 @@ namespace llmime::conversion {
 inline constexpr size_t kShortestReading = 5;
 // The word of a hint is at least this many characters long.
 inline constexpr size_t kFewestWordChars = 3;
+// How many words of the table one reading is given at most. strategy2-v4 was trained with 4; plan 070 measured 10 as
+// not lower than 4 on Wikipedia and FineWeb-2.
+inline constexpr size_t kMostHints = 10;
 
 // True when a word with this reading is given to the model as a hint: its reading is at least kShortestReading kana long
 // and the word is at least kFewestWordChars characters long (the rule DictionaryHints applies with its default limits).
@@ -45,10 +48,10 @@ public:
     DictionaryHints() = default;
     // Reads a table of "reading TAB word [TAB kind [TAB field]]" lines
     // (data-processing/src/main/python/prep/hard_words.py), keeping the words of at least `fewestChars` characters in
-    // the order of the file. Throws std::runtime_error when it cannot be read. The defaults are the limits the model of
-    // version 4 was trained with.
+    // the order of the file. Throws std::runtime_error when it cannot be read. The defaults are the limits of the
+    // constants above.
     explicit DictionaryHints(const std::string &path, size_t shortest = kShortestReading,
-                             size_t fewestChars = kFewestWordChars, size_t most = 4);
+                             size_t fewestChars = kFewestWordChars, size_t most = kMostHints);
 
     bool empty() const { return words_.empty(); }
     // How many words the table holds.
@@ -59,7 +62,7 @@ public:
 private:
     std::unordered_map<std::u32string, std::vector<std::u32string>> words_;
     std::vector<size_t> lengths_; // of the readings at least `shortest` long, the longest first
-    size_t most_ = 4;
+    size_t most_ = kMostHints;
     size_t count_ = 0;
 };
 
@@ -70,7 +73,7 @@ class HintTable {
 public:
     // Reads `path` (empty: no words); a reading is given at most `most` words of it. Throws std::runtime_error when
     // the file exists and cannot be read.
-    explicit HintTable(std::string path = "", size_t most = 4);
+    explicit HintTable(std::string path = "", size_t most = kMostHints);
     // Reads the file again and returns the number of its words. When it cannot be read the old table stays and
     // std::runtime_error is thrown. Any thread, at any time.
     size_t reload();
