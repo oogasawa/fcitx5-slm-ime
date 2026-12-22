@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <unistd.h>
 
 using namespace llmime;
 namespace fs = std::filesystem;
@@ -120,6 +121,50 @@ int main(int argc, char **argv) {
         CHECK((fs::status(tabs.parent_path()).permissions() & (fs::perms::group_all | fs::perms::others_all)) ==
                   fs::perms::none,
               "the directory made for the dictionary is owner-only");
+    }
+
+    // A file that exists but cannot be read is not shown as empty, and saving does not overwrite it (the words in it
+    // would be lost)
+    {
+        fs::path asDirectory = dir / "as-directory" / "user_dictionary.tsv";
+        fs::create_directories(asDirectory);
+        bool threw = false;
+        try {
+            readDictionary(asDirectory);
+        } catch (const std::exception &) {
+            threw = true;
+        }
+        CHECK(threw, "a directory in place of the dictionary cannot be read");
+        DictionaryWindow window(asDirectory, hard, [] { return QString(); });
+        CHECK(window.status().startsWith("Cannot read"), "the window says that the file cannot be read");
+        CHECK(!window.save(), "the window does not save over a file it could not read");
+
+        if (::geteuid() == 0) {
+            std::printf("SKIP an unreadable file (root can read any file)\n");
+        } else {
+            fs::path locked = dir / "locked" / "user_dictionary.tsv";
+            fs::create_directories(locked.parent_path());
+            const std::string words = "よみよみよみ\t単語単語\n";
+            std::ofstream(locked) << words;
+            fs::permissions(locked, fs::perms::none);
+            DictionaryWindow shut(locked, hard, [] { return QString(); });
+            CHECK(shut.status().startsWith("Cannot read"), "the window says that the unreadable file cannot be read");
+            CHECK(!shut.save(), "the window does not save over an unreadable file");
+            fs::permissions(locked, fs::perms::owner_read | fs::perms::owner_write);
+            CHECK(slurp(locked) == words, "the unreadable file is not changed");
+        }
+    }
+    // The lines that are no entries (comments, text without a TAB) stay in the file when it is saved again
+    {
+        fs::path notes = dir / "notes" / "user_dictionary.tsv";
+        fs::create_directories(notes.parent_path());
+        std::ofstream(notes) << "# my words\nよみよみよみ\t単語単語\nthis line has no tab\n\n";
+        DictionaryWindow window(notes, hard, [] { return QString(); });
+        CHECK(window.save(), "the file with comments is saved");
+        std::string after = slurp(notes);
+        CHECK(after.find("# my words\n") != std::string::npos, "the comment line is kept when saving");
+        CHECK(after.find("this line has no tab\n") != std::string::npos, "the line without a TAB is kept when saving");
+        CHECK(readDictionary(notes).size() == 1, "the entry is still one");
     }
     if (failures) return 1;
     std::printf("dictionary-window-test: all passed\n");

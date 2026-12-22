@@ -25,6 +25,8 @@ class DictionaryWindow : public QMainWindow {
 private:
     std::filesystem::path userFile_;
     std::filesystem::path hardWordsFile_;
+    std::vector<std::string> otherLines_; // the lines of the file that are no entry (comments), written back by save()
+    bool unreadable_ = false;             // the file exists and could not be read: save() leaves it as it is
     std::function<QString()> reload_;
     QTableWidget *table_;
     QLineEdit *filter_;
@@ -47,7 +49,8 @@ public:
     size_t importEntries(const std::vector<DictionaryEntry> &chosen);
     /// True when the row is marked as not given to the model as a hint (grey, with a tooltip).
     bool rowMarked(int row) const;
-    /// Writes the file and calls the reload; returns true when both worked. The result is shown in the window.
+    /// Writes the file and calls the reload; returns true when both worked. The result is shown in the window. A file
+    /// that could not be read when the window opened is not written (its words would be lost).
     bool save();
     /// The text shown at the bottom.
     QString status() const;

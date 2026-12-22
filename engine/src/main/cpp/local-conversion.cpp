@@ -48,6 +48,9 @@ std::shared_ptr<Converter> load() {
         FCITX_WARN() << "slm-ime: no dictionary candidates: " << e.what();
     }
     auto converter = std::make_shared<Converter>(settings, std::move(anthy));
+    if (!converter->hintsProblem().empty()) {
+        FCITX_WARN() << "slm-ime: the user dictionary gives no hints: " << converter->hintsProblem();
+    }
     // One conversion reads the pages of the weights from the disk now, not at the first key of the user.
     converter->translate(U"あ", U"");
     return converter;

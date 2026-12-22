@@ -51,7 +51,8 @@ public:
     // Reads a table of "reading TAB word [TAB kind [TAB field]]" lines
     // (data-processing/src/main/python/prep/hard_words.py), keeping the words of at least `fewestChars` characters in
     // the order of the file; the words of a reading shorter than `shortest` are not kept, as they can never be found.
-    // A CR before the line end is ignored. Throws std::runtime_error when it cannot be read. The defaults are the
+    // A CR before the line end is ignored, and so is a line that starts with "#". `most` 0 gives no hints at all.
+    // Throws std::runtime_error when it cannot be read (it is no file that can be opened). The defaults are the
     // limits of the constants above.
     explicit DictionaryHints(const std::string &path, size_t shortest = kShortestReading,
                              size_t fewestChars = kFewestWordChars, size_t most = kMostHints);
@@ -71,13 +72,16 @@ class HintTable {
     std::string path_;
     size_t most_;
     mutable std::mutex mutex_;
+    std::string problem_; // guarded by mutex_
     std::shared_ptr<const DictionaryHints> table_;
 public:
-    // Reads `path` (empty: no words); a reading is given at most `most` words of it. Throws std::runtime_error when
-    // the file exists and cannot be read.
+    // Reads `path` (empty: no words); a reading is given at most `most` words of it (0: none). When the file exists
+    // and cannot be read (a directory, no permission) the table has no words and problem() says why.
     explicit HintTable(std::string path = "", size_t most = kMostHints);
     // The words whose readings are stretches of the reading (DictionaryHints::of), by the table at this moment.
     std::vector<Hint> of(const std::u32string &reading) const;
+    // Why the table has no words although the file exists (it could not be read): empty when there is no problem.
+    std::string problem() const;
     // Reads the file again and returns the number of its words. When it cannot be read the old table stays and
     // std::runtime_error is thrown. Any thread, at any time.
     size_t reload();

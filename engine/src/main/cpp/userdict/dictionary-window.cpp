@@ -104,9 +104,17 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
     connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
     connect(filter_, &QLineEdit::textChanged, this, &DictionaryWindow::applyFilter);
 
-    fill(readDictionary(userFile_));
+    QString opened = tr_("Edit the words, then press Save.");
+    try {
+        fill(readDictionary(userFile_, &otherLines_));
+    } catch (const std::exception &e) {
+        // Not shown as empty: saving would replace the file that could not be read
+        unreadable_ = true;
+        opened = tr_("Cannot read ") + QString::fromUtf8(e.what()).replace(QStringLiteral("cannot read "), QString()) +
+                 tr_(". Nothing is saved, so that the file stays as it is.");
+    }
     connect(table_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) { mark(item->row()); });
-    status_->setText(tr_("Edit the words, then press Save."));
+    status_->setText(opened);
 }
 
 void DictionaryWindow::addRow() {
@@ -181,7 +189,13 @@ size_t DictionaryWindow::importEntries(const std::vector<DictionaryEntry> &chose
 }
 
 void DictionaryWindow::importFromHardWords() {
-    std::vector<DictionaryEntry> all = readDictionary(hardWordsFile_);
+    std::vector<DictionaryEntry> all;
+    try {
+        all = readDictionary(hardWordsFile_);
+    } catch (const std::exception &e) {
+        status_->setText(QString::fromUtf8(e.what()));
+        return;
+    }
     if (all.empty()) {
         status_->setText(tr_("No hard words found in ") + QString::fromStdString(hardWordsFile_.string()));
         return;
@@ -242,8 +256,12 @@ bool DictionaryWindow::rowMarked(int row) const {
 }
 
 bool DictionaryWindow::save() {
+    if (unreadable_) {
+        status_->setText(tr_("Not saved: the file could not be read, and saving would replace it."));
+        return false;
+    }
     try {
-        writeDictionary(userFile_, entries());
+        writeDictionary(userFile_, entries(), otherLines_);
     } catch (const std::exception &e) {
         status_->setText(tr_("Not saved: ") + QString::fromUtf8(e.what()));
         return false;

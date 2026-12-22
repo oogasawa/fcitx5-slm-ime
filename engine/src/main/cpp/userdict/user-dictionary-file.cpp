@@ -9,18 +9,27 @@
 
 namespace llmime {
 
-std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path) {
+std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path, std::vector<std::string> *others) {
     std::vector<DictionaryEntry> out;
+    std::error_code ec;
+    std::filesystem::file_type type = std::filesystem::status(path, ec).type();
+    if (type == std::filesystem::file_type::not_found) return out;
     std::ifstream in(path);
+    if (type != std::filesystem::file_type::regular || !in) {
+        throw std::runtime_error("cannot read " + path.string());
+    }
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.empty() || line[0] == '#') continue;
+        if (line.empty()) continue;
         std::vector<std::string> cols(1);
         for (char c : line) {
             if (c == '\t') cols.emplace_back(); else cols.back() += c;
         }
-        if (cols.size() < 2 || cols[0].empty() || cols[1].empty()) continue;
+        if (line[0] == '#' || cols.size() < 2 || cols[0].empty() || cols[1].empty()) {
+            if (others) others->push_back(line);
+            continue;
+        }
         DictionaryEntry e{cols[0], cols[1], cols.size() > 2 ? cols[2] : "", cols.size() > 3 ? cols[3] : ""};
         out.push_back(std::move(e));
     }
@@ -80,7 +89,8 @@ std::filesystem::path userDictionaryPath() {
     return base / "slm-ime" / "user_dictionary.tsv";
 }
 
-void writeDictionary(const std::filesystem::path &path, const std::vector<DictionaryEntry> &entries) {
+void writeDictionary(const std::filesystem::path &path, const std::vector<DictionaryEntry> &entries,
+                     const std::vector<std::string> &others) {
     std::error_code ec;
     namespace fs = std::filesystem;
     // The words are the user's own: a directory made here and the file are for the user only
@@ -93,6 +103,7 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
         std::ofstream out(tmp, std::ios::trunc);
         if (!out) throw std::runtime_error("cannot write " + tmp.string());
         fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);
+        for (const std::string &line : others) out << line << '\n';
         for (const DictionaryEntry &e : entries) {
             out << oneCell(e.reading) << '\t' << oneCell(e.word);
             if (!e.kind.empty() || !e.field.empty()) out << '\t' << oneCell(e.kind);

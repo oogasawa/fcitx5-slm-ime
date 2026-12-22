@@ -21,7 +21,7 @@ namespace llmime::conversion {
 // What a Converter is built from: the files of the model, the table of hints and the tuning of the candidates.
 struct ConverterSettings {
     // the table of the words given to the model as hints, "reading TAB word [TAB kind [TAB field]]" lines (the user
-    // dictionary, which reloadHints() reads again); empty or a file that does not exist: no hints
+    // dictionary, which reloadHints() reads again); empty, a file that does not exist or one that cannot be read: no hints
     std::string hintsPath;
     // How many words of the table a typed reading is given as hints at most (kMostHints in dictionary-hints.h).
     size_t mostHints = kMostHints;
@@ -58,12 +58,14 @@ private:
     Tokenizer tokenizer_;
 public:
 
-    // Throws std::runtime_error when the model or the tokenizer cannot be read, or when the table of hints exists and
-    // cannot be read. A null source gives no dictionary candidates.
+    // Throws std::runtime_error when the model or the tokenizer cannot be read. A table of hints that exists and cannot
+    // be read gives no hints (hintsProblem() says why). A null source gives no dictionary candidates.
     Converter(const ConverterSettings &settings, std::unique_ptr<CandidateSource> source);
 
     // One candidate for the whole text.
     std::u32string convert(const std::u32string &input, const std::u32string &context);
+    // Why the user dictionary gives no hints although its file exists (it could not be read); empty when it does.
+    std::string hintsProblem() const { return hints_.problem(); }
 
     // How many times the model was run to convert a reading (an answer kept from an earlier request is not counted).
     size_t modelRuns() const { return recent_.runs(); }

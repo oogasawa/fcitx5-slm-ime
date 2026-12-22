@@ -12,8 +12,10 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <thread>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 using namespace llmime::conversion;
@@ -240,6 +242,97 @@ static void theFileIsReadAsTheWindowReadsIt() {
     std::filesystem::remove(path);
 }
 
+// A line that starts with "#" is no word (the window of slm-ime-dictionary keeps it as a comment): a "#" line with a
+// long reading and a long word is neither counted nor given as a hint.
+static void aCommentLineIsNoWord() {
+    std::string path = "/tmp/hints-test-comment.tsv";
+    std::ofstream(path) << "#りゅうせんけい\t流線型\nりゅうせんけい\t流線型\n";
+    DictionaryHints table(path);
+    if (table.size() != 1) {
+        std::printf("FAIL a \"#\" line is no word: got %zu words, want 1\n", table.size());
+        failures++;
+    }
+    std::filesystem::remove(path);
+}
+
+// A setting of 0 hints for a reading gives no hints (it is not "no limit").
+static void noHintsAreAllowedAtMostZero() {
+    std::string path = "/tmp/hints-test-most-zero.tsv";
+    std::ofstream(path) << "りゅうせんけい\t流線型\n";
+    DictionaryHints table(path, kShortestReading, kFewestWordChars, 0);
+    size_t n = table.of(toU32("きょうのてんきはりゅうせんけい")).size();
+    if (n != 0) {
+        std::printf("FAIL at most 0 hints: got %zu hints, want 0\n", n);
+        failures++;
+    }
+    std::filesystem::remove(path);
+}
+
+// The source stays within `maxLen` characters whenever the reading and the separators do, also without hints and when
+// the hints do not fit (the text before the cursor is cut from the left), as the model has maxLen positions only.
+static void theSourceStaysWithinTheLongest() {
+    const std::u32string context(150, U'あ'), reading(64, U'い');
+    size_t plain = hintedSource(context, reading, 150, {}, 120).size();
+    if (plain > 120) {
+        std::printf("FAIL the source without hints is %zu characters, at most 120 allowed\n", plain);
+        failures++;
+    }
+    size_t crowded = hintedSource(context, reading, 150, hints({"りゅうせんけい=流線型"}), 70).size();
+    if (crowded > 70) {
+        std::printf("FAIL the source with hints that do not fit is %zu characters, at most 70 allowed\n", crowded);
+        failures++;
+    }
+}
+
+// A dictionary that exists but cannot be read gives no hints, and the table tells why (the engine logs it): a
+// directory in its place, and (when not run by root, who can read any file) a file nobody may read.
+static void anUnreadableDictionaryGivesNoHints() {
+    std::string dir = "/tmp/hints-test-directory.tsv";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directory(dir);
+    bool threw = false;
+    try {
+        DictionaryHints table(dir);
+    } catch (const std::runtime_error &) {
+        threw = true;
+    }
+    if (!threw) {
+        std::printf("FAIL a directory is not a dictionary that can be read\n");
+        failures++;
+    }
+    try {
+        HintTable table(dir);
+        if (table.size() != 0 || table.problem().empty()) {
+            std::printf("FAIL a directory in place of the dictionary: no words and a problem to report\n");
+            failures++;
+        }
+    } catch (const std::exception &e) {
+        std::printf("FAIL a directory in place of the dictionary must not stop the table: %s\n", e.what());
+        failures++;
+    }
+    std::filesystem::remove_all(dir);
+
+    if (::geteuid() == 0) {
+        std::printf("SKIP an unreadable file (root can read any file)\n");
+        return;
+    }
+    std::string path = "/tmp/hints-test-unreadable.tsv";
+    std::filesystem::remove(path);
+    std::ofstream(path) << "りゅうせんけい\t流線型\n";
+    std::filesystem::permissions(path, std::filesystem::perms::none);
+    try {
+        HintTable table(path);
+        if (table.size() != 0 || table.problem().empty()) {
+            std::printf("FAIL an unreadable dictionary: no words and a problem to report\n");
+            failures++;
+        }
+    } catch (const std::exception &e) {
+        std::printf("FAIL an unreadable dictionary must not stop the table: %s\n", e.what());
+        failures++;
+    }
+    std::filesystem::remove(path);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         std::printf("usage: hints-test DATA_DIR\n");
@@ -253,6 +346,10 @@ int main(int argc, char **argv) {
     theTableGivesTheShortestReading();
     theUserDictionaryIsReadAgain();
     theFileIsReadAsTheWindowReadsIt();
+    aCommentLineIsNoWord();
+    noHintsAreAllowedAtMostZero();
+    theSourceStaysWithinTheLongest();
+    anUnreadableDictionaryGivesNoHints();
     if (failures == 0) {
         std::printf("hints-test: all passed\n");
     }

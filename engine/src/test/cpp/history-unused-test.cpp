@@ -14,6 +14,7 @@
 #include <fstream>
 #include <random>
 #include <string>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -155,6 +156,35 @@ int main() {
     }
     check("nothing is written into an empty file", emptyAfter.empty());
     check("nothing is added to a file with choices", filledAfter == history);
+
+    // A user dictionary that exists but cannot be read gives no hints; the conversion works and answers as without
+    // hints (the engine logs a warning)
+    std::string unusedFile;
+    const std::string asDirectory = std::string(kDirectory) + "/dictionary-is-a-directory";
+    std::filesystem::create_directories(asDirectory);
+    setenv("SLM_IME_HINTS", asDirectory.c_str(), 1);
+    try {
+        check("a directory in place of the dictionary: the answers are those without hints",
+              answers("", &unusedFile) == without);
+    } catch (const std::exception &e) {
+        std::printf("FAIL a directory in place of the dictionary stops the conversion: %s\n", e.what());
+        failures++;
+    }
+    if (::geteuid() == 0) {
+        std::printf("SKIP an unreadable dictionary (root can read any file)\n");
+    } else {
+        const std::string locked = std::string(kDirectory) + "/dictionary-locked.tsv";
+        std::ofstream(locked) << "あいうえおか\tさしすせ\n";
+        std::filesystem::permissions(locked, std::filesystem::perms::none);
+        setenv("SLM_IME_HINTS", locked.c_str(), 1);
+        try {
+            check("an unreadable dictionary: the answers are those without hints", answers("", &unusedFile) == without);
+        } catch (const std::exception &e) {
+            std::printf("FAIL an unreadable dictionary stops the conversion: %s\n", e.what());
+            failures++;
+        }
+        std::filesystem::permissions(locked, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
+    }
 
     std::filesystem::remove_all(kDirectory);
     if (failures == 0) {

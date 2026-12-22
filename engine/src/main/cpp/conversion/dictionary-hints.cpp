@@ -10,13 +10,26 @@
 
 namespace llmime::conversion {
 
+namespace {
+
+// The last `room` characters of `text` (all of it when it is not longer).
+std::u32string lastChars(const std::u32string &text, size_t room) {
+    return text.size() > room ? text.substr(text.size() - room) : text;
+}
+} // namespace
+
 std::u32string hintedSource(const std::u32string &context, const std::u32string &reading, size_t contextChars,
                             const std::vector<Hint> &hints, size_t maxLen) {
     const char32_t sep = U'\x1f';
-    std::u32string before = context.size() > contextChars ? context.substr(context.size() - contextChars) : context;
-    std::u32string plain = before + sep + reading;
+    std::u32string before = lastChars(context, contextChars);
+    // Without hints the source is the text before the cursor, SEP and the reading, the text cut from the left so that
+    // the source fits the positions of the model
+    auto plain = [&] {
+        size_t room = maxLen > reading.size() + 1 ? maxLen - reading.size() - 1 : 0;
+        return lastChars(before, room) + sep + reading;
+    };
     if (hints.empty()) {
-        return plain;
+        return plain();
     }
     std::u32string head;
     for (const auto &h : hints) {
@@ -24,16 +37,15 @@ std::u32string hintedSource(const std::u32string &context, const std::u32string 
     }
     head += sep;
     if (head.size() + 1 + reading.size() > maxLen) {
-        return plain;
+        return plain();
     }
-    size_t room = maxLen - head.size() - 1 - reading.size();
-    return head + (before.size() > room ? before.substr(before.size() - room) : before) + sep + reading;
+    return head + lastChars(before, maxLen - head.size() - 1 - reading.size()) + sep + reading;
 }
 
 DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_t fewestChars, size_t most)
     : most_(most) {
     std::ifstream in(path);
-    if (!in) {
+    if (!in || !std::filesystem::is_regular_file(path)) {
         throw std::runtime_error("cannot read the dictionary of hints " + path);
     }
     std::set<size_t, std::greater<>> lengths;
@@ -43,7 +55,8 @@ DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_
             line.pop_back();
         }
         size_t tab = line.find('\t');
-        if (tab == std::string::npos) {
+        // A "#" line is a comment, as the window of slm-ime-dictionary reads the file
+        if (tab == std::string::npos || line[0] == '#') {
             continue;
         }
         size_t end = line.find('\t', tab + 1);
@@ -61,6 +74,9 @@ DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_
 
 std::vector<Hint> DictionaryHints::of(const std::u32string &reading) const {
     std::vector<Hint> found;
+    if (most_ == 0) {
+        return found;
+    }
     for (size_t n : lengths_) {
         for (size_t i = 0; i + n <= reading.size(); i++) {
             std::u32string stretch = reading.substr(i, n);
@@ -85,7 +101,15 @@ std::vector<Hint> DictionaryHints::of(const std::u32string &reading) const {
 
 namespace llmime::conversion {
 
-HintTable::HintTable(std::string path, size_t most) : path_(std::move(path)), most_(most), table_(read()) {}
+HintTable::HintTable(std::string path, size_t most)
+    : path_(std::move(path)), most_(most), table_(std::make_shared<const DictionaryHints>()) {
+    try {
+        table_ = read();
+    } catch (const std::exception &e) {
+        // The file exists but cannot be read: no hints, and the owner of the table can tell why
+        problem_ = e.what();
+    }
+}
 
 std::shared_ptr<const DictionaryHints> HintTable::current() const {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -93,6 +117,11 @@ std::shared_ptr<const DictionaryHints> HintTable::current() const {
 }
 
 std::vector<Hint> HintTable::of(const std::u32string &reading) const { return current()->of(reading); }
+
+std::string HintTable::problem() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return problem_;
+}
 
 std::shared_ptr<const DictionaryHints> HintTable::read() const {
     std::error_code ignored;
@@ -109,6 +138,7 @@ size_t HintTable::reload() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         table_ = fresh;
+        problem_.clear();
     }
     return fresh->size();
 }
