@@ -43,6 +43,7 @@ public class PairWriter {
         if (filePath == null || filePath.isBlank()) {
             return new ActionResult(false, "Output file path is required");
         }
+        closeOutput();
         Path path = Path.of(filePath);
         boolean exists = Files.exists(path);
         try {
