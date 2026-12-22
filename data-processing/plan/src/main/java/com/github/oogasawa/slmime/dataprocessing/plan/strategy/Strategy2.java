@@ -1509,7 +1509,7 @@ public final class Strategy2 {
                 Files.createDirectories(target);
                 try (Stream<Path> files = Files.list(pkg.resolve("out"))) {
                     for (Path file : files.toList()) {
-                        Files.copy(file, target.resolve(file.getFileName()));
+                        Files.copy(file, target.resolve(file.getFileName()), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     }
                 }
             }
