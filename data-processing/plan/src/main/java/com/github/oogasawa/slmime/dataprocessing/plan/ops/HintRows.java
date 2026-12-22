@@ -87,6 +87,9 @@ public final class HintRows {
     private HintRows(Map<String, List<String>> words, int shortest, int most, int maxLen, int dropPercent,
                      boolean answerAware, int wrongPercent) {
         this.words = words;
+        if (most < 1) {
+            throw new IllegalArgumentException("most must be at least 1, not " + most);
+        }
         this.most = most;
         this.maxLen = maxLen;
         this.dropPercent = dropPercent;
