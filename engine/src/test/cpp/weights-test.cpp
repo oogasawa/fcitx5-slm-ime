@@ -16,13 +16,13 @@
 using namespace llmime::model;
 using json = nlohmann::json;
 
-static const char *kPath = "weights-test.bin";
+static const char *kPath = "weights-test.safetensors";
 
 // The header and data of a model with vocab 6, d_model 4, 2 heads, one layer each, d_ff 4, max_len 8.
 static json tinyHeader(size_t *dataBytes) {
     json h;
-    h["config"] = {{"vocab_size", 6}, {"d_model", 4}, {"nhead", 2}, {"enc_layers", 1},
-                   {"dec_layers", 1}, {"d_ff", 4}, {"max_len", 8}};
+    h["__metadata__"] = {{"vocab_size", "6"}, {"d_model", "4"}, {"nhead", "2"}, {"enc_layers", "1"},
+                         {"dec_layers", "1"}, {"d_ff", "4"}, {"max_len", "8"}};
     std::vector<std::pair<std::string, std::vector<int>>> tensors = {
         {"src_embed.weight", {6, 4}}, {"tgt_embed.weight", {6, 4}}, {"pos_enc.pe", {1, 8, 4}},
         {"out_proj.weight", {6, 4}}, {"out_proj.bias", {6}}};
@@ -48,12 +48,12 @@ static json tinyHeader(size_t *dataBytes) {
     attention("decoder.layers.0.multihead_attn");
     layer("decoder.layers.0", 3);
     size_t offset = 0;
-    h["tensors"] = json::array();
     for (auto &[name, shape] : tensors) {
         size_t count = 1;
         for (int d : shape) count *= static_cast<size_t>(d);
-        h["tensors"].push_back({{"name", name}, {"shape", shape}, {"offset", offset}});
-        offset += count * sizeof(float);
+        size_t end = offset + count * sizeof(float);
+        h[name] = {{"dtype", "F32"}, {"shape", shape}, {"data_offsets", {offset, end}}};
+        offset = end;
     }
     *dataBytes = offset;
     return h;
@@ -66,17 +66,21 @@ static void putLittleEndian(std::ofstream &out, uint32_t n) {
     out.write(b, 4);
 }
 
+static void putLittleEndian64(std::ofstream &out, uint64_t n) {
+    putLittleEndian(out, static_cast<uint32_t>(n & 0xFFFFFFFFu));
+    putLittleEndian(out, static_cast<uint32_t>(n >> 32));
+}
+
 // The n-th float of the data: all different, so that a float read with its bytes in the wrong order is told.
 static float nth(size_t n) { return 0.01f + 0.0001f * static_cast<float>(n % 97); }
 
-// The file as export_weights.py writes it: the header padded with spaces so that the data starts at a multiple of
+// The safetensors file as export_weights.py writes it: the header padded with spaces so that the data starts at a multiple of
 // 64 bytes (`misalign` moves the start of the data by that many bytes).
-static void write(const json &header, size_t dataBytes, const char *magic = "SLMIMEW1", size_t misalign = 0) {
+static void write(const json &header, size_t dataBytes, size_t misalign = 0) {
     std::string text = header.dump();
-    text.append((64 - (12 + text.size()) % 64) % 64 + misalign, ' ');
+    text.append((64 - (8 + text.size()) % 64) % 64 + misalign, ' ');
     std::ofstream out(kPath, std::ios::binary);
-    out.write(magic, 8);
-    putLittleEndian(out, static_cast<uint32_t>(text.size()));
+    putLittleEndian64(out, text.size());
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     for (size_t i = 0; i < dataBytes / sizeof(float); i++) {
         float f = nth(i);
@@ -113,7 +117,7 @@ int main() {
     // the floats are read as they were written, on a big-endian machine as well
     {
         Weights w(kPath);
-        size_t first = good["tensors"][4]["offset"].get<size_t>() / sizeof(float);  // out_proj.bias
+        size_t first = good["out_proj.bias"]["data_offsets"][0].get<size_t>() / sizeof(float);  // out_proj.bias
         const Tensor &bias = w.get("out_proj.bias", {6});
         for (size_t i = 0; i < 6; i++) {
             if (bias.data[i] != nth(first + i)) {
@@ -124,38 +128,51 @@ int main() {
         }
     }
 
-    write(good, bytes, "NOTAFILE");
-    expect("another magic", true);
-
     write(good, bytes - 4);
     expect("the data cut at the end", true);
 
-    write(good, bytes, "SLMIMEW1", 2);
+    write(good, bytes, 2);
     expect("data that is not float-aligned in memory", true);
 
-    auto damaged = [&](const char *what, const std::function<void(json &)> &damage) {
+    auto damaged = [&](const char *what, const std::function<void(json &)> &damage,
+                        size_t extraBytes = 0) {
         json h = good;
         damage(h);
-        write(h, bytes);
+        write(h, bytes + extraBytes);
         expect(what, true);
     };
-    damaged("a negative dimension", [](json &h) { h["tensors"][0]["shape"] = {-6, 4}; });
-    damaged("a zero dimension", [](json &h) { h["tensors"][0]["shape"] = {0, 4}; });
+    damaged("a negative dimension", [](json &h) { h["src_embed.weight"]["shape"] = {-6, 4}; });
+    damaged("a zero dimension", [](json &h) { h["src_embed.weight"]["shape"] = {0, 4}; });
     damaged("dimensions whose product overflows",
-            [](json &h) { h["tensors"][0]["shape"] = {16777216, 16777216, 16777216, 16777216}; });
-    damaged("an offset past the end", [](json &h) { h["tensors"][3]["offset"] = 1ull << 40; });
-    damaged("an offset that is not aligned", [](json &h) { h["tensors"][3]["offset"] = 2; });
-    damaged("a tensor smaller than the model reads", [](json &h) { h["tensors"][0]["shape"] = {2, 4}; });
-    damaged("an embedding narrower than d_model", [](json &h) { h["tensors"][0]["shape"] = {6, 2}; });
-    damaged("max_len larger than the position table", [](json &h) { h["config"]["max_len"] = 64; });
-    damaged("d_model not a multiple of nhead", [](json &h) { h["config"]["nhead"] = 3; });
-    damaged("a huge vocab_size", [](json &h) { h["config"]["vocab_size"] = 1LL << 40; });
+            [](json &h) { h["src_embed.weight"]["shape"] = {16777216, 16777216, 16777216, 16777216}; });
+    damaged("an offset past the end", [](json &h) {
+        h["out_proj.weight"]["data_offsets"] = {1ull << 40, (1ull << 40) + 96};
+    });
+    damaged("an offset that is not aligned", [](json &h) { h["out_proj.weight"]["data_offsets"] = {2, 98}; });
+    damaged("offsets of another size than the shape", [](json &h) {
+        h["out_proj.weight"]["data_offsets"][1] = h["out_proj.weight"]["data_offsets"][1].get<size_t>() - 4;
+    });
+    damaged("a dtype other than F32", [](json &h) { h["src_embed.weight"]["dtype"] = "F16"; });
+    damaged("two tensors on the same bytes", [](json &h) {
+        h["tgt_embed.weight"]["data_offsets"] = h["src_embed.weight"]["data_offsets"];
+    });
+    damaged("a gap between tensors", [](json &h) {
+        // the last tensor moved 64 bytes on, into a file that is 64 bytes longer
+        auto &o = h["decoder.layers.0.norm3.bias"]["data_offsets"];
+        o = {o[0].get<size_t>() + 64, o[1].get<size_t>() + 64};
+    }, 64);
+    damaged("a tensor smaller than the model reads", [](json &h) { h["src_embed.weight"]["shape"] = {2, 4}; });
+    damaged("an embedding narrower than d_model", [](json &h) { h["src_embed.weight"]["shape"] = {6, 2}; });
+    damaged("a model size that is not a number", [](json &h) { h["__metadata__"]["d_model"] = "four"; });
+    damaged("a model size that is not a string", [](json &h) { h["__metadata__"]["d_model"] = 4; });
+    damaged("max_len larger than the position table", [](json &h) { h["__metadata__"]["max_len"] = "64"; });
+    damaged("d_model not a multiple of nhead", [](json &h) { h["__metadata__"]["nhead"] = "3"; });
+    damaged("a huge vocab_size", [](json &h) { h["__metadata__"]["vocab_size"] = "1099511627776"; });
 
     // a header length that points past the end of the file
     {
         std::ofstream out(kPath, std::ios::binary);
-        out.write("SLMIMEW1", 8);
-        putLittleEndian(out, 0xFFFFFFF0u);
+        putLittleEndian64(out, 0xFFFFFFFFFFFFFFF0ull);
         out.write("{}", 2);
     }
     expect("a header longer than the file", true);
@@ -186,14 +203,14 @@ int main() {
     }
     {
         json h = good;
-        h["config"]["context_chars"] = 100;
+        h["__metadata__"]["context_chars"] = "100";
         write(h, bytes);
         if (Transformer(kPath).config().contextChars != 100) {
             std::printf("FAIL context_chars 100 was not read\n");
             failures++;
         }
     }
-    damaged("a context_chars of 0", [](json &h) { h["config"]["context_chars"] = 0; });
+    damaged("a context_chars of 0", [](json &h) { h["__metadata__"]["context_chars"] = "0"; });
 
     std::remove(kPath);
     if (failures == 0) {

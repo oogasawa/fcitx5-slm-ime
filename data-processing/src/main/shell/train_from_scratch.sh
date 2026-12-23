@@ -172,9 +172,9 @@ stage_export() {
     # The releases are the weights after the last epoch (epoch 8), not those of the lowest validation loss
     last=$(ls "$ROOT"/checkpoints/from-scratch/epoch_*.pt | sort | tail -1)
     log "export: $last"
-    python3 "$PY_SRC/export_weights.py" "$last" "$M/slm-ime-weights.bin" 100
+    python3 "$PY_SRC/export_weights.py" "$last" "$M/model.safetensors" 100
     cp "$WORK/data/tokenizer.json" "$M/tokenizer.json"
-    log "export: $M holds slm-ime-weights.bin and tokenizer.json, the files of /usr/share/slm-ime/model"
+    log "export: $M holds model.safetensors and tokenizer.json, the files of /usr/share/slm-ime/model"
 }
 
 stages=("$@")

@@ -46,7 +46,7 @@ std::shared_ptr<Converter> load() {
                                  ignored);
 
     ConverterSettings settings;
-    settings.weightsPath = model + "/slm-ime-weights.bin";
+    settings.weightsPath = model + "/model.safetensors";
     settings.tokenizerPath = model + "/tokenizer.json";
     settings.historyPath = history.string();
     std::unique_ptr<CandidateSource> anthy;

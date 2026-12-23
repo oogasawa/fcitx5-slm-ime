@@ -9,7 +9,7 @@ Summary:        Japanese input method for fcitx5 based on a small Transformer mo
 License:        Apache-2.0
 URL:            https://github.com/oogasawa/fcitx5-slm-ime
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
-# The trained model (slm-ime-weights.bin and tokenizer.json), from the release of the same version
+# The trained model (model.safetensors and tokenizer.json), from the release of the same version
 Source1:        %{url}/releases/download/v%{version}/slm-ime-model-%{version}.tar.gz
 
 BuildRequires:  cmake
@@ -65,7 +65,7 @@ tar -xf %{SOURCE1} -C model-release
 
 %install
 %cmake_install
-install -D -m 644 model-release/slm-ime-weights.bin %{buildroot}%{_datadir}/slm-ime/model/slm-ime-weights.bin
+install -D -m 644 model-release/model.safetensors %{buildroot}%{_datadir}/slm-ime/model/model.safetensors
 install -D -m 644 model-release/tokenizer.json %{buildroot}%{_datadir}/slm-ime/model/tokenizer.json
 %find_lang %{name}
 
@@ -93,6 +93,7 @@ install -D -m 644 model-release/tokenizer.json %{buildroot}%{_datadir}/slm-ime/m
 - A choice the user takes out where it was put in is forgotten, however often it was made
 - The model never runs on the fcitx5 main thread
 - The weights are read on big-endian machines as well
+- The model is one file in the safetensors format, model.safetensors, in place of slm-ime-weights.bin; the engine reads no other form
 
 * Tue Nov 03 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.1.0-1
 - The candidate list opens once the model's candidates are in it and keeps its order

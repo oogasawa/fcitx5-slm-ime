@@ -10,6 +10,8 @@ fcitx5-slm-ime (2.2.0~SNAPSHOT-1) UNRELEASED; urgency=medium
   * The model never runs on the fcitx5 main thread: a key that needs it waits
     for it on another thread, and the keys typed meanwhile wait behind it.
   * The weights are read on big-endian machines as well.
+  * The model is one file in the safetensors format, model.safetensors, in
+    place of slm-ime-weights.bin; the engine reads no other form.
 
  -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Tue, 03 Nov 2026 23:00:00 +0900
 

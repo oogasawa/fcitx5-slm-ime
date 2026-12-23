@@ -2,12 +2,14 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <cstring>
 #include <limits>
 #include <fcntl.h>
 #include <stdexcept>
+#include <string>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -15,7 +17,6 @@
 namespace llmime::model {
 
 namespace {
-constexpr char kMagic[8] = {'S', 'L', 'M', 'I', 'M', 'E', 'W', '1'};
 // No dimension of the model is larger than this; larger numbers in a header are damage.
 constexpr int kLargestDimension = 1 << 24;
 // The numbers of the file are little-endian, whatever machine wrote it.
@@ -29,10 +30,32 @@ int dimension(const nlohmann::json &value, const char *what) {
     return static_cast<int>(n);
 }
 
-uint32_t littleEndian32(const char *p) {
+// A model size of __metadata__, which safetensors keeps as a string.
+int metadataDimension(const nlohmann::json &metadata, const char *key) {
+    if (!metadata.contains(key) || !metadata.at(key).is_string()) {
+        throw std::runtime_error(std::string("the weights have no ") + key);
+    }
+    const std::string text = metadata.at(key).get<std::string>();
+    size_t used = 0;
+    long long n = 0;
+    try {
+        n = std::stoll(text, &used);
+    } catch (const std::exception &) {
+        used = 0;
+    }
+    if (used == 0 || used != text.size()) {
+        throw std::runtime_error(std::string("the weights have a wrong ") + key);
+    }
+    return dimension(nlohmann::json(n), key);
+}
+
+uint64_t littleEndian64(const char *p) {
     const auto *b = reinterpret_cast<const unsigned char *>(p);
-    return static_cast<uint32_t>(b[0]) | static_cast<uint32_t>(b[1]) << 8 | static_cast<uint32_t>(b[2]) << 16 |
-           static_cast<uint32_t>(b[3]) << 24;
+    uint64_t n = 0;
+    for (int i = 7; i >= 0; i--) {
+        n = n << 8 | b[i];
+    }
+    return n;
 }
 
 // The floats of a tensor, written little-endian, in the order of this machine.
@@ -73,7 +96,7 @@ void Weights::read(const std::string &path) {
         throw std::runtime_error("cannot open the weights " + path);
     }
     struct stat st {};
-    if (fstat(fd, &st) != 0 || st.st_size < 12) {
+    if (fstat(fd, &st) != 0 || st.st_size < 8) {
         close(fd);
         throw std::runtime_error("not a weights file: " + path);
     }
@@ -86,32 +109,37 @@ void Weights::read(const std::string &path) {
         throw std::runtime_error("cannot map the weights " + path);
     }
     const char *bytes = static_cast<const char *>(mapped_);
-    if (std::memcmp(bytes, kMagic, sizeof kMagic) != 0) {
-        throw std::runtime_error("not a weights file: " + path);
-    }
-    uint32_t headerLen = littleEndian32(bytes + 8);
-    if (12 + static_cast<size_t>(headerLen) > mappedSize_) {
+    uint64_t headerLen = littleEndian64(bytes);
+    if (headerLen > mappedSize_ - 8) {
         throw std::runtime_error("the header of the weights is cut: " + path);
     }
-    auto header = nlohmann::json::parse(bytes + 12, bytes + 12 + headerLen);
-    const auto &c = header.at("config");
-    config_.vocabSize = dimension(c.at("vocab_size"), "vocab_size");
-    config_.dModel = dimension(c.at("d_model"), "d_model");
-    config_.nhead = dimension(c.at("nhead"), "nhead");
-    config_.encLayers = dimension(c.at("enc_layers"), "enc_layers");
-    config_.decLayers = dimension(c.at("dec_layers"), "dec_layers");
-    config_.dFf = dimension(c.at("d_ff"), "d_ff");
-    config_.maxLen = dimension(c.at("max_len"), "max_len");
+    auto header = nlohmann::json::parse(bytes + 8, bytes + 8 + headerLen);
+    const auto &c = header.at("__metadata__");
+    config_.vocabSize = metadataDimension(c, "vocab_size");
+    config_.dModel = metadataDimension(c, "d_model");
+    config_.nhead = metadataDimension(c, "nhead");
+    config_.encLayers = metadataDimension(c, "enc_layers");
+    config_.decLayers = metadataDimension(c, "dec_layers");
+    config_.dFf = metadataDimension(c, "d_ff");
+    config_.maxLen = metadataDimension(c, "max_len");
     if (c.contains("context_chars")) {
-        config_.contextChars = dimension(c.at("context_chars"), "context_chars");
+        config_.contextChars = metadataDimension(c, "context_chars");
     }
     if (config_.dModel % config_.nhead != 0) {
         throw std::runtime_error("the weights have a d_model that is not a multiple of nhead");
     }
 
-    const char *data = bytes + 12 + headerLen;
-    size_t dataSize = mappedSize_ - 12 - headerLen;
-    for (const auto &t : header.at("tensors")) {
+    const char *data = bytes + 8 + headerLen;
+    size_t dataSize = mappedSize_ - 8 - headerLen;
+    // The place of each tensor in the data, to tell a gap or an overlap
+    std::vector<std::pair<unsigned long long, unsigned long long>> spans;
+    for (const auto &[name, t] : header.items()) {
+        if (name == "__metadata__") {
+            continue;
+        }
+        if (t.at("dtype").get<std::string>() != "F32") {
+            throw std::runtime_error("a tensor of the weights is not F32: " + name);
+        }
         Tensor tensor;
         size_t count = 1;
         for (const auto &dim : t.at("shape")) {
@@ -122,18 +150,40 @@ void Weights::read(const std::string &path) {
             }
             count *= static_cast<size_t>(n);
         }
-        unsigned long long offset = t.at("offset").get<unsigned long long>();
-        // The data must be inside the file and float-aligned in memory (export_weights.py aligns the data to 64 bytes;
-        // the mapping starts on a page)
-        if (offset > dataSize || count > (dataSize - offset) / sizeof(float) ||
-            reinterpret_cast<std::uintptr_t>(data + offset) % alignof(float) != 0) {
-            throw std::runtime_error("a tensor of the weights is cut: " + t.at("name").get<std::string>());
+        const auto &offsets = t.at("data_offsets");
+        if (!offsets.is_array() || offsets.size() != 2) {
+            throw std::runtime_error("a tensor of the weights has wrong data_offsets: " + name);
         }
-        tensor.data = reinterpret_cast<const float *>(data + offset);
-        if constexpr (kTurnBytes) {
+        unsigned long long begin = offsets.at(0).get<unsigned long long>();
+        unsigned long long end = offsets.at(1).get<unsigned long long>();
+        // The data must be inside the file and float-aligned in memory (export_weights.py aligns the data to 64 bytes;
+        // the mapping starts on a page), and have the size of the shape
+        if (begin > dataSize || end < begin || end > dataSize || (end - begin) / sizeof(float) != count ||
+            (end - begin) % sizeof(float) != 0 ||
+            reinterpret_cast<std::uintptr_t>(data + begin) % alignof(float) != 0) {
+            throw std::runtime_error("a tensor of the weights is cut: " + name);
+        }
+        spans.emplace_back(begin, end);
+        tensor.data = reinterpret_cast<const float *>(data + begin);
+        tensors_.emplace(name, std::move(tensor));
+    }
+    // The tensors follow each other from the start of the data, without a gap or an overlap
+    std::sort(spans.begin(), spans.end());
+    unsigned long long next = 0;
+    for (const auto &[begin, end] : spans) {
+        if (begin != next) {
+            throw std::runtime_error("the tensors of the weights have a gap or an overlap");
+        }
+        next = end;
+    }
+    if constexpr (kTurnBytes) {
+        for (auto &[name, tensor] : tensors_) {
+            size_t count = 1;
+            for (int n : tensor.shape) {
+                count *= static_cast<size_t>(n);
+            }
             turnBytes(const_cast<float *>(tensor.data), count);
         }
-        tensors_.emplace(t.at("name").get<std::string>(), std::move(tensor));
     }
 }
 

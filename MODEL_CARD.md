@@ -8,7 +8,7 @@ text before the cursor, and it runs on a CPU. The engine of version 2 computes i
 
 | File | Content |
 |---|---|
-| `slm-ime-weights.bin` | The weights, written by `data-processing/src/main/python/export_weights.py`: a JSON header with the size of the model and the place of every tensor, then the tensors as little-endian float32. |
+| `model.safetensors` | The weights in the safetensors format, written by `data-processing/src/main/python/export_weights.py`: a JSON header (the size of the model in `__metadata__`, and the `dtype`, `shape` and `data_offsets` of every tensor), then the tensors as little-endian float32. |
 | `tokenizer.json` | The character vocabulary (10,875 entries). |
 
 The Debian and Fedora package `slm-ime-model` installs both in `/usr/share/slm-ime/model/`.

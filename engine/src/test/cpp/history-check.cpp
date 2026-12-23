@@ -2,7 +2,7 @@
 // the choices are not put into the answer or first in the candidates, and a choice reported then is not kept; turned
 // back on, the choices from before are used again. The weights are not in the repository, so the directory comes
 // from the environment:
-//   SLM_IME_MODEL_DIR  slm-ime-weights.bin and tokenizer.json
+//   SLM_IME_MODEL_DIR  model.safetensors and tokenizer.json
 // Without it the test is skipped (exit code 77).
 #include "conversion/converter.h"
 #include "conversion/text.h"
@@ -57,7 +57,7 @@ int main() {
     close(fd);
 
     ConverterSettings settings;
-    settings.weightsPath = std::string(dir) + "/slm-ime-weights.bin";
+    settings.weightsPath = std::string(dir) + "/model.safetensors";
     settings.tokenizerPath = std::string(dir) + "/tokenizer.json";
     settings.historyPath = path;
     Converter converter(settings, nullptr);

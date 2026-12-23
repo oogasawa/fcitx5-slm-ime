@@ -5,7 +5,6 @@ import com.github.oogasawa.slmime.dataprocessing.plan.data.WeightFile;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -20,27 +19,24 @@ public final class WeightExporter {
 
     private static final Logger logger = Logger.getLogger(WeightExporter.class.getName());
 
-    /** The first 8 bytes of a weight file. */
-    static final String MAGIC = "SLMIMEW1";
-
     private WeightExporter() {
     }
 
     /**
-     * Writes {@code ~/slm-ime-train/weights/<run name>.bin} from the checkpoint and checks its first bytes.
+     * Writes {@code ~/slm-ime-train/weights/<run name>.safetensors} from the checkpoint and checks that its header starts as a safetensors header does.
      *
      * @param job          the training job that made the checkpoint; its run name names the weight file
      * @param checkpoint   the checkpoint to convert
      * @param contextChars the number of characters of context that the model was trained with; the engine takes this
      *                     many characters of the context from the weight file
      * @return the weight file and the character table of the model
-     * @throws IOException          if the program fails or the file does not start with the magic bytes
+     * @throws IOException          if the program fails or the file does not start with a safetensors header
      * @throws InterruptedException if the wait for the program is interrupted
      */
     public static WeightFile export(B200TrainingJob job, Checkpoint checkpoint, int contextChars)
             throws IOException, InterruptedException {
         Path weights = Files.createDirectories(B200TrainingJob.TRAIN_HOME.resolve("weights"))
-                .resolve(job.runName() + ".bin");
+                .resolve(job.runName() + ".safetensors");
         Process process = new ProcessBuilder(List.of(
                 B200TrainingJob.TRAIN_HOME.resolve("venv/bin/python").toString(),
                 B200TrainingJob.TRAIN_HOME.resolve("export_weights.py").toString(),
@@ -50,10 +46,11 @@ public final class WeightExporter {
         if (status != 0) {
             throw new IOException("export_weights.py ended with status " + status);
         }
+        // 8 bytes of the length of the header, then the JSON header, which starts with a brace
         try (InputStream in = Files.newInputStream(weights)) {
-            String magic = new String(in.readNBytes(MAGIC.length()), StandardCharsets.US_ASCII);
-            if (!magic.equals(MAGIC)) {
-                throw new IOException(weights + " does not start with " + MAGIC);
+            byte[] start = in.readNBytes(9);
+            if (start.length < 9 || start[8] != '{') {
+                throw new IOException(weights + " does not start with a safetensors header");
             }
         }
         logger.info("wrote " + weights);

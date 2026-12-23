@@ -1,8 +1,8 @@
 #pragma once
-// The weights of the conversion model, read from the file that data-processing/src/main/python/export_weights.py
-// writes. The file is mapped into memory, so the weights are shared between the processes that read the same file and
-// are not copied. Its numbers are little-endian; on a big-endian machine the mapping is private and the bytes of every
-// float are turned there.
+// The weights of the conversion model, read from the safetensors file (model.safetensors) that
+// data-processing/src/main/python/export_weights.py writes. The file is mapped into memory, so the weights are shared
+// between the processes that read the same file and are not copied. Its numbers are little-endian; on a big-endian
+// machine the mapping is private and the bytes of every float are turned there.
 #include <cstddef>
 #include <map>
 #include <string>
@@ -10,7 +10,7 @@
 
 namespace llmime::model {
 
-// What is needed to build the model, from the header of the file.
+// What is needed to build the model, from the __metadata__ of the file header.
 struct Config {
     int vocabSize = 0;
     int dModel = 0;
@@ -19,8 +19,7 @@ struct Config {
     int decLayers = 0;
     int dFf = 0;
     int maxLen = 0;
-    // How many characters before the cursor the model was trained to read (48 in weights written before it was
-    // put in the header).
+    // How many characters before the cursor the model was trained to read (48 when the header does not say).
     int contextChars = 48;
 };
 
@@ -47,7 +46,7 @@ public:
     ~Weights();
     Weights(const Weights &) = delete;
 
-    // The model sizes read from the header of the file.
+    // The model sizes read from the __metadata__ of the file header.
     const Config &config() const { return config_; }
     // The tensor of that name, which must have the given shape; throws std::runtime_error when there is none or
     // its shape is another. The callers give the shape the model needs, so that a damaged file cannot make them

@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
 # Inputs that are made before the package is built:
-#   MODEL_DIR   a directory with slm-ime-weights.bin (data-processing/src/main/python/export_weights.py) and tokenizer.json
+#   MODEL_DIR   a directory with model.safetensors (data-processing/src/main/python/export_weights.py) and tokenizer.json
 MODEL_DIR ?= $(CURDIR)/model-release
 
 %:
@@ -8,7 +8,7 @@ MODEL_DIR ?= $(CURDIR)/model-release
 
 override_dh_auto_install:
 	dh_auto_install --destdir=debian/fcitx5-slm-ime
-	install -D -m 644 $(MODEL_DIR)/slm-ime-weights.bin debian/slm-ime-model/usr/share/slm-ime/model/slm-ime-weights.bin
+	install -D -m 644 $(MODEL_DIR)/model.safetensors debian/slm-ime-model/usr/share/slm-ime/model/model.safetensors
 	install -D -m 644 $(MODEL_DIR)/tokenizer.json debian/slm-ime-model/usr/share/slm-ime/model/tokenizer.json
 
 override_dh_builddeb:
