@@ -17,6 +17,8 @@ BuildRequires:  gcc-c++
 BuildRequires:  gettext
 BuildRequires:  pkgconfig(Fcitx5Core)
 BuildRequires:  fcitx5-devel
+# switch-commit-test (%check) runs a fcitx5 instance with the test addons
+BuildRequires:  fcitx5
 BuildRequires:  eigen3-devel
 BuildRequires:  json-devel
 BuildRequires:  anthy-unicode-devel
