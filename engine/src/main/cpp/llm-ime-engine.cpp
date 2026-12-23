@@ -53,6 +53,13 @@ struct Segment {
 // The number of candidates on one page of the candidate list
 constexpr int kPageSize = 9;
 
+// The server's answer to a background request when a newer one of its kind came while it waited for the model: it
+// holds nothing, and the engine drops it.
+static bool isSuperseded(const nlohmann::json &resp) {
+    return resp.is_object() && resp.contains("superseded") && resp["superseded"].is_boolean() &&
+           resp["superseded"].get<bool>();
+}
+
 // Takes the candidates of a bunsetsu from the /api/segment-candidates answer. The text shown for the bunsetsu comes
 // first, so that it stays what it is; then the candidates in the order the model gives them after the text before
 // the bunsetsu, so that the next candidate is the model's best other one; then the candidates it does not have.
@@ -964,8 +971,12 @@ private:
         runInBackground([this, ref, idx, reading, context, id]() {
             std::optional<json> resp;
             try {
-                resp = conversion_.post("/api/segment-candidates",
-                                        {{"input", reading}, {"context", context}, {"n", 5}});
+                resp = conversion_.post(
+                    "/api/segment-candidates",
+                    {{"input", reading}, {"context", context}, {"n", 5}, {"background", "candidates"}});
+                if (isSuperseded(*resp)) {
+                    resp.reset();  // the candidates stay not fetched
+                }
             } catch (const std::exception &) {
                 // the first key that needs them fetches them then (fetchLlmCandidates)
             }
@@ -1119,7 +1130,7 @@ private:
         state->liveAsking_ = true;
         state->liveAskedAt_ = chars;
         state->liveAskedFor_ = hiragana;
-        json req = {{"input", hiragana}, {"n", 1}};
+        json req = {{"input", hiragana}, {"n", 1}, {"background", "live"}};
         std::string context = textBeforeCursor(ic, state);
         if (!context.empty()) {
             req["context"] = context;

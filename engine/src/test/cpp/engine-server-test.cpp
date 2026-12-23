@@ -3,6 +3,7 @@
 #include "local-conversion.h"
 #include "testfrontend_public.h"
 
+#include <algorithm>
 #include <arpa/inet.h>
 #include <fcitx-utils/event.h>
 #include <fcitx-utils/eventdispatcher.h>
@@ -10,6 +11,7 @@
 #include <fcitx-utils/testing.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/inputcontextmanager.h>
+#include <fcitx/inputpanel.h>
 #include <fcitx/inputmethodgroup.h>
 #include <fcitx/inputmethodmanager.h>
 #include <fcitx/instance.h>
@@ -23,6 +25,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -31,17 +34,45 @@ using namespace fcitx;
 
 namespace {
 // How the server of this test answers
-enum class Mode { Good, Slow, NotJson, WrongTypes, WrongCandidates, WrongReload };
+enum class Mode { Good, Slow, NotJson, WrongTypes, WrongCandidates, WrongReload, Superseded };
 
 std::atomic<Mode> mode{Mode::Good};
 std::atomic<int> candidateRequests{0};
 int failures = 0;
+std::mutex requestsMutex;
+std::vector<std::pair<std::string, std::string>> requests; // path and "background" mark
 
-// The answer of the server to a request for `path`
-std::string answerTo(const std::string &path) {
+// How many requests for `path` carried the mark `background` ("" for none)
+int requested(const std::string &path, const std::string &background) {
+    std::lock_guard<std::mutex> lock(requestsMutex);
+    return static_cast<int>(std::count(requests.begin(), requests.end(), std::make_pair(path, background)));
+}
+
+// The "background" mark of a request, "" without one
+std::string markOf(const std::string &request) {
+    const std::string key = R"("background":")";
+    size_t at = request.find(key);
+    if (at == std::string::npos) {
+        return "";
+    }
+    at += key.size();
+    return request.substr(at, request.find('"', at) - at);
+}
+
+// The answer of the server to a request for `path` with the mark `background`
+std::string answerTo(const std::string &path, const std::string &background) {
     const std::string segments = R"({"segments":[{"reading":"あい","candidates":["愛"]}]})";
     if (path == "/api/reload-dictionary") {
         return mode == Mode::WrongReload ? "<html>" : R"({"words":0})";
+    }
+    if (mode == Mode::Superseded) {
+        if (!background.empty()) {
+            return R"({"superseded":true})";
+        }
+        if (path == "/api/segment-convert") {
+            return R"({"segments":[{"reading":"あ","candidates":["亜"]},{"reading":"い","candidates":["胃"]}]})";
+        }
+        return R"({"candidates":["胃","居"]})";
     }
     if (mode == Mode::NotJson) {
         return "<html>";
@@ -86,7 +117,15 @@ void serve(int connection) {
     if (mode == Mode::Slow) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     }
-    std::string body = answerTo(path);
+    std::string background = markOf(request);
+    {
+        std::lock_guard<std::mutex> lock(requestsMutex);
+        requests.emplace_back(path, background);
+    }
+    if (mode == Mode::Superseded && background == "candidates") {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300)); // a key moves on while it is computed
+    }
+    std::string body = answerTo(path, background);
     std::string response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
                            "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
     send(connection, response.data(), response.size(), MSG_NOSIGNAL);
@@ -219,6 +258,47 @@ int main() {
                          conversion.reloadHints();
                          expect(!fails(conversion), "reload answered wrongly: the conversion is still made");
                      }, [] { return true; }});
+
+    auto marked = [](const std::string &path, const std::string &background, int n) {
+        return [path, background, n] { return requested(path, background) >= n; };
+    };
+    auto taken = after(800);
+    auto shown = after(800);
+    steps.push_back({"superseded: the key's conversion has no mark, the prefetch of candidates has one",
+                     [&] {
+                         mode = Mode::Superseded;
+                         {
+                             std::lock_guard<std::mutex> lock(requestsMutex);
+                             requests.clear();
+                         }
+                         convert();
+                     },
+                     marked("/api/segment-candidates", "candidates", 1)});
+    steps.push_back({"superseded: the next prefetch is still made", [&] { type("Right"); },
+                     marked("/api/segment-candidates", "candidates", 2)});
+    steps.push_back({"the engine takes the superseded answers", taken.first, taken.second});
+    steps.push_back({"superseded: the key fetches the candidates itself, without the mark",
+                     [&] { type("space"); }, marked("/api/segment-candidates", "", 1)});
+    steps.push_back({"the engine takes the candidates", pause.first, pause.second});
+    steps.push_back({"superseded: the candidate fetched by the key is committed", [&] {
+                         expect(requested("/api/segment-convert", "") == 1, "the key's conversion carries no mark");
+                         commits.clear();
+                         type("Return");
+                     }, committed("亜居")});
+    steps.push_back({"superseded: the live conversion carries its mark", [&] {
+                         type("a");
+                         type("i");
+                         type("comma");
+                     }, marked("/api/segment-convert", "live", 1)});
+    steps.push_back({"the engine takes the superseded answer", shown.first, shown.second});
+    steps.push_back({"superseded: the live conversion leaves the reading", [&] {
+                         auto *ic = instance.inputContextManager().findByUUID(uuid);
+                         std::string preedit = ic->inputPanel().clientPreedit().toString() +
+                                               ic->inputPanel().preedit().toString();
+                         expect(preedit.find("あい、") != std::string::npos, "the reading is shown: " + preedit);
+                         commits.clear();
+                         type("Return");
+                     }, committed("あい、")});
 
     size_t step = 0;
     bool acted = false;

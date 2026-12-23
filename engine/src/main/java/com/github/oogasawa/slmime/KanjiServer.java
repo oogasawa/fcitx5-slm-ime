@@ -3,6 +3,7 @@ package com.github.oogasawa.slmime;
 import com.scivicslab.pojoactor.core.ActorRef;
 import com.scivicslab.pojoactor.core.ActorSystem;
 import com.google.gson.JsonObject;
+import com.sun.net.httpserver.Filter;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -21,7 +22,9 @@ import java.util.logging.Logger;
  *
  * <p>The parts that the requests share are actors, each taking its messages one at a time in the order they came:
  * the model ({@link KanjiModel}) and the dictionary candidates of Anthy. The requests themselves run each on a
- * virtual thread of its own. A request that needs the model waits for the requests sent to the model before it.</p>
+ * virtual thread of its own. The requests that need the model take turns ({@link ModelGate}): a key's request goes
+ * before the ones the engine marks as background, and of the live conversions and of the candidates fetched ahead
+ * only the newest waiting is computed.</p>
  */
 public class KanjiServer {
 
@@ -40,6 +43,9 @@ public class KanjiServer {
     /** The requests of the fcitx5 engine, answered with this model. */
     private final ImeApi ime;
 
+    /** Who goes next to the model. */
+    private final ModelGate turns = new ModelGate(system.actorOf("turns", new ModelTurns()));
+
     /**
      * @param weights model.safetensors
      * @param tokenizer tokenizer.json
@@ -54,7 +60,16 @@ public class KanjiServer {
                 (reading, context, texts) -> Actors.ask(model, m -> m.scores(reading, context, texts)));
     }
 
-    private void answer(HttpExchange ex, JsonHandler handler) throws IOException {
+    /** The requests that need the model, each waiting for its turn ({@link ModelGate}). */
+    static void addModelContexts(HttpServer server, ImeApi ime, ModelGate turns, Filter guard) {
+        server.createContext("/api/convert", ex -> answer(ex, body -> turns.answer(body, ime::convert))).getFilters().add(guard);
+        server.createContext("/api/segment-convert", ex -> answer(ex, body -> turns.answer(body, ime::segmentConvert)))
+                .getFilters().add(guard);
+        server.createContext("/api/segment-candidates", ex -> answer(ex, body -> turns.answer(body, ime::segmentCandidates)))
+                .getFilters().add(guard);
+    }
+
+    private static void answer(HttpExchange ex, JsonHandler handler) throws IOException {
         try {
             String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             respond(ex, 200, handler.handle(body));
@@ -104,12 +119,8 @@ public class KanjiServer {
         // Every request on a thread of its own: the requests wait for each other only where they share a part
         // (the model, Anthy), each of which takes them one at a time.
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-        server.createContext("/api/convert", ex -> answer(ex, ime::convert)).getFilters().add(guard);
+        addModelContexts(server, ime, turns, guard);
         server.createContext("/api/health", ex -> respond(ex, 200, "{\"status\":\"ok\"}"));
-        server.createContext("/api/segment-convert", ex -> answer(ex, ime::segmentConvert))
-            .getFilters().add(guard);
-        server.createContext("/api/segment-candidates",
-                ex -> answer(ex, ime::segmentCandidates)).getFilters().add(guard);
         server.createContext("/api/reload-dictionary", this::handleReload).getFilters().add(guard);
         server.start();
         log.info("kana-kanji-server listening on :" + port);
