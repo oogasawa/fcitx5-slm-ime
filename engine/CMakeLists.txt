@@ -196,3 +196,7 @@ add_test(NAME history-unused-test COMMAND history-unused-test WORKING_DIRECTORY 
 # Answers requests with the C++ conversion, to compare them with those of the server of version 1
 add_executable(conversion-dump src/test/cpp/conversion-dump.cpp)
 target_link_libraries(conversion-dump PRIVATE slm-ime-conversion)
+
+# Types into the installed engine; built on request by the release program, never packaged
+add_executable(release-typing EXCLUDE_FROM_ALL src/test/cpp/release-typing.cpp)
+target_link_libraries(release-typing PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend)

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds the Debian packages of a release for one distribution, from the committed source (git archive of HEAD).
+# Builds the Debian packages of a release for one distribution, from the committed source (git archive of HEAD, or the source
+# tree itself when it is not a git repository).
 #
 # Usage: packaging/debian/build-release.sh <suffix> <data dir> <output dir>
 #   <suffix>     what is put after the Debian version, e.g. ubuntu24.04 or deb13: the packages become
@@ -41,7 +42,12 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-git -C "$repo" archive --prefix=src/ HEAD | tar -x -C "$work"
+if git -C "$repo" rev-parse --git-dir > /dev/null 2>&1; then
+    git -C "$repo" archive --prefix=src/ HEAD | tar -x -C "$work"
+else
+    # a source tree without git is itself an export of a commit (the release program sends the one of a tag)
+    cp -a "$repo" "$work/src"
+fi
 cd "$work/src"
 
 if [ -n "$suffix" ]; then
