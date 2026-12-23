@@ -33,6 +33,8 @@ public final class KanjiInference {
     }
 
     public static void main(String[] args) throws Exception {
+        // DJL reports its use to AWS when it loads an engine; an input method must not connect to the outside.
+        System.setProperty("OPT_OUT_TRACKING", "true");
         Path modelDir = Paths.get(System.getProperty("model.dir", "model"));
         Path tokenizer = Paths.get(System.getProperty("tokenizer", modelDir.resolve("tokenizer.json").toString()));
         Path weights = modelDir.resolve("model.safetensors");
