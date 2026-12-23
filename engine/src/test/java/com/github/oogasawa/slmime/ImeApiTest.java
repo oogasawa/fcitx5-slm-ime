@@ -65,7 +65,6 @@ class ImeApiTest {
         List<String> contexts = new java.util.ArrayList<>();
         ImeApi scored = new ImeApi((kana, context) -> "天気が",
                 (reading, limit) -> List.of("天気が", "転記が", "転機が", "てんきが"),
-                UserHistory.inMemory(),
                 (reading, context, texts) -> {
                     contexts.add(context);
                     return texts.stream().mapToDouble(t -> t.equals("転機が") ? 0 : t.equals("てんきが") ? -1 : -5).toArray();
@@ -84,19 +83,6 @@ class ImeApiTest {
     }
 
     @Test
-    void theOrderOfTheDictionaryCountsAgainstTheScoresWithItsWeight() {
-        // 転機が scores a little higher than 量が, but comes far later in the order of the dictionary
-        ImeApi.Scorer scorer = (reading, context, texts) ->
-                texts.stream().mapToDouble(t -> t.equals("転機が") ? -1.0 : -2.0).toArray();
-        CandidateSource source = (reading, limit) -> List.of("量が", "良が", "両が", "寮が", "転機が");
-        ImeApi weighted = new ImeApi((kana, context) -> "りょうが", source, UserHistory.inMemory(), scorer, 3);
-        ImeApi scoresOnly = new ImeApi((kana, context) -> "りょうが", source, UserHistory.inMemory(), scorer, 0);
-        String body = "{\"input\":\"りょうが\"}";
-        assertEquals("量が", parse(call(() -> weighted.segmentCandidates(body))).getAsJsonArray("candidates").get(1).getAsString());
-        assertEquals("転機が", parse(call(() -> scoresOnly.segmentCandidates(body))).getAsJsonArray("candidates").get(1).getAsString());
-    }
-
-    @Test
     void withoutAScorerTheDictionaryCandidatesKeepTheirOrder() {
         ImeApi unscored = new ImeApi((kana, context) -> "天気が",
                 (reading, limit) -> List.of("天気が", "転記が", "転機が"));
@@ -107,88 +93,6 @@ class ImeApiTest {
 
     private static List<String> candidatesOf(JsonObject segment) {
         return segment.getAsJsonArray("candidates").asList().stream().map(e -> e.getAsString()).toList();
-    }
-
-    @Test
-    void aChoiceForPartOfABunsetsuIsPutIntoTheModelsAnswer() {
-        UserHistory history = UserHistory.inMemory();
-        history.learn("でぷろい", "デプロイ");
-        ImeApi withHistory = new ImeApi((kana, context) -> "でプロイされましたか", CandidateSource.NONE, history);
-        var segments = parse(call(() -> withHistory.segmentConvert("{\"input\":\"でぷろいされましたか\"}")))
-                .getAsJsonArray("segments");
-        assertEquals(1, segments.size());
-        assertEquals("でぷろいされましたか", segments.get(0).getAsJsonObject().get("reading").getAsString());
-        assertEquals(List.of("デプロイされましたか", "でプロイされましたか"), candidatesOf(segments.get(0).getAsJsonObject()));
-    }
-
-    @Test
-    void aChoiceThatRunsAcrossABunsetsuBoundaryJoinsTheBunsetsu() {
-        UserHistory history = UserHistory.inMemory();
-        history.learn("でぷろい", "デプロイ");
-        ImeApi withHistory = new ImeApi((kana, context) -> "で|プロイされたかな", CandidateSource.NONE, history);
-        var segments = parse(call(() -> withHistory.segmentConvert("{\"input\":\"でぷろいされたかな\"}")))
-                .getAsJsonArray("segments");
-        assertEquals(1, segments.size());
-        assertEquals("でぷろいされたかな", segments.get(0).getAsJsonObject().get("reading").getAsString());
-        assertEquals(List.of("デプロイされたかな", "でプロイされたかな"), candidatesOf(segments.get(0).getAsJsonObject()));
-    }
-
-    @Test
-    void theBunsetsuNextToTheChoiceAreKept() {
-        UserHistory history = UserHistory.inMemory();
-        history.learn("でぷろい", "デプロイ");
-        ImeApi withHistory = new ImeApi((kana, context) -> "新しいモデル|がでプロイ|された", CandidateSource.NONE, history);
-        var segments = parse(call(() -> withHistory.segmentConvert("{\"input\":\"あたらしいもでるがでぷろいされた\"}")))
-                .getAsJsonArray("segments");
-        assertEquals(3, segments.size());
-        assertEquals("新しいモデル", candidatesOf(segments.get(0).getAsJsonObject()).get(0));
-        assertEquals("がデプロイ", candidatesOf(segments.get(1).getAsJsonObject()).get(0));
-        assertEquals("がでぷろい", segments.get(1).getAsJsonObject().get("reading").getAsString());
-        assertEquals("された", candidatesOf(segments.get(2).getAsJsonObject()).get(0));
-    }
-
-    @Test
-    void aChoiceIsNotPutWhereTheModelWritesTheEndingOfTheWordBeforeInKana() {
-        UserHistory history = UserHistory.inMemory();
-        history.learn("いるの", "要るの");
-        ImeApi inside = new ImeApi((kana, context) -> "作っているのかな", CandidateSource.NONE, history);
-        assertEquals("作っているのかな", candidatesOf(parse(call(() -> inside.segmentConvert(
-                "{\"input\":\"つくっているのかな\"}"))).getAsJsonArray("segments").get(0).getAsJsonObject()).get(0));
-        ImeApi atStart = new ImeApi((kana, context) -> "鍵が|いるのかな", CandidateSource.NONE, history);
-        var segments = parse(call(() -> atStart.segmentConvert("{\"input\":\"かぎがいるのかな\"}")))
-                .getAsJsonArray("segments");
-        assertEquals("要るのかな", candidatesOf(segments.get(1).getAsJsonObject()).get(0));
-    }
-
-    @Test
-    void aShortReadingIsNotLookedForInsideALongerOne() {
-        UserHistory history = UserHistory.inMemory();
-        history.learn("め", "目");
-        ImeApi withHistory = new ImeApi((kana, context) -> "初めまして", CandidateSource.NONE, history);
-        var segments = parse(call(() -> withHistory.segmentConvert("{\"input\":\"はじめまして\"}")))
-                .getAsJsonArray("segments");
-        assertEquals("初めまして", candidatesOf(segments.get(0).getAsJsonObject()).get(0));
-    }
-
-    @Test
-    void aChoiceWhoseEndLiesInsideARunOfKanjiIsLeftOut() {
-        UserHistory history = UserHistory.inMemory();
-        history.learn("きかいが", "機会が");
-        ImeApi withHistory = new ImeApi((kana, context) -> "機械学習", CandidateSource.NONE, history);
-        var segments = parse(call(() -> withHistory.segmentConvert("{\"input\":\"きかいがくしゅう\"}")))
-                .getAsJsonArray("segments");
-        assertEquals("機械学習", candidatesOf(segments.get(0).getAsJsonObject()).get(0));
-    }
-
-    @Test
-    void segmentCandidatesAndConvertAlsoPutTheChoiceIn() {
-        UserHistory history = UserHistory.inMemory();
-        history.learn("でぷろい", "デプロイ");
-        ImeApi withHistory = new ImeApi((kana, context) -> "で|プロイされたかな", CandidateSource.NONE, history);
-        JsonObject candidates = parse(call(() -> withHistory.segmentCandidates("{\"input\":\"でぷろいされたかな\"}")));
-        assertEquals("デプロイされたかな", candidates.getAsJsonArray("candidates").get(0).getAsString());
-        JsonObject converted = parse(call(() -> withHistory.convert("{\"input\":\"でぷろいされたかな\"}")));
-        assertEquals("デプロイされたかな", converted.get("output").getAsString());
     }
 
     private static String outputOf(ImeApi api, String reading) {
@@ -230,12 +134,6 @@ class ImeApiTest {
         }
         assertEquals("精度がよ", shown.toString());
         assertEquals("せいどがよ", readings.toString());
-    }
-
-    @Test
-    void theRecordRequestGetsAnEmptyAnswer() {
-        assertEquals("{}", api.record("{}"));
-        api.awaitLearning();
     }
 
     private interface Call {

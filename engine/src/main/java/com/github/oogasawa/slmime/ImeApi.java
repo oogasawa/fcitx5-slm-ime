@@ -3,25 +3,21 @@ package com.github.oogasawa.slmime;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.scivicslab.pojoactor.core.ActorRef;
-
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
- * The requests that the fcitx5 engine ({@code fcitx5-llm-ime}) sends to its conversion daemon, answered with
- * the kana-kanji model.
+ * The requests that the fcitx5 engine ({@code fcitx5-llm-ime}) sends to its conversion server, answered with the
+ * kana-kanji model as the converter of version 2 answers them.
  *
- * <p>The engine asks for the conversion of a typed hiragana string in four ways. It asks for the typed text
- * cut into bunsetsu, each with its reading and its candidates ({@link #segmentConvert}); for the candidates of
- * one bunsetsu whose reading it knows ({@link #segmentCandidates}); and for one candidate for the whole text
- * ({@link #convert}). It also reports what the user chose ({@link #record}).</p>
+ * <p>The engine asks for the conversion of a typed hiragana string in three ways. It asks for the typed text cut into
+ * bunsetsu, each with its reading and its candidates ({@link #segmentConvert}); for the candidates of one bunsetsu
+ * whose reading it knows ({@link #segmentCandidates}); and for one candidate for the whole text
+ * ({@link #convert}).</p>
  *
- * <p>Every method takes the request body and returns the response body, both JSON text. The model is reached
- * through a {@link Converter}, so this class needs neither the model nor a server to be tested.</p>
+ * <p>Every method takes the request body and returns the response body, both JSON text. The model is reached through a
+ * {@link Converter}, so this class needs neither the model nor a server to be tested.</p>
  */
 public final class ImeApi {
 
@@ -45,85 +41,40 @@ public final class ImeApi {
 
     /** The user can pick among at least this many candidates for a bunsetsu, whatever the engine asked for. */
     private static final int AT_LEAST_CANDIDATES = 50;
+    /** The model's answer is checked against the reading only if it cannot be explained better than this. */
+    private static final double UNEXPLAINED_COST = 3.0;
+    /** A reading explains the answer well if it costs no more than this. */
+    private static final double EXPLAINED_COST = 1.0;
+    /** The most characters of the end of a reading that are put back. */
+    private static final int MOST_PUT_BACK = 3;
 
     private final Converter converter;
     private final CandidateSource alternatives;
-    /** The user's earlier choices, an actor: learning runs there, after the answer is sent. */
-    private final ActorRef<UserHistory> history;
     private final Scorer scorer;
-    /** How much the order of the source of the other candidates counts against the scores of the model. */
-    private final double sourceWeight;
-    /** Whether the history is used and added to. */
-    private final HistoryMode historyMode;
-    /** What the answer is put through when the history is off: nothing is in it. */
-    private static final UserHistory NO_HISTORY = UserHistory.inMemory();
 
-    /**
-     * @param converter the model
-     * @param alternatives where the candidates after the model's own come from
-     */
+    /** The candidates from the other source keep their order. */
     public ImeApi(Converter converter, CandidateSource alternatives) {
-        this(converter, alternatives, UserHistory.inMemory());
+        this(converter, alternatives, Scorer.NONE);
     }
 
     /**
      * @param converter the model
      * @param alternatives where the candidates after the model's own come from
-     * @param history the candidates the user chose before, which come before the model's own
+     * @param scorer puts those candidates in the order of the model
      */
-    public ImeApi(Converter converter, CandidateSource alternatives, UserHistory history) {
-        this(converter, alternatives, history, Scorer.NONE);
-    }
-
-    public ImeApi(Converter converter, CandidateSource alternatives, UserHistory history, Scorer scorer) {
-        this(converter, alternatives, history, scorer, 0);
-    }
-
-    /**
-     * @param sourceWeight the other candidates are put in the order of {@code score - sourceWeight * ln(1 + i)},
-     *                     where {@code i} is the place of the candidate in the order of its source (Anthy, which
-     *                     puts the words it finds more often first) and {@code score} is what the model gives it
-     */
-    public ImeApi(Converter converter, CandidateSource alternatives, UserHistory history, Scorer scorer,
-                  double sourceWeight) {
-        this(converter, alternatives, new ActorRef<>("history", history), scorer, sourceWeight);
-    }
-
-    public ImeApi(Converter converter, CandidateSource alternatives, ActorRef<UserHistory> history, Scorer scorer,
-                  double sourceWeight) {
-        this(converter, alternatives, history, scorer, sourceWeight, HistoryMode.fromProperty());
-    }
-
-    /**
-     * @param historyMode whether the history is used and added to ({@code -Dhistory.mode} when the other
-     *                    constructors are used)
-     */
-    public ImeApi(Converter converter, CandidateSource alternatives, ActorRef<UserHistory> history, Scorer scorer,
-                  double sourceWeight, HistoryMode historyMode) {
-        this.historyMode = historyMode;
+    public ImeApi(Converter converter, CandidateSource alternatives, Scorer scorer) {
         this.converter = converter;
         this.alternatives = alternatives;
-        this.history = history;
         this.scorer = scorer;
-        this.sourceWeight = sourceWeight;
     }
 
-    /** {@code {"input":..,"context":..}} to {@code {"segments":[{"reading":..,"candidates":[..]},..]}}. */
-    public String segmentConvert(String body) throws Exception {
+    /** {@code {"input":..,"context":..}} to {@code {"candidates":[..]}}, the candidates for the whole text. */
+    public String convert(String body) throws Exception {
         JsonObject request = JsonParser.parseString(body).getAsJsonObject();
-        String input = text(request, "input");
-        String context = text(request, "context");
-        HistorySubstitution.Result answer = withHistory(input, covered(input, converter.convert(input, context)));
-        JsonArray array = new JsonArray();
-        for (int i = 0; i < answer.texts().size(); i++) {
-            JsonObject segment = new JsonObject();
-            segment.addProperty("reading", answer.readings().get(i));
-            segment.add("candidates", strings(withAlternatives(answer.texts().get(i), answer.originals().get(i),
-                    answer.readings().get(i), null, wanted(request))));
-            array.add(segment);
-        }
+        String joined = String.join("", segmentsOfAnswer(text(request, "input"), text(request, "context")));
         JsonObject response = new JsonObject();
-        response.add("segments", array);
+        response.add("candidates", strings(List.of(joined)));
+        response.addProperty("output", joined);
         return response.toString();
     }
 
@@ -132,111 +83,53 @@ public final class ImeApi {
         JsonObject request = JsonParser.parseString(body).getAsJsonObject();
         String input = text(request, "input");
         String context = text(request, "context");
-        HistorySubstitution.Result answer = withHistory(input, covered(input, converter.convert(input, context)));
-        String own = String.join("", answer.texts());
+        String own = String.join("", segmentsOfAnswer(input, context));
         JsonObject response = new JsonObject();
-        response.add("candidates", strings(withAlternatives(own, String.join("", answer.originals()), input,
-                context, wanted(request))));
+        response.add("candidates", strings(withAlternatives(own, input, context, wanted(request))));
         response.addProperty("output", own);
-        if (request.has("debug") && request.get("debug").getAsBoolean()) {
-            // for measuring the order: the other candidates in the order of their source, with the scores of the model
-            List<String> others = new ArrayList<>(alternatives.candidates(input, wanted(request)));
-            double[] scores = others.isEmpty() ? new double[0] : scorer.scores(input, context, others);
-            response.add("sourceOrder", strings(others));
-            JsonArray array = new JsonArray();
-            for (double score : scores == null ? new double[0] : scores) {
-                array.add(Double.isInfinite(score) ? -1e9 : score);
-            }
-            response.add("scores", array);
-        }
         return response.toString();
     }
 
-    /** {@code {"input":..,"context":..}} to {@code {"candidates":[..]}}, the candidates for the whole text. */
-    public String convert(String body) throws Exception {
-        return candidates(body);
-    }
-
-    /**
-     * The choice of the user. {@code {"corrections":[{"reading":..,"chosen":..,"turnedDown":..},..]}} lists the
-     * bunsetsu for which the user took another candidate than the first; each is kept in the history. The model
-     * does not learn from it. {@code turnedDown} is the text offered for the reading (absent when not known): an
-     * earlier choice that was put into it and that the user took out is forgotten, so that one correction undoes a
-     * choice made by mistake, however often it was made. Anything else in the body, or a body that cannot be read,
-     * changes nothing. With {@link HistoryMode#OFF} nothing is kept.
-     */
-    public String record(String body) {
-        if (!historyMode.used()) {
-            return "{}";
-        }
-        try {
-            JsonObject request = JsonParser.parseString(body).getAsJsonObject();
-            if (request.has("corrections") && request.get("corrections").isJsonArray()) {
-                for (var element : request.getAsJsonArray("corrections")) {
-                    JsonObject correction = element.getAsJsonObject();
-                    String reading = text(correction, "reading");
-                    String chosen = text(correction, "chosen");
-                    String turnedDown = text(correction, "turnedDown");
-                    history.tell(h -> h.takeCorrection(reading, chosen, turnedDown));
-                }
-            }
-        } catch (RuntimeException e) {
-            // A body that is not what the engine sends is ignored.
-        }
-        return "{}";
-    }
-
-    /** Waits until the choices recorded so far are learned (for the tests: {@link #record} does not wait). */
-    void awaitLearning() {
-        Actors.ask(history, h -> null);
-    }
-
-    /** The model's answer cut into bunsetsu, with the user's earlier choices put in, as the history is now. */
-    private HistorySubstitution.Result withHistory(String input, String modelOutput) {
-        List<String> segments = segmentsOf(input, modelOutput);
-        if (!historyMode.used()) {
-            return HistorySubstitution.apply(input, segments, NO_HISTORY);
-        }
-        return Actors.ask(history, h -> HistorySubstitution.apply(input, segments, h));
-    }
-
-    private String candidates(String body) throws Exception {
+    /** {@code {"input":..,"context":..}} to {@code {"segments":[{"reading":..,"candidates":[..]},..]}}. */
+    public String segmentConvert(String body) throws Exception {
         JsonObject request = JsonParser.parseString(body).getAsJsonObject();
         String input = text(request, "input");
-        String joined = String.join("",
-                withHistory(input, covered(input, converter.convert(input, text(request, "context")))).texts());
+        List<String> texts = segmentsOfAnswer(input, text(request, "context"));
+        List<String> readings = ReadingAligner.readings(input, texts);
+        JsonArray array = new JsonArray();
+        for (int i = 0; i < texts.size(); i++) {
+            JsonObject segment = new JsonObject();
+            segment.addProperty("reading", readings.get(i));
+            // not scored: every bunsetsu would cost a run of the model, and the engine asks for the candidates of one
+            // bunsetsu when the user starts to choose among them
+            segment.add("candidates", strings(withAlternatives(texts.get(i), readings.get(i), null, wanted(request))));
+            array.add(segment);
+        }
         JsonObject response = new JsonObject();
-        response.add("candidates", strings(List.of(joined)));
-        response.addProperty("output", joined);
+        response.add("segments", array);
         return response.toString();
     }
 
-    /** What the user chose before for the whole reading first, then the model's answer with the user's earlier
-     *  choices put in, then the model's answer as it was, then the alternatives from the dictionary, without
-     *  duplicates. */
+    /** The model's answer for the reading, cut into bunsetsu. */
+    private List<String> segmentsOfAnswer(String input, String context) throws Exception {
+        return segmentsOf(input, covered(input, converter.convert(input, context)));
+    }
+
     /**
-     * The candidates of one bunsetsu: what the user chose before for the reading, the text of the model, and the
-     * other candidates, put in the order of the scores the model gives them after the text before the bunsetsu
-     * ({@code context}). With a null context the others keep the order of their source: the conversion of a
-     * whole text does not score them, since every bunsetsu would cost a run of the model, and the engine asks for
-     * the candidates of one bunsetsu ({@link #segmentCandidates}) when the user starts to choose among them.
+     * The candidates of one bunsetsu: the text of the model, then the other candidates, put in the order of the scores
+     * the model gives them after the text before the bunsetsu ({@code context}). With a null context they keep the
+     * order of their source.
      */
-    private List<String> withAlternatives(String own, String original, String reading, String context, int wanted)
-            throws Exception {
-        Set<String> first = new LinkedHashSet<>();
-        if (historyMode.used()) {
-            Actors.ask(history, h -> h.preferred(reading)).ifPresent(first::add);
-        }
-        first.add(own);
-        first.add(original);
+    private List<String> withAlternatives(String own, String reading, String context, int wanted) throws Exception {
         List<String> others = new ArrayList<>();
         for (String candidate : alternatives.candidates(reading, wanted)) {
-            if (!first.contains(candidate) && !others.contains(candidate)) {
+            if (!own.equals(candidate) && !others.contains(candidate)) {
                 others.add(candidate);
             }
         }
         double[] scores = others.isEmpty() || context == null ? null : scorer.scores(reading, context, others);
-        List<String> all = new ArrayList<>(first);
+        List<String> all = new ArrayList<>();
+        all.add(own);
         if (scores == null) {
             all.addAll(others);
         } else {
@@ -245,18 +138,11 @@ public final class ImeApi {
                 order.add(i);
             }
             // stable: equal values keep their order
-            order.sort(Comparator.comparingDouble((Integer i) -> -(scores[i] - sourceWeight * Math.log1p(i))));
+            order.sort(Comparator.comparingDouble((Integer i) -> -scores[i]));
             order.forEach(i -> all.add(others.get(i)));
         }
         return all;
     }
-
-    /** The model's answer is checked against the reading only if it cannot be explained better than this. */
-    private static final double UNEXPLAINED_COST = 3.0;
-    /** A reading explains the answer well if it costs no more than this. */
-    private static final double EXPLAINED_COST = 1.0;
-    /** The most characters of the end of a reading that are put back. */
-    private static final int MOST_PUT_BACK = 3;
 
     /**
      * The model leaves out the last characters of a reading that ends inside a word: asked to convert せいどがよ it

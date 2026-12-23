@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 using namespace llmime;
 
@@ -55,6 +56,23 @@ int main() {
     check("changed inside it", liveShown("いじょうをうったら", live) == "いじょうをうったら");
     check("none", liveShown("いじょう", LiveConversion{}) == "いじょう");
     check("empty text", liveShown("いじょううったら", LiveConversion{"いじょううったら", ""}) == "いじょううったら");
+
+    // the last bunsetsu is left as kana, unless the reading ends with a punctuation mark
+    {
+        const std::vector<LiveBunsetsu> answer{{"きょうは", "今日は"}, {"はれ", "晴れ"}};
+        LiveConversion kept = liveConversionOf(answer, true);
+        check("kept: reading", kept.reading == "きょうは");
+        check("kept: text", kept.text == "今日は");
+        check("kept: shown", liveShown("きょうはは", kept) == "今日はは");
+        check("kept: the last stays kana", liveShown("きょうははれ", kept) == "今日ははれ");
+        LiveConversion all = liveConversionOf(answer, false);
+        check("all: reading", all.reading == "きょうははれ");
+        check("all: text", all.text == "今日は晴れ");
+        LiveConversion one = liveConversionOf({{"きょう", "今日"}}, true);
+        check("one bunsetsu kept: no conversion", !liveConversionApplies("きょう", one));
+        check("one bunsetsu kept: shown as kana", liveShown("きょう", one) == "きょう");
+        check("no bunsetsu", !liveConversionApplies("", liveConversionOf({}, true)));
+    }
 
     if (failures == 0) {
         std::printf("live-conversion-test: all passed\n");

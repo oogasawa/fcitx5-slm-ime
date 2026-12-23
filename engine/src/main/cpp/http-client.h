@@ -5,7 +5,7 @@
 
 namespace llm_ime {
 
-// Simple HTTP client for communicating with quarkus-llm-ime daemon.
+// Simple HTTP client of the conversion server.
 class HttpClient {
 public:
     explicit HttpClient(const std::string &baseUrl);

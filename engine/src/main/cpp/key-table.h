@@ -26,5 +26,4 @@ struct KeyTableText {
 // profile in effect, whose column is marked; `keyName` gives the name of a key as the configuration tool shows it.
 std::string keyTableHtml(const KeyTableText &text, const std::vector<std::vector<std::string>> &inEffect,
                          KeyProfile profile, const std::function<std::string(const std::string &)> &keyName);
-
 } // namespace llmime

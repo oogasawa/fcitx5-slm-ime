@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -20,11 +21,9 @@ import java.util.logging.Logger;
  * kana-kanji model.
  *
  * <p>The parts that the requests share are actors, each taking its messages one at a time in the order they came:
- * the model ({@link KanjiModel}, whose predictors cannot be used by two threads at once), the history of the user's
- * choices ({@link UserHistory}) and the dictionary candidates of Anthy. The requests themselves run each on a
- * virtual thread of its own, so that learning a choice does not wait for a conversion. The requests that use the
- * model take their turns at it through {@link ModelGate}: the ones asked for by a key the user pressed before the
- * ones the engine asks for in the background.</p>
+ * the model ({@link KanjiModel}) and the dictionary candidates of Anthy. The requests themselves run each on a
+ * virtual thread of its own. The requests that use the model take their turns at it through {@link ModelGate}: the
+ * ones asked for by a key the user pressed before the ones marked as asked for in the background.</p>
  *
  * GET /api/convert?kana=...
  * Response: {"kanji":"機械学習","segments":["機械学習"]}
@@ -35,7 +34,6 @@ public class KanjiServer {
 
     private final ActorSystem system = new ActorSystem("slm-ime-server");
     private final ActorRef<KanjiModel> model;
-    private final ActorRef<UserHistory> history;
     private final ActorRef<CandidateSource> anthy;
     private final BunsetsuSegmenter segmenter = new BunsetsuSegmenter();
     /** The model's last answers, so that Space after the live conversion of the same reading does not run it again;
@@ -45,25 +43,18 @@ public class KanjiServer {
     private final ModelGate turns = new ModelGate(system.actorOf("turns", new ModelTurns()));
     /** The requests of the fcitx5 engine, answered with this model. */
     private final ImeApi ime;
-
-    /** The candidates the user chose: {@code -Dhistory.file=PATH} (default {@code user_history.tsv} in the
-     *  working directory); an empty value keeps the history in memory only. */
-    private static UserHistory openHistory() {
-        String path = System.getProperty("history.file", "user_history.tsv");
-        return path.isEmpty() ? UserHistory.inMemory() : UserHistory.inFile(java.nio.file.Paths.get(path));
-    }
-
-    public KanjiServer(String modelDir, String tokenizerPath) throws Exception {
-        model = system.actorOf("model", new KanjiModel(modelDir, tokenizerPath));
-        history = system.actorOf("history", openHistory());
+    /**
+     * @param weights model.safetensors
+     * @param tokenizer tokenizer.json
+     * @param hints the user dictionary
+     */
+    public KanjiServer(Path weights, Path tokenizer, Path hints) throws IOException {
+        model = system.actorOf("model", new KanjiModel(weights, tokenizer, hints));
         anthy = system.actorOf("anthy", AnthyCandidates.loadOrNone());
         ime = new ImeApi((kana, context) -> Actors.ask(model, m -> recent.answer(kana, context,
                         () -> m.translate(kana, context))),
                 (reading, limit) -> Actors.ask(anthy, a -> a.candidates(reading, limit)),
-                history,
-                KanjiModel.MOST_SCORED > 0 ? (reading, context, texts) -> Actors.ask(model, m -> m.scores(reading, context, texts))
-                        : ImeApi.Scorer.NONE,
-                KanjiModel.SOURCE_WEIGHT);
+                (reading, context, texts) -> Actors.ask(model, m -> m.scores(reading, context, texts)));
     }
 
     public void startAndBlock(int port) throws IOException {
@@ -73,7 +64,7 @@ public class KanjiServer {
         AccessGuard guard = new AccessGuard(AccessGuard.writeNewToken(tokenFile()), port);
         HttpServer server = HttpServer.create(new InetSocketAddress(bind, port), 0);
         // Every request on a thread of its own: the requests wait for each other only where they share a part
-        // (the model, the history, Anthy), each of which takes them one at a time.
+        // (the model, Anthy), each of which takes them one at a time.
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/api/convert", this::handleConvert).getFilters().add(guard);
         server.createContext("/api/health", ex -> respond(ex, 200, "{\"status\":\"ok\"}"));
@@ -81,7 +72,7 @@ public class KanjiServer {
             .getFilters().add(guard);
         server.createContext("/api/segment-candidates",
                 ex -> answer(ex, body -> turns.answer(body, ime::segmentCandidates))).getFilters().add(guard);
-        server.createContext("/api/record", ex -> answer(ex, ime::record)).getFilters().add(guard);
+        server.createContext("/api/reload-dictionary", this::handleReload).getFilters().add(guard);
         server.start();
         log.info("kana-kanji-server listening on :" + port);
         // block forever
@@ -109,7 +100,7 @@ public class KanjiServer {
         }
         try {
             long start = System.currentTimeMillis();
-            String kanji = turns.answer("", body -> Actors.ask(model, m -> m.translate(kana)));
+            String kanji = turns.answer("", body -> Actors.ask(model, m -> m.translate(kana, "")));
             List<String> segments = segmenter.segment(kanji);
             long ms = System.currentTimeMillis() - start;
             String json = buildJson(String.join("", segments), segments, ms);
@@ -118,6 +109,22 @@ public class KanjiServer {
             log.warning("Convert error: " + e.getMessage());
             respond(ex, 500, "{\"error\":\"" + escape(e.getMessage()) + "\"}");
         }
+    }
+
+    /** Reads the user dictionary again, after it was saved: {@code {"words":n}}. */
+    private void handleReload(HttpExchange ex) throws IOException {
+        if (!"POST".equals(ex.getRequestMethod())) {
+            respond(ex, 405, "{\"error\":\"method not allowed\"}");
+            return;
+        }
+        answer(ex, body -> {
+            int words = Actors.ask(model, m -> {
+                int read = m.reloadHints();
+                recent.clear();
+                return read;
+            });
+            return "{\"words\":" + words + "}";
+        });
     }
 
     /**

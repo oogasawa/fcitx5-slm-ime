@@ -10,6 +10,8 @@
 
 namespace llmime {
 
+// The operations of the engine that a key can be bound to, grouped as actionGroup() groups them: while typing the
+// reading, while converting, and in both. The order of the groups is relied on by actionGroup().
 enum class Action {
     // While typing the reading
     Convert,          // start the conversion
@@ -44,6 +46,7 @@ enum class Action {
     TakeBack,         // right after a commit: take the commit back and show the conversion again
 };
 
+// The key binding profiles: three with fixed keys, and Custom for keys the user changed in the configuration.
 enum class KeyProfile { Default, MSIME, ATOK, Custom };
 
 // Where an operation is looked for.
@@ -52,6 +55,7 @@ enum ActionModes {
     kConverting = 2,
 };
 
+// What is known about one operation: its names, the modes it works in, and its keys in each fixed profile.
 struct ActionInfo {
     Action action;
     const char *name;   // the name in the configuration file
@@ -61,6 +65,15 @@ struct ActionInfo {
     std::vector<std::string> msimeKeys;
     std::vector<std::string> atokKeys;
 };
+
+// The group of an operation, as the configuration tool and the table of the keys show them: 0 while typing the
+// reading, 1 while converting, 2 in both (the groups of Action).
+inline int actionGroup(Action action) {
+    if (action <= Action::CaretLast) {
+        return 0;
+    }
+    return action <= Action::ShrinkSegment ? 1 : 2;
+}
 
 // Every operation, in the order of the configuration tool. In each mode one key starts at most one operation (the
 // test checks it), so the order does not decide anything.
@@ -126,15 +139,6 @@ inline const std::vector<ActionInfo> &actionInfos() {
     return infos;
 }
 
-// The group of an operation, as the configuration tool and the table of the keys show them: 0 while typing the
-// reading, 1 while converting, 2 in both (the groups of Action).
-inline int actionGroup(Action action) {
-    if (action <= Action::CaretLast) {
-        return 0;
-    }
-    return action <= Action::ShrinkSegment ? 1 : 2;
-}
-
 // The keys of an operation in a profile. Custom has no keys of its own: they are in the configuration.
 inline const std::vector<std::string> &profileKeys(const ActionInfo &info, KeyProfile profile) {
     static const std::vector<std::string> none;
@@ -150,5 +154,4 @@ inline const std::vector<std::string> &profileKeys(const ActionInfo &info, KeyPr
     }
     return none;
 }
-
 } // namespace llmime

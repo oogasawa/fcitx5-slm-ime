@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The parent of the Java modules: the conversion server in engine/ and the tools of data-processing/.
-     The C++ engine (engine/CMakeLists.txt) and the Python and shell programs of data-processing/ are outside Maven. -->
+<!-- The parent of the Java module: the conversion server in engine/.
+     The C++ engine (engine/CMakeLists.txt) is outside Maven. -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -8,12 +8,11 @@
 
     <groupId>com.github.oogasawa.slmime</groupId>
     <artifactId>fcitx5-slm-ime</artifactId>
-    <version>1.4.0-SNAPSHOT</version>
+    <version>1.5.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <modules>
         <module>engine</module>
-        <module>data-processing</module>
     </modules>
 
     <properties>

@@ -16,14 +16,14 @@ class RecentConversionsTest {
     private static final class CountingModel {
         int runs;
 
-        String translate(String kana, String context) {
+        String translate(String kana) {
             runs++;
             return kana.length() > 2 ? kana.substring(0, 2) + "|" + kana.substring(2) : kana;
         }
     }
 
     private static ImeApi.Converter converter(ActorRef<CountingModel> model, RecentConversions recent) {
-        return (kana, context) -> Actors.ask(model, m -> recent.answer(kana, context, () -> m.translate(kana, context)));
+        return (kana, context) -> Actors.ask(model, m -> recent.answer(kana, context, () -> m.translate(kana)));
     }
 
     @Test
@@ -31,7 +31,7 @@ class RecentConversionsTest {
         CountingModel plain = new CountingModel();
         ActorRef<CountingModel> model = new ActorRef<>("model", plain);
         ImeApi api = new ImeApi(converter(model, new RecentConversions(8)), CandidateSource.NONE,
-                UserHistory.inMemory());
+                ImeApi.Scorer.NONE);
         String live = api.convert("{\"input\":\"きょうは\",\"context\":\"あ\",\"background\":\"live\"}");
         assertTrue(live.contains("きょうは"), live);
         String space = api.segmentConvert("{\"input\":\"きょうは\",\"context\":\"あ\",\"n\":5}");
@@ -45,7 +45,7 @@ class RecentConversionsTest {
         CountingModel plain = new CountingModel();
         ActorRef<CountingModel> model = new ActorRef<>("model", plain);
         ImeApi api = new ImeApi(converter(model, new RecentConversions(8)), CandidateSource.NONE,
-                UserHistory.inMemory());
+                ImeApi.Scorer.NONE);
         api.convert("{\"input\":\"きょうは\",\"context\":\"あ\"}");
         api.segmentConvert("{\"input\":\"きょうは\",\"context\":\"い\"}");
         api.segmentConvert("{\"input\":\"きょうも\",\"context\":\"あ\"}");
@@ -65,6 +65,15 @@ class RecentConversionsTest {
         assertEquals(3, recent.runs(), "a kept");
         recent.answer("b", "", () -> "B");
         assertEquals(4, recent.runs(), "b dropped");
+    }
+
+    @Test
+    void afterTheDictionaryWasReadAgainTheModelRunsAgain() throws Exception {
+        RecentConversions recent = new RecentConversions(8);
+        recent.answer("かんじ", "", () -> "感じ");
+        recent.clear();
+        assertEquals("漢字", recent.answer("かんじ", "", () -> "漢字"));
+        assertEquals(2, recent.runs());
     }
 
     @Test

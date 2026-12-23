@@ -4,12 +4,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * The model's last answers, by reading and text before the cursor, so that the same conversion asked for twice runs
- * the model once: the live conversion of the whole reading and then the convert key (Space) for the same reading ask
- * for the same answer, the one through {@code /api/convert} and the other through {@code /api/segment-convert}.
+ * The model's last answers, by reading and text before the cursor, so that the same conversion asked for twice
+ * runs the model once: the live conversion of the whole reading and then the convert key (Space) for the same reading
+ * ask for the same answer, the one through {@code /api/convert} and the other through {@code /api/segment-convert}.
  *
- * <p>The model answers greedily, the same reading in the same place always the same. Plain object, used only in the
- * messages of the model's actor, which takes them one at a time.</p>
+ * <p>The model answers greedily, the same reading in the same place always the same, until the user dictionary that
+ * gives it its hints is read again ({@link #clear}). Plain object, used only in the messages of the model's actor,
+ * which takes them one at a time.</p>
  */
 final class RecentConversions {
 
@@ -50,6 +51,11 @@ final class RecentConversions {
             answers.put(key, answer);
         }
         return answer;
+    }
+
+    /** Forgets every answer: the next conversion runs the model again. */
+    void clear() {
+        answers.clear();
     }
 
     /** How many times the model was run (for the tests). */

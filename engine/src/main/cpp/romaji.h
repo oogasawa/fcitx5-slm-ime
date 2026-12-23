@@ -8,9 +8,10 @@
 
 namespace llmime {
 
-// Simple romaji to hiragana conversion table
+// The romaji to hiragana conversion table. The order of the entries does not matter: romajiToHiragana() looks for
+// the longest spelling first, by exact equality.
 inline const std::vector<std::pair<std::string, std::string>> romajiTable = {
-    // Double consonants (must come before single)
+    // Consonant plus y or h (kya, sha, ...), j and z spellings, and the first of two letters
     {"kya", "きゃ"}, {"kyi", "きぃ"}, {"kyu", "きゅ"}, {"kye", "きぇ"}, {"kyo", "きょ"},
     {"sha", "しゃ"}, {"shi", "し"}, {"shu", "しゅ"}, {"she", "しぇ"}, {"sho", "しょ"},
     {"sya", "しゃ"}, {"syi", "しぃ"}, {"syu", "しゅ"}, {"sye", "しぇ"}, {"syo", "しょ"},
@@ -29,7 +30,7 @@ inline const std::vector<std::pair<std::string, std::string>> romajiTable = {
     {"bya", "びゃ"}, {"byi", "びぃ"}, {"byu", "びゅ"}, {"bye", "びぇ"}, {"byo", "びょ"},
     {"pya", "ぴゃ"}, {"pyi", "ぴぃ"}, {"pyu", "ぴゅ"}, {"pye", "ぴぇ"}, {"pyo", "ぴょ"},
     {"tsu", "つ"}, {"dzu", "づ"},
-    // Foreign sounds (must come before 2-char entries)
+    // Foreign sounds (fa, va, tha, ...), then the plain syllables, n, vowels
     {"fa", "ふぁ"}, {"fi", "ふぃ"}, {"fu", "ふ"}, {"fe", "ふぇ"}, {"fo", "ふぉ"},
     {"va", "ゔぁ"}, {"vi", "ゔぃ"}, {"vu", "ゔ"}, {"ve", "ゔぇ"}, {"vo", "ゔぉ"},
     {"tha", "てぁ"}, {"thi", "てぃ"}, {"thu", "てゅ"}, {"the", "てぇ"}, {"tho", "てょ"},
@@ -73,6 +74,11 @@ inline const std::vector<std::pair<std::string, std::string>> romajiTable = {
     {"(", "（"}, {")", "）"},
 };
 
+// Whether a letter, typed twice in a row, makes a small っ: a consonant letter other than n.
+inline bool isDoubledConsonant(char c) {
+    return c >= 'a' && c <= 'z' && c != 'a' && c != 'i' && c != 'u' && c != 'e' && c != 'o' && c != 'n';
+}
+
 // Convert romaji string to hiragana
 inline std::string romajiToHiragana(const std::string &input) {
     std::string result;
@@ -80,10 +86,7 @@ inline std::string romajiToHiragana(const std::string &input) {
     while (i < input.size()) {
         // Handle double consonant (sokuon): the same consonant letter twice. Only a letter: "400" stays 400, and
         // ".." stays two full stops.
-        if (i + 1 < input.size() && input[i] == input[i + 1] &&
-            input[i] >= 'a' && input[i] <= 'z' &&
-            input[i] != 'a' && input[i] != 'i' && input[i] != 'u' &&
-            input[i] != 'e' && input[i] != 'o' && input[i] != 'n') {
+        if (i + 1 < input.size() && input[i] == input[i + 1] && isDoubledConsonant(input[i])) {
             result += "っ";
             i++;
             continue;
@@ -123,57 +126,33 @@ inline std::string romajiToHiragana(const std::string &input) {
     return result;
 }
 
-// Count the number of UTF-8 characters in a string
-inline size_t utf8CharCount(const std::string &s) {
-    size_t count = 0;
-    for (size_t i = 0; i < s.size(); ) {
-        unsigned char c = s[i];
-        if (c < 0x80) i += 1;
-        else if (c < 0xE0) i += 2;
-        else if (c < 0xF0) i += 3;
-        else i += 4;
-        count++;
+// The bytes of the shown text that lie before the romaji position i, when i is on the border of a kana: what the
+// first i letters show is the beginning of what the whole input shows. In "kaki" the positions 0, 2 and 4 are
+// borders; 1 (k|aki) and 3 are not. The first of two equal consonant letters is a っ, which ends at its own border:
+// in "kka" the positions 0, 1 and 3 are borders, and 2 (k|a) is not. -1 where i is not on the border of a kana.
+inline int kanaBorderBytes(const std::string &input, const std::string &whole, size_t i) {
+    if (i == 0) {
+        return 0;
     }
-    return count;
-}
-
-// Get the first N UTF-8 characters of a string
-inline std::string utf8Substr(const std::string &s, size_t start, size_t count) {
-    size_t charIdx = 0;
-    size_t byteStart = 0;
-    // Find byte offset for 'start' characters
-    for (size_t i = 0; i < s.size() && charIdx < start; ) {
-        unsigned char c = s[i];
-        if (c < 0x80) i += 1;
-        else if (c < 0xE0) i += 2;
-        else if (c < 0xF0) i += 3;
-        else i += 4;
-        charIdx++;
-        byteStart = i;
-    }
-    // Find byte length for 'count' characters
-    size_t charsRead = 0;
-    size_t byteEnd = byteStart;
-    for (size_t i = byteStart; i < s.size() && charsRead < count; ) {
-        unsigned char c = s[i];
-        if (c < 0x80) i += 1;
-        else if (c < 0xE0) i += 2;
-        else if (c < 0xF0) i += 3;
-        else i += 4;
-        charsRead++;
-        byteEnd = i;
-    }
-    return s.substr(byteStart, byteEnd - byteStart);
-}
-
-// Whether the cursor at romaji position i is on the border of a kana: what the first i letters show is the
-// beginning of what the whole input shows. In "kaki" the positions 0, 2 and 4 are borders; 1 (k|aki) and 3 are not.
-inline bool isKanaBoundary(const std::string &input, const std::string &whole, size_t i) {
-    if (i == 0 || i >= input.size()) {
-        return true;
+    if (i >= input.size()) {
+        return static_cast<int>(romajiToHiragana(input.substr(0, i)).size());
     }
     const std::string shown = romajiToHiragana(input.substr(0, i));
-    return whole.compare(0, shown.size(), shown) == 0;
+    if (whole.compare(0, shown.size(), shown) == 0) {
+        return static_cast<int>(shown.size());
+    }
+    if (input[i - 1] == input[i] && isDoubledConsonant(input[i])) {
+        const int before = kanaBorderBytes(input, whole, i - 1);
+        if (before >= 0) {
+            return before + static_cast<int>(std::string("っ").size());
+        }
+    }
+    return -1;
+}
+
+// Whether the cursor at romaji position i is on the border of a kana (see kanaBorderBytes).
+inline bool isKanaBoundary(const std::string &input, const std::string &whole, size_t i) {
+    return kanaBorderBytes(input, whole, i) >= 0;
 }
 
 // The bytes of the shown text that lie before each position of the romaji input; -1 where the position is not on
@@ -182,9 +161,7 @@ inline std::vector<int> shownBytesAt(const std::string &input) {
     const std::string whole = romajiToHiragana(input);
     std::vector<int> bytes(input.size() + 1, -1);
     for (size_t i = 0; i <= input.size(); i++) {
-        if (isKanaBoundary(input, whole, i)) {
-            bytes[i] = static_cast<int>(romajiToHiragana(input.substr(0, i)).size());
-        }
+        bytes[i] = kanaBorderBytes(input, whole, i);
     }
     return bytes;
 }
@@ -239,4 +216,46 @@ inline int shownCursorBytes(const std::string &input, size_t cursor) {
     return 0;
 }
 
+// Count the number of UTF-8 characters in a string
+inline size_t utf8CharCount(const std::string &s) {
+    size_t count = 0;
+    for (size_t i = 0; i < s.size(); ) {
+        unsigned char c = s[i];
+        if (c < 0x80) i += 1;
+        else if (c < 0xE0) i += 2;
+        else if (c < 0xF0) i += 3;
+        else i += 4;
+        count++;
+    }
+    return count;
+}
+
+// The `count` UTF-8 characters of a string from the character index `start` (fewer when the string ends first)
+inline std::string utf8Substr(const std::string &s, size_t start, size_t count) {
+    size_t charIdx = 0;
+    size_t byteStart = 0;
+    // Find byte offset for 'start' characters
+    for (size_t i = 0; i < s.size() && charIdx < start; ) {
+        unsigned char c = s[i];
+        if (c < 0x80) i += 1;
+        else if (c < 0xE0) i += 2;
+        else if (c < 0xF0) i += 3;
+        else i += 4;
+        charIdx++;
+        byteStart = i;
+    }
+    // Find byte length for 'count' characters
+    size_t charsRead = 0;
+    size_t byteEnd = byteStart;
+    for (size_t i = byteStart; i < s.size() && charsRead < count; ) {
+        unsigned char c = s[i];
+        if (c < 0x80) i += 1;
+        else if (c < 0xE0) i += 2;
+        else if (c < 0xF0) i += 3;
+        else i += 4;
+        charsRead++;
+        byteEnd = i;
+    }
+    return s.substr(byteStart, byteEnd - byteStart);
+}
 } // namespace llmime

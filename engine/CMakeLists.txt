@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
-project(fcitx5-llm-ime VERSION 1.4.0 LANGUAGES CXX)
+project(fcitx5-llm-ime VERSION 1.5.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)  # the fcitx5 headers of Fedora 44 and Debian sid use std::span
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(PkgConfig REQUIRED)
 find_package(Fcitx5Core REQUIRED)
 find_package(Fcitx5Module REQUIRED COMPONENTS Notifications)
-find_package(CURL REQUIRED)
 find_package(nlohmann_json 3.2 REQUIRED)
+find_package(CURL REQUIRED)
 
 
 # fcitx5 addon install directory
@@ -20,6 +20,7 @@ set(FCITX_INSTALL_LIBDIR "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/fcitx5
 
 add_library(llm-ime MODULE
     src/main/cpp/llm-ime-engine.cpp
+    src/main/cpp/local-conversion.cpp
     src/main/cpp/http-client.cpp
 )
 
@@ -27,7 +28,6 @@ target_link_libraries(llm-ime
     Fcitx5::Core
     CURL::libcurl
     nlohmann_json::nlohmann_json
-
 )
 
 target_include_directories(llm-ime PRIVATE
@@ -44,7 +44,22 @@ target_include_directories(slm-ime-keys PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/
 target_link_libraries(slm-ime-keys PRIVATE Fcitx5::Core)
 target_compile_definitions(slm-ime-keys PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime"
                                                 FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
-                                                SLM_IME_KEYS_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-keys")
+                                                SLM_IME_KEYS_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-keys"
+                                                SLM_IME_DICTIONARY_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-dictionary")
+
+# slm-ime-dictionary edits the user dictionary (Qt5, as fcitx5-configtool is); the configuration has a button that
+# starts it. The window and the file functions are a library so that the test can use them without a display.
+find_package(Qt5 REQUIRED COMPONENTS Widgets DBus)
+set(CMAKE_AUTOMOC ON)
+add_library(slm-ime-userdict STATIC src/main/cpp/userdict/user-dictionary-file.cpp
+                                    src/main/cpp/userdict/dictionary-window.cpp)
+target_include_directories(slm-ime-userdict PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
+target_link_libraries(slm-ime-userdict PUBLIC Qt5::Widgets Qt5::DBus)
+target_compile_definitions(slm-ime-userdict PRIVATE FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}")
+add_executable(slm-ime-dictionary src/main/cpp/slm-ime-dictionary.cpp)
+target_link_libraries(slm-ime-dictionary PRIVATE slm-ime-userdict)
+target_compile_definitions(slm-ime-dictionary PRIVATE FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}")
+target_compile_definitions(llm-ime PRIVATE SLM_IME_DICTIONARY_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-dictionary")
 
 set_target_properties(llm-ime PROPERTIES
     PREFIX ""
@@ -57,7 +72,7 @@ add_subdirectory(po)
 
 # Install
 install(TARGETS llm-ime DESTINATION "${FCITX_INSTALL_LIBDIR}")
-install(TARGETS slm-ime-keys DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(TARGETS slm-ime-keys slm-ime-dictionary DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES src/main/cpp/llm-ime-addon.conf DESTINATION "${FCITX_INSTALL_ADDONDIR}" RENAME llm-ime.conf)
 install(FILES src/main/cpp/llm-ime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod" RENAME llm-ime.conf)
 
@@ -66,11 +81,6 @@ enable_testing()
 add_executable(romaji-test src/test/cpp/romaji-test.cpp)
 target_include_directories(romaji-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME romaji-test COMMAND romaji-test)
-
-# Tests that need no fcitx5: the bunsetsu that are learned
-add_executable(corrections-test src/test/cpp/corrections-test.cpp)
-target_include_directories(corrections-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
-add_test(NAME corrections-test COMMAND corrections-test)
 
 # Tests that need no fcitx5: the committed text that stands for the text before the cursor and that can be taken back
 add_executable(committed-text-test src/test/cpp/committed-text-test.cpp)
@@ -101,7 +111,8 @@ add_test(NAME key-table-test COMMAND key-table-test)
 add_executable(slm-ime-config-test src/test/cpp/slm-ime-config-test.cpp)
 target_include_directories(slm-ime-config-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 target_link_libraries(slm-ime-config-test PRIVATE Fcitx5::Core)
-target_compile_definitions(slm-ime-config-test PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime" SLM_IME_KEYS_PATH="slm-ime-keys")
+target_compile_definitions(slm-ime-config-test PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime" SLM_IME_KEYS_PATH="slm-ime-keys"
+                                                      SLM_IME_DICTIONARY_PATH="slm-ime-dictionary")
 add_test(NAME slm-ime-config-test COMMAND slm-ime-config-test)
 
 # Turning the IME off commits the reading shown: a fcitx5 instance with its test frontend and test keyboard runs the
@@ -115,10 +126,9 @@ target_compile_definitions(switch-commit-test PRIVATE TEST_BINARY_DIR="${CMAKE_B
 add_dependencies(switch-commit-test llm-ime)
 add_test(NAME switch-commit-test COMMAND switch-commit-test)
 
-# The requests the engine makes on its own are marked as background ones, and the live conversion is asked for at a
-# punctuation mark, not every few characters: the engine against a server on its port that keeps the requests
-add_executable(live-priority-test src/test/cpp/live-priority-test.cpp)
-target_link_libraries(live-priority-test PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend nlohmann_json::nlohmann_json)
-target_compile_definitions(live-priority-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
-add_dependencies(live-priority-test llm-ime)
-add_test(NAME live-priority-test COMMAND live-priority-test)
+add_executable(dictionary-window-test src/test/cpp/dictionary-window-test.cpp)
+target_link_libraries(dictionary-window-test PRIVATE slm-ime-userdict)
+add_test(NAME dictionary-window-test COMMAND dictionary-window-test)
+# Types into the installed engine; built on request by the release program, never packaged
+add_executable(release-typing EXCLUDE_FROM_ALL src/test/cpp/release-typing.cpp)
+target_link_libraries(release-typing PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend)

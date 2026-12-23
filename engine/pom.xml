@@ -8,7 +8,7 @@
     <parent>
         <groupId>com.github.oogasawa.slmime</groupId>
         <artifactId>fcitx5-slm-ime</artifactId>
-        <version>1.4.0-SNAPSHOT</version>
+        <version>1.5.0-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <groupId>com.github.oogasawa</groupId>
@@ -23,6 +23,7 @@
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
     </dependency>
         <!-- DJL core API -->
         <dependency>
