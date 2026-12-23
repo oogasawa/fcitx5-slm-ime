@@ -3,6 +3,8 @@ package com.github.oogasawa.slmime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.List;
@@ -17,7 +19,7 @@ class ImeApiTest {
     void segmentConvertReturnsEachBunsetsuWithItsReading() {
         JsonObject response = parse(call(() -> api.segmentConvert(
                 "{\"input\":\"きかいがくしゅうのあるごりずむ\",\"n\":5,\"context\":\"論文で使う\"}")));
-        var segments = response.getAsJsonArray("segments");
+        JsonArray segments = response.getAsJsonArray("segments");
         assertEquals(3, segments.size());
         assertEquals("きかいがくしゅう", segments.get(0).getAsJsonObject().get("reading").getAsString());
         assertEquals("機械学習",
@@ -46,7 +48,7 @@ class ImeApiTest {
                         ? List.of("機械学習", "器械学習", "機会学習", "きかいがくしゅう") : List.of());
         JsonObject response = parse(call(() -> withAnthy.segmentConvert(
                 "{\"input\":\"きかいがくしゅうのあるごりずむ\",\"n\":5}")));
-        var first = response.getAsJsonArray("segments").get(0).getAsJsonObject().getAsJsonArray("candidates");
+        JsonArray first = response.getAsJsonArray("segments").get(0).getAsJsonObject().getAsJsonArray("candidates");
         assertEquals(List.of("機械学習", "器械学習", "機会学習", "きかいがくしゅう"),
                 first.asList().stream().map(e -> e.getAsString()).toList());
     }
@@ -125,10 +127,10 @@ class ImeApiTest {
     @Test
     void theBunsetsuOfAWholeConversionTogetherCoverTheWholeReading() {
         ImeApi api = new ImeApi((k, c) -> "精度が", CandidateSource.NONE);     // the model dropped the よ
-        var segments = parse(call(() -> api.segmentConvert("{\"input\":\"せいどがよ\"}"))).getAsJsonArray("segments");
+        JsonArray segments = parse(call(() -> api.segmentConvert("{\"input\":\"せいどがよ\"}"))).getAsJsonArray("segments");
         StringBuilder shown = new StringBuilder();
         StringBuilder readings = new StringBuilder();
-        for (var segment : segments) {
+        for (JsonElement segment : segments) {
             shown.append(candidatesOf(segment.getAsJsonObject()).get(0));
             readings.append(segment.getAsJsonObject().get("reading").getAsString());
         }

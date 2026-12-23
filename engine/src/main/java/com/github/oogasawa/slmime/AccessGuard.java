@@ -1,6 +1,7 @@
 package com.github.oogasawa.slmime;
 
 import com.sun.net.httpserver.Filter;
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -49,7 +50,7 @@ final class AccessGuard extends Filter {
 
     @Override
     public void doFilter(HttpExchange exchange, Chain chain) throws IOException {
-        var headers = exchange.getRequestHeaders();
+        Headers headers = exchange.getRequestHeaders();
         if (!allows(headers.getFirst("Host"), headers.getFirst(HEADER))) {
             exchange.getRequestBody().close();
             byte[] body = "{\"error\":\"forbidden\"}".getBytes(StandardCharsets.UTF_8);
