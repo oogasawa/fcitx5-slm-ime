@@ -445,7 +445,9 @@ public class Release implements AutoCloseable {
         install(target, host, "/work/new", packages);
         rows.add("check\t" + target.id() + "\tinstall\tok");
         host.send(typing(target), "/work/typing.tar");
-        host.script("tar -xf /work/typing.tar -C /\n");
+        /* the config of the test frontend is in the testing directory of fcitx5, which fcitx5 does not search */
+        host.script("tar -xf /work/typing.tar -C /\n"
+                + "cp /usr/share/fcitx5/testing/addon/testfrontend.conf /usr/share/fcitx5/addon/\n");
         type(host, "wikipedia");
         rows.add("check\t" + target.id() + "\ttyping\tok");
         installed.put(target, host);
