@@ -85,31 +85,31 @@ A model package has a version of its own, apart from that of the program. See `M
 
 ## Accuracy
 
-The figures of this section were measured with the model of version 2, trained on the Japanese Wikipedia and
-FineWeb-2. The two models of version 2.5 have not been measured in this way.
+The figures of this section were measured with the model of the official package, `fcitx5-slm-ime-model-wikipedia`,
+trained on the Japanese Wikipedia, with nothing in the user dictionary.
 
-Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts long readings
-with fewer errors, and the difference grows with the length of the reading: of readings of 60 characters or more, it
-converts 50 % without an error of the Japanese Wikipedia (Mozc 23 %, Anthy 4 %) and 50 % of FineWeb-2
-(Mozc 30 %, Anthy 7 %).
+Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts sentences of the
+Japanese Wikipedia with fewer errors: 81 % of them without an error (Mozc 51 %, Anthy 44 %). The difference is
+largest for long readings: of readings of 60 characters or more, it converts 44 % without an error (Mozc 9 %,
+Anthy 3 %).
 
-We compared the conversion with Mozc and Anthy on sentences of the Japanese Wikipedia and of FineWeb-2 (text of web
-pages) that were not used for training and whose readings passed the check of "Clean the readings". Every example is a
-stretch of a sentence as a user types it: the reading of a few phrasal units (bunsetsu), with the text before the
-cursor. Mozc and Anthy are given the reading only; this program is also given the text before the cursor. Short
-readings are converted correctly by every system, so the chart shows the readings of 20 characters or more, by
-length.
+We compared the conversion with Mozc and Anthy on 36,116 examples from the Japanese Wikipedia that were not used for
+training. Every example is a stretch of a sentence as a user types it: the reading of a few phrasal units (bunsetsu),
+with the text before the cursor. Mozc and Anthy are given the reading only; this program is also given the text before
+the cursor. The first chart shows all examples, the second one the readings of 20 characters or more, by length.
+
+![Accuracy on the Japanese Wikipedia: SLM-IME, Mozc and Anthy](docs/accuracy-overall.svg)
 
 ![Accuracy by the length of the reading: SLM-IME, Mozc and Anthy](docs/accuracy-by-length.svg)
 
-A place to correct is a run of characters where the output differs from the correct text. The upper charts count
-them per sentence; the lower charts show the share of the sentences with nothing to correct.
+A place to correct is a run of characters where the output differs from the correct text. Strict scoring counts every
+different character as an error. Loose scoring also accepts another way of writing the same words: differences of
+okurigana, kana or kanji, character width, numerals and symbols.
 
-The training set has about 5.3 million examples, about half from each source: 2.4 million from the Japanese
-Wikipedia and 2.9 million from FineWeb-2. The model of version 2 has about 60.9 million parameters.
-The correct texts are the original sentences. Their readings were written by Gemma 4, a large language model that
-needs GPUs, and the obvious errors were corrected by post-processing. The ideal for this program is the accuracy of
-Gemma 4 with this correction, on a PC without a GPU.
+The training set has about 4.8 million examples from the Japanese Wikipedia. The model has about 62.6 million
+parameters. The correct texts are the original sentences. Their readings were written by Gemma 4, a large language
+model that needs GPUs, and the obvious errors were corrected by post-processing. The ideal for this program is the
+accuracy of Gemma 4 with this correction, on a PC without a GPU.
 
 ## Speed
 

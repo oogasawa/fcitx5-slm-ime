@@ -1,0 +1,6 @@
+# The systems of the accuracy figures, in the order of the legend. FiguresMain reads this file.
+# system: the name in the metrics table; name: the name shown in the figures (the published one); table: where the metrics table is (ssh)
+system	name	table
+strategy1-v4@nohints	slm-ime-model-wikipedia	192.168.5.13:kkime_termdict/evaluation/strategy1-v4/metrics-strategy1-v4.tsv
+mozc	Mozc	192.168.5.13:kkime_termdict/evaluation/full/metrics-full-internal.tsv
+anthy	Anthy	192.168.5.13:kkime_termdict/evaluation/full/metrics-full-internal.tsv
