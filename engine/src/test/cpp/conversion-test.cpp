@@ -49,6 +49,10 @@ static void readingAligner() {
           "おこなわれた|しけん");
     check("a single bunsetsu takes the whole reading", joined(alignReadings(U"きかいがくしゅう", {U"機械学習"})),
           "きかいがくしゅう");
+    check("a kanji beyond U+FFFF takes its reading",
+          joined(alignReadings(U"こどもをしかる", {U"子供を", U"𠮟る"})), "こどもを|しかる");
+    check("a kanji beyond U+FFFF at the start",
+          joined(alignReadings(U"ほっけをやいてたべる", {U"𩸽を", U"焼いて", U"食べる"})), "ほっけを|やいて|たべる");
     auto pieces = alignReadings(U"ええとこれはまったくちがうよみのもじれつ", {U"全然", U"別の", U"文章", U"です", U"ね"});
     std::u32string all;
     for (auto &p : pieces) all += p;
@@ -66,6 +70,7 @@ static void coveredEnds() {
     check("an answer that follows the whole reading is left alone", toU8(covered(U"せいどが", U"精度が")), "精度が");
     check("倍は", toU8(covered(U"ばいは", U"倍は")), "倍は");
     check("katakana", toU8(covered(U"あるごりずむ", U"アルゴリズム")), "アルゴリズム");
+    check("after a kanji beyond U+FFFF", toU8(covered(U"ほっけをやく", U"𩸽を")), "𩸽をやく");
     check("kanji only", toU8(covered(U"しゃかいほしょう", U"社会保障")), "社会保障");
     check("an answer with letters is not checked", toU8(covered(U"えーあい", U"AI")), "AI");
     check("digits", toU8(covered(U"さんてんごばい", U"3.5倍")), "3.5倍");

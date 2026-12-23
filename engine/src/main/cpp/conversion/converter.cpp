@@ -73,7 +73,7 @@ bool onlyJapanese(const std::u32string &text) {
     for (char32_t c : text) {
         bool japanese = (c >= 0x3040 && c <= 0x309F) || (c >= 0x30A0 && c <= 0x30FF) ||
                         (c >= 0x31F0 && c <= 0x31FF) || (c >= 0xFF66 && c <= 0xFF9D) || isKanji(c) ||
-                        c == U'〇' || (c >= 0x20000 && c <= 0x323AF) || extra.find(c) != std::u32string::npos;
+                        c == U'〇' || extra.find(c) != std::u32string::npos;
         if (!japanese) {
             return false;
         }

@@ -40,10 +40,11 @@ inline bool hasStraySmallKana(const std::u32string &text) {
     return false;
 }
 
-// Whether `c` is a CJK ideograph (unified, extension A, compatibility) or the iteration mark 々 or 〆.
+// Whether `c` is a CJK ideograph (unified, every extension, compatibility) or the iteration mark 々 or 〆. The
+// ideographs beyond U+FFFF (extension B and later, such as 𠮟 and 𩸽) are in U+20000 to U+323AF.
 inline bool isKanji(char32_t c) {
     return (c >= U'一' && c <= U'鿿') || (c >= U'㐀' && c <= U'䶿') || c == U'々' || c == U'〆' ||
-           (c >= U'豈' && c <= U'﫿');
+           (c >= U'豈' && c <= U'﫿') || (c >= 0x20000 && c <= 0x323AF);
 }
 
 // `c` as hiragana when it is a katakana (ァ to ヶ); any other character is returned as it is.
