@@ -15,6 +15,6 @@ Conflicts: fcitx5-slm-ime-model, slm-ime-model
 Replaces: fcitx5-slm-ime-model, slm-ime-model
 Description: Conversion model of fcitx5-slm-ime trained on Wikipedia
  Weights and tokenizer of a character-level Transformer encoder-decoder with
- about 60 million parameters, trained on pairs of a reading and kanji-kana text
+ about 62.5 million parameters, trained on pairs of a reading and kanji-kana text
  made from the Japanese Wikipedia.
  It is the default model of fcitx5-slm-ime.

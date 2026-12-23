@@ -1,17 +1,18 @@
 # Model card: conversion models of fcitx5-slm-ime 2.5
 
-A small character-level Transformer (encoder-decoder, 60,953,723 parameters) that converts typed hiragana to
+A small character-level Transformer (encoder-decoder) that converts typed hiragana to
 kanji-kana text with phrasal unit (bunsetsu) boundaries `|`. It reads the hiragana to convert together with the
 text before the cursor, and it runs on a CPU. The engine computes it in C++ (`engine/src/main/cpp/model/`).
 
 ## Models
 
-| Package | Version | Training text |
-|---|---|---|
-| `fcitx5-slm-ime-model-wikipedia` (official) | 1 | Japanese Wikipedia |
-| `fcitx5-slm-ime-model-wikipedia-fineweb2` (unofficial) | 1 | Japanese Wikipedia and FineWeb-2 |
+| Package | Version | Training text | Vocabulary | Parameters |
+|---|---|---|---|---|
+| `fcitx5-slm-ime-model-wikipedia` (official) | 1 | Japanese Wikipedia | 11,957 | 62,516,405 |
+| `fcitx5-slm-ime-model-wikipedia-fineweb2` (unofficial) | 1 | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 |
 
-Both have the same size and input and output. Both were trained further to copy hints, the words of a dictionary
+The parameters are the trained weights (the fixed table of position encodings, `pos_enc.pe`, is not counted).
+Both have the same layers, input and output. Both were trained further to copy hints, the words of a dictionary
 (`reading=word`) written in front of the reading.
 
 ## Files

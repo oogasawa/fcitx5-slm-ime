@@ -15,7 +15,7 @@ Conflicts:      fcitx5-slm-ime-model
 Obsoletes:      slm-ime-model
 
 %description
-Weights and tokenizer of a character-level Transformer encoder-decoder with about 60 million parameters, trained on
+Weights and tokenizer of a character-level Transformer encoder-decoder with about 62.5 million parameters, trained on
 pairs of a reading and kanji-kana text made from the Japanese Wikipedia.
 It is the default model of fcitx5-slm-ime.
 
