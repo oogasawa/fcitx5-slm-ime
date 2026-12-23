@@ -1,8 +1,8 @@
-# Model card: conversion models of fcitx5-slm-ime 2.5
+# Model card: conversion models of fcitx5-slm-ime 1.5
 
 A small character-level Transformer (encoder-decoder) that converts typed hiragana to
 kanji-kana text with phrasal unit (bunsetsu) boundaries `|`. It reads the hiragana to convert together with the
-text before the cursor, and it runs on a CPU. The engine computes it in C++ (`engine/src/main/cpp/model/`).
+text before the cursor, and it runs on a CPU. The conversion server computes it with PyTorch (`KanjiTransformer.java` in `engine/src/main/java/`).
 
 ## Models
 
@@ -19,7 +19,7 @@ Both have the same layers, input and output. Both were trained further to copy h
 
 | File | Content |
 |---|---|
-| `model.safetensors` | The weights in the safetensors format, written by `data-processing/src/main/python/export_weights.py`: a JSON header (the size of the model in `__metadata__`, and the `dtype`, `shape` and `data_offsets` of every tensor), then the tensors as little-endian float32. |
+| `model.safetensors` | The weights in the safetensors format, written by `data-processing/src/main/python/export_weights.py` (on the `main` branch): a JSON header (the size of the model in `__metadata__`, and the `dtype`, `shape` and `data_offsets` of every tensor), then the tensors as little-endian float32. |
 | `tokenizer.json` | The character vocabulary. |
 
 A model package installs both in `/usr/share/slm-ime/model/`.
@@ -38,13 +38,13 @@ kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Dec
   checked against KANJIDIC2, JMdict and Sudachi; they were not written by hand. The pairs are published at
   https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data.
 - Settings: `d_model` 512, 8 heads, 6 encoder layers, 6 decoder layers, `d_ff` 2048, longest input 192 characters.
-- `data-processing/src/main/shell/train_from_scratch.sh` makes a model without hints from the raw corpora; see the
-  section "Train" of `README.md`.
+- `data-processing/src/main/shell/train_from_scratch.sh` (on the `main` branch) makes a model without hints from the raw
+  corpora; see the section "Train" of the `README.md` of that branch.
 
 ## Accuracy and speed
 
-The sections "Accuracy" and "Speed" of `README.md` report the model of version 2. The two models of this card have not
-been measured in the same way.
+The sections "Accuracy" and "Speed" of the `README.md` of the `main` branch report the model of version 2. The two models
+of this card have not been measured in the same way.
 
 ## License and attribution
 
