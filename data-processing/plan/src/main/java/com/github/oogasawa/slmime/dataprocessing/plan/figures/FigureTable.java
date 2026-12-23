@@ -30,6 +30,8 @@ final class FigureTable {
     /* two scorings, and the row of all sentences with the five bands of the reading length for each */
     private static final int ROWS_PER_BENCHMARK = 12;
 
+    private static final Pattern BENCHMARK_NAME = Pattern.compile("(?i)fineweb|wikipedia");
+
     private static final Pattern INTERNAL_NAME = Pattern.compile("(?i)strategy|test-[ab]");
 
     private FigureTable() {
@@ -40,11 +42,12 @@ final class FigureTable {
      *
      * @param what the name of the text in the message
      * @param text the table or the SVG picture
-     * @throws IllegalStateException if FineWeb-2 or an internal name is in it
+     * @throws IllegalStateException if the name of a benchmark or an internal name is in it; the official figures
+     *         have one benchmark, so it is not named
      */
     static void checkOfficialPicture(String what, String text) {
-        if (text.contains("FineWeb") || INTERNAL_NAME.matcher(text).find()) {
-            throw new IllegalStateException(what + ": FineWeb-2 or an internal name is in an official figure");
+        if (BENCHMARK_NAME.matcher(text).find() || INTERNAL_NAME.matcher(text).find()) {
+            throw new IllegalStateException(what + ": the name of a benchmark or an internal name is in an official figure");
         }
     }
 

@@ -51,13 +51,15 @@ class FigureTableTest {
     }
 
     @Test
-    void officialFiguresStopOnFineWeb2AndInternalNames() {
+    void officialFiguresStopOnBenchmarkNamesAndInternalNames() {
         assertThrows(IllegalStateException.class, () -> FigureTable.checkOfficialTable(table("Mozc")));
         assertThrows(IllegalStateException.class,
                 () -> FigureTable.checkOfficialPicture("a.svg", "<text>FineWeb-2</text>"));
         assertThrows(IllegalStateException.class,
                 () -> FigureTable.checkOfficialPicture("a.svg", "<text>strategy1-v2</text>"));
-        FigureTable.checkOfficialPicture("a.svg", "<text>Wikipedia</text>");
+        assertThrows(IllegalStateException.class,
+                () -> FigureTable.checkOfficialPicture("a.svg", "<text>Wikipedia</text>"));
+        FigureTable.checkOfficialPicture("a.svg", "<text>slm-ime</text>");
     }
 
     @Test

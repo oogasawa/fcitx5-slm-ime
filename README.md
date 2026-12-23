@@ -98,7 +98,7 @@ training. Every example is a stretch of a sentence as a user types it: the readi
 with the text before the cursor. Mozc and Anthy are given the reading only; this program is also given the text before
 the cursor. The first chart shows all examples, the second one the readings of 20 characters or more, by length.
 
-![Accuracy on the Japanese Wikipedia: SLM-IME, Mozc and Anthy](docs/accuracy-overall.svg)
+![Accuracy: SLM-IME, Mozc and Anthy](docs/accuracy-overall.svg)
 
 ![Accuracy by the length of the reading: SLM-IME, Mozc and Anthy](docs/accuracy-by-length.svg)
 
