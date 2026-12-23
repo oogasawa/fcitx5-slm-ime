@@ -16,29 +16,28 @@ class SourceIdsTest {
         return CharTokenizer.load(file.toString());
     }
 
-    @Test
-    void aModelWithoutContextReadsTheReadingAndEos() throws Exception {
-        assertEquals(List.of(5, 6, 2), SourceIds.of(tokenizer(), "漢字", "あい", false, 48));
+    private static List<Integer> ids(String context, String reading, int contextChars) throws Exception {
+        return SourceIds.withHints(tokenizer(), context, reading, contextChars, List.of(), 128);
     }
 
     @Test
-    void aModelWithContextReadsTheContextASeparatorTheReadingAndEos() throws Exception {
-        assertEquals(List.of(7, 8, 4, 5, 6, 2), SourceIds.of(tokenizer(), "漢字", "あい", true, 48));
+    void theModelReadsTheContextASeparatorTheReadingAndEos() throws Exception {
+        assertEquals(List.of(7, 8, 4, 5, 6, 2), ids("漢字", "あい", 48));
     }
 
     @Test
     void anEmptyContextStillGivesTheSeparator() throws Exception {
-        assertEquals(List.of(4, 5, 2), SourceIds.of(tokenizer(), "", "あ", true, 48));
-        assertEquals(List.of(4, 5, 2), SourceIds.of(tokenizer(), null, "あ", true, 48));
+        assertEquals(List.of(4, 5, 2), ids("", "あ", 48));
+        assertEquals(List.of(4, 5, 2), ids(null, "あ", 48));
     }
 
     @Test
     void onlyTheEndOfALongContextIsKept() throws Exception {
-        assertEquals(List.of(8, 4, 5, 2), SourceIds.of(tokenizer(), "漢字", "あ", true, 1));
+        assertEquals(List.of(8, 4, 5, 2), ids("漢字", "あ", 1));
     }
 
     @Test
     void anUnknownCharacterIsUnk() throws Exception {
-        assertEquals(List.of(3, 2), SourceIds.of(tokenizer(), "", "ん", false, 48));
+        assertEquals(List.of(4, 3, 2), ids("", "ん", 48));
     }
 }

@@ -25,9 +25,16 @@ public class CharTokenizer {
         charToId.forEach((k, v) -> idToChar.put(v, k));
     }
 
-    public static CharTokenizer load(String path) throws IOException {
-        String json = Files.readString(Path.of(path));
-        return new CharTokenizer(parseJsonMap(json));
+    /** Decode token IDs to string, skipping special tokens. */
+    public String decode(List<Integer> ids) {
+        StringBuilder sb = new StringBuilder();
+        for (int id : ids) {
+            String tok = idToChar.get(id);
+            if (tok != null && !tok.startsWith("[")) {
+                sb.append(tok);
+            }
+        }
+        return sb.toString();
     }
 
     /** Encode input string character by character (no BOS/EOS added). */
@@ -43,20 +50,9 @@ public class CharTokenizer {
         return ids;
     }
 
-    /** Decode token IDs to string, skipping special tokens. */
-    public String decode(List<Integer> ids) {
-        StringBuilder sb = new StringBuilder();
-        for (int id : ids) {
-            String tok = idToChar.get(id);
-            if (tok != null && !tok.startsWith("[")) {
-                sb.append(tok);
-            }
-        }
-        return sb.toString();
-    }
-
-    public int vocabSize() {
-        return charToId.size();
+    public static CharTokenizer load(String path) throws IOException {
+        String json = Files.readString(Path.of(path));
+        return new CharTokenizer(parseJsonMap(json));
     }
 
     /**

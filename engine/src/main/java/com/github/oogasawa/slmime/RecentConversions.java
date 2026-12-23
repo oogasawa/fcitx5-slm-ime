@@ -14,15 +14,6 @@ import java.util.Map;
  */
 final class RecentConversions {
 
-    /** A model call that may throw. */
-    @FunctionalInterface
-    interface Conversion {
-        String run() throws Exception;
-    }
-
-    private record Key(String reading, String context) {
-    }
-
     private final int kept;
     private final Map<Key, String> answers;
     private int runs;
@@ -61,5 +52,14 @@ final class RecentConversions {
     /** How many times the model was run (for the tests). */
     int runs() {
         return runs;
+    }
+
+    /** A model call that may throw. */
+    @FunctionalInterface
+    interface Conversion {
+        String run() throws Exception;
+    }
+
+    private record Key(String reading, String context) {
     }
 }

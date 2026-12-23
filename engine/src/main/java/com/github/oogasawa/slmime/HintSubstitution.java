@@ -31,6 +31,14 @@ import java.util.List;
  */
 public final class HintSubstitution {
 
+    /**
+     * The words a bunsetsu may begin with before a word of the dictionary: right, left and both sides, which the
+     * medical text puts in front of the names of parts of the body (うかようむきはい, 右下葉無気肺, which the dictionary
+     * has as 下葉無気肺). A short list, so that a hint is not taken where a kana of another word comes before it.
+     */
+    static final List<DictionaryHints.Hint> PREFIXES = List.of(
+        new DictionaryHints.Hint("う", "右"), new DictionaryHints.Hint("さ", "左"), new DictionaryHints.Hint("りょう", "両"));
+
     private HintSubstitution() {
     }
 
@@ -65,20 +73,21 @@ public final class HintSubstitution {
         return String.join("|", texts);
     }
 
-    /**
-     * The words a bunsetsu may begin with before a word of the dictionary: right, left and both sides, which the
-     * medical text puts in front of the names of parts of the body (うかようむきはい, 右下葉無気肺, which the dictionary
-     * has as 下葉無気肺). A short list, so that a hint is not taken where a kana of another word comes before it.
-     */
-    static final List<DictionaryHints.Hint> PREFIXES = List.of(
-        new DictionaryHints.Hint("う", "右"), new DictionaryHints.Hint("さ", "左"), new DictionaryHints.Hint("りょう", "両"));
+    /** Whether the text is hiragana only (or empty). */
+    private static boolean isKana(String text) {
+        return text.chars().allMatch(c -> (c >= 0x3041 && c <= 0x309f) || c == 'ー');
+    }
 
     private static DictionaryHints.Hint joined(DictionaryHints.Hint prefix, DictionaryHints.Hint hint) {
         return new DictionaryHints.Hint(prefix.reading() + hint.reading(), prefix.word() + hint.word());
     }
 
-    private static List<DictionaryHints.Hint> withPrefix(DictionaryHints.Hint prefix, List<DictionaryHints.Hint> hints) {
-        return hints.stream().map(h -> joined(prefix, h)).toList();
+    /**
+     * Whether the model began the text with a kana that the word writes otherwise: the honorific of ご了承 is meant
+     * so, not 御了承. A kana inside the text (羽化用向き肺 for 下葉無気肺) is a part of a wrong conversion.
+     */
+    private static boolean keepsItsKana(String part, String word) {
+        return isKana(part.substring(0, 1)) && !word.startsWith(part.substring(0, 1));
     }
 
     /** Replaces bunsetsu i and those after it that the hint covers, if the rules of the class let it. */
@@ -119,16 +128,7 @@ public final class HintSubstitution {
         }
     }
 
-    /**
-     * Whether the model began the text with a kana that the word writes otherwise: the honorific of ご了承 is meant
-     * so, not 御了承. A kana inside the text (羽化用向き肺 for 下葉無気肺) is a part of a wrong conversion.
-     */
-    private static boolean keepsItsKana(String part, String word) {
-        return isKana(part.substring(0, 1)) && !word.startsWith(part.substring(0, 1));
-    }
-
-    /** Whether the text is hiragana only (or empty). */
-    private static boolean isKana(String text) {
-        return text.chars().allMatch(c -> (c >= 0x3041 && c <= 0x309f) || c == 'ー');
+    private static List<DictionaryHints.Hint> withPrefix(DictionaryHints.Hint prefix, List<DictionaryHints.Hint> hints) {
+        return hints.stream().map(h -> joined(prefix, h)).toList();
     }
 }

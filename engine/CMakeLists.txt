@@ -4,12 +4,16 @@ project(fcitx5-llm-ime VERSION 1.5.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)  # the fcitx5 headers of Fedora 44 and Debian sid use std::span
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Without a build type the compiler gets no optimisation, so Release is the default
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 find_package(PkgConfig REQUIRED)
 find_package(Fcitx5Core REQUIRED)
 find_package(Fcitx5Module REQUIRED COMPONENTS Notifications)
 find_package(nlohmann_json 3.2 REQUIRED)
 find_package(CURL REQUIRED)
-
 
 # fcitx5 addon install directory
 include(GNUInstallDirs)
@@ -125,6 +129,17 @@ target_link_libraries(switch-commit-test PRIVATE Fcitx5::Core Fcitx5::Module::Te
 target_compile_definitions(switch-commit-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
 add_dependencies(switch-commit-test llm-ime)
 add_test(NAME switch-commit-test COMMAND switch-commit-test)
+
+# The server is absent, slow or answers wrongly: the engine keeps working
+add_executable(engine-server-test src/test/cpp/engine-server-test.cpp src/main/cpp/local-conversion.cpp
+                                  src/main/cpp/http-client.cpp)
+target_include_directories(engine-server-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
+target_link_libraries(engine-server-test PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend CURL::libcurl
+                                                 nlohmann_json::nlohmann_json)
+target_compile_definitions(engine-server-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
+add_dependencies(engine-server-test llm-ime)
+add_test(NAME engine-server-test COMMAND engine-server-test)
+set_tests_properties(engine-server-test PROPERTIES TIMEOUT 120)
 
 add_executable(dictionary-window-test src/test/cpp/dictionary-window-test.cpp)
 target_link_libraries(dictionary-window-test PRIVATE slm-ime-userdict)

@@ -20,6 +20,18 @@ public final class KanjiInference {
     private KanjiInference() {
     }
 
+    private static Path hintsTable() {
+        String table = System.getenv("SLM_IME_HINTS");
+        if (table != null && !table.isEmpty()) {
+            return Paths.get(table);
+        }
+        String data = System.getenv("XDG_DATA_HOME");
+        if (data == null || data.isEmpty()) {
+            data = System.getProperty("user.home") + "/.local/share";
+        }
+        return Paths.get(data, "slm-ime", "user_dictionary.tsv");
+    }
+
     public static void main(String[] args) throws Exception {
         Path modelDir = Paths.get(System.getProperty("model.dir", "model"));
         Path tokenizer = Paths.get(System.getProperty("tokenizer", modelDir.resolve("tokenizer.json").toString()));
@@ -37,17 +49,5 @@ public final class KanjiInference {
                 System.out.println(model.translate(reading, ""));
             }
         }
-    }
-
-    private static Path hintsTable() {
-        String table = System.getenv("SLM_IME_HINTS");
-        if (table != null && !table.isEmpty()) {
-            return Paths.get(table);
-        }
-        String data = System.getenv("XDG_DATA_HOME");
-        if (data == null || data.isEmpty()) {
-            data = System.getProperty("user.home") + "/.local/share";
-        }
-        return Paths.get(data, "slm-ime", "user_dictionary.tsv");
     }
 }

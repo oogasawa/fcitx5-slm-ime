@@ -27,6 +27,7 @@ public final class AnthyCandidates implements CandidateSource {
     private static final Logger log = Logger.getLogger(AnthyCandidates.class.getName());
     private static final int UTF8 = 2;
     private static final int BUFFER_BYTES = 1024;
+    private static final String SMALL_KANA = "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ";
 
     private final Arena arena = Arena.ofShared();
     private final MethodHandle setString;
@@ -67,16 +68,6 @@ public final class AnthyCandidates implements CandidateSource {
             throw e;
         } catch (Throwable e) {
             throw new UnsupportedOperationException("libanthy cannot be used: " + e, e);
-        }
-    }
-
-    /** Anthy, or {@link CandidateSource#NONE} with a warning if it cannot be loaded. */
-    public static CandidateSource loadOrNone() {
-        try {
-            return new AnthyCandidates();
-        } catch (UnsupportedOperationException | LinkageError e) {
-            log.warning("Anthy is not available, bunsetsu get the model's candidate only: " + e.getMessage());
-            return NONE;
         }
     }
 
@@ -124,7 +115,10 @@ public final class AnthyCandidates implements CandidateSource {
         }
     }
 
-    private static final String SMALL_KANA = "ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ";
+    private static MethodHandle handle(Linker linker, SymbolLookup lib, String name, FunctionDescriptor descriptor) {
+        return linker.downcallHandle(lib.find(name).orElseThrow(
+                () -> new UnsupportedOperationException(name + " not found in libanthy")), descriptor);
+    }
 
     /**
      * Whether a small kana (ゃ, ょ, ぁ, ...) in the text stands where no kana can carry it: at the start, or after a
@@ -144,13 +138,18 @@ public final class AnthyCandidates implements CandidateSource {
         return (c >= 0x3041 && c <= 0x309F) || (c >= 0x30A0 && c <= 0x30FF);
     }
 
+    /** Anthy, or {@link CandidateSource#NONE} with a warning if it cannot be loaded. */
+    public static CandidateSource loadOrNone() {
+        try {
+            return new AnthyCandidates();
+        } catch (UnsupportedOperationException | LinkageError e) {
+            log.warning("Anthy is not available, bunsetsu get the model's candidate only: " + e.getMessage());
+            return NONE;
+        }
+    }
+
     private int segmentCount(MemorySegment stat) throws Throwable {
         int ignored = (int) getStat.invoke(context, stat);
         return stat.get(ValueLayout.JAVA_INT, 0);
-    }
-
-    private static MethodHandle handle(Linker linker, SymbolLookup lib, String name, FunctionDescriptor descriptor) {
-        return linker.downcallHandle(lib.find(name).orElseThrow(
-                () -> new UnsupportedOperationException(name + " not found in libanthy")), descriptor);
     }
 }

@@ -3,6 +3,8 @@ package com.github.oogasawa.slmime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import org.junit.jupiter.api.Test;
 
 class ReadingAlignerTest {
@@ -48,5 +50,11 @@ class ReadingAlignerTest {
     void whenNothingFitsTheReadingIsCutInProportion() {
         List<String> pieces = ReadingAligner.readings("あいうえおかきくけこ", List.of("ABCDE", "FGHIJ"));
         assertEquals(List.of("あいうえお", "かきくけこ"), pieces);
+    }
+
+    /** A kanji outside the basic plane is one kanji, read as any other. */
+    @Test
+    void aSupplementaryKanjiIsReadAsOneKanji() {
+        assertTrue(ReadingAligner.alignmentCost("ほっけ", "𩸽") < 1.0);
     }
 }

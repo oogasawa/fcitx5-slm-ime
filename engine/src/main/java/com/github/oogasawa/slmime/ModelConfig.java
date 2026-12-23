@@ -32,8 +32,10 @@ public record ModelConfig(int vocabSize, int dModel, int nhead, int encLayers, i
 
     /** For a file that does not say how many characters before the cursor the model reads. */
     private static final int DEFAULT_CONTEXT_CHARS = 48;
+
     /** No header of these models is larger; a larger length means the file is not a weights file. */
     private static final long LARGEST_HEADER = 1 << 24;
+
     /** No size of the model is larger than this; larger numbers in a header are damage. */
     private static final int LARGEST_SIZE = 1 << 24;
 

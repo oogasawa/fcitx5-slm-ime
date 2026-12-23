@@ -23,14 +23,20 @@ public final class KanjiModel implements AutoCloseable {
     static final int MOST_SCORED = 20;
 
     private final CharTokenizer tokenizer;
+
     /** The token of '|', which the model writes between the bunsetsu. */
     private final int barId;
+
     private final KanjiTransformer transformer;
+
     /** The user dictionary; the file need not exist. */
     private final Path hintsTable;
+
     private DictionaryHints hints;
+
     /** The source of the last encoder run, and its output. */
     private List<Integer> encodedSource;
+
     private KanjiTransformer.Memory encodedMemory;
 
     /**
@@ -60,6 +66,20 @@ public final class KanjiModel implements AutoCloseable {
             encodedMemory.close();
         }
         transformer.close();
+    }
+
+    /** The output of the encoder for the source; the candidates of a bunsetsu are scored with the same source. */
+    private KanjiTransformer.Memory encode(List<Integer> source) {
+        if (source.equals(encodedSource)) {
+            return encodedMemory;
+        }
+        KanjiTransformer.Memory memory = transformer.encode(source);
+        if (encodedMemory != null) {
+            encodedMemory.close();
+        }
+        encodedSource = List.copyOf(source);
+        encodedMemory = memory;
+        return memory;
     }
 
     /**
@@ -95,6 +115,16 @@ public final class KanjiModel implements AutoCloseable {
     }
 
     /**
+     * As many characters before the cursor as the model was trained to read, and no more characters in all than the
+     * longest source it was trained with (its positions are that many and 4 more).
+     */
+    private List<Integer> sourceIds(String reading, String context, List<DictionaryHints.Hint> found) {
+        ModelConfig config = transformer.config();
+        return SourceIds.withHints(tokenizer, context, reading, config.contextChars(), found,
+                Math.max(config.maxLen() - 4, 1));
+    }
+
+    /**
      * The model's conversion of the reading after the text before the cursor, with '|' between the bunsetsu. A
      * reading too long for one run is converted in pieces, each after the text before it and the conversion of the
      * pieces before it.
@@ -118,30 +148,6 @@ public final class KanjiModel implements AutoCloseable {
             start = end;
         }
         return answer.toString();
-    }
-
-    /** The output of the encoder for the source; the candidates of a bunsetsu are scored with the same source. */
-    private KanjiTransformer.Memory encode(List<Integer> source) {
-        if (source.equals(encodedSource)) {
-            return encodedMemory;
-        }
-        KanjiTransformer.Memory memory = transformer.encode(source);
-        if (encodedMemory != null) {
-            encodedMemory.close();
-        }
-        encodedSource = List.copyOf(source);
-        encodedMemory = memory;
-        return memory;
-    }
-
-    /**
-     * As many characters before the cursor as the model was trained to read, and no more characters in all than the
-     * longest source it was trained with (its positions are that many and 4 more).
-     */
-    private List<Integer> sourceIds(String reading, String context, List<DictionaryHints.Hint> found) {
-        ModelConfig config = transformer.config();
-        return SourceIds.withHints(tokenizer, context, reading, config.contextChars(), found,
-                Math.max(config.maxLen() - 4, 1));
     }
 
     private String translatePiece(String input, String context) {

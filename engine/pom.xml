@@ -43,7 +43,7 @@
              DJL auto-downloads to ~/.djl.ai/pytorch/2.5.1/ on first run.
              The machine that runs the server needs internet access for this download. -->
 
-        <!-- The model, the history and Anthy are actors (KanjiServer) -->
+        <!-- The model and Anthy are actors (KanjiServer) -->
         <dependency>
             <groupId>com.scivicslab</groupId>
             <artifactId>pojo-actor</artifactId>

@@ -977,10 +977,14 @@ private:
                     if (state->conversionId_ == id && idx < (int)state->segments_.size()) {
                         auto &seg = state->segments_[idx];
                         if (!seg.llmFetched && seg.reading == reading) {
-                            takeCandidates(seg, *resp);
-                            seg.llmFetched = true;
-                            if (state->converting_ && state->activeSegment_ == idx) {
-                                updateConversionDisplay(ic, state);
+                            try {
+                                takeCandidates(seg, *resp);
+                                seg.llmFetched = true;
+                                if (state->converting_ && state->activeSegment_ == idx) {
+                                    updateConversionDisplay(ic, state);
+                                }
+                            } catch (const std::exception &) {
+                                // an answer that cannot be used: as with no answer
                             }
                         }
                     }

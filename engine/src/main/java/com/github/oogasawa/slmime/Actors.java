@@ -10,12 +10,6 @@ final class Actors {
     private Actors() {
     }
 
-    /** Work done by an actor on its object; it may throw. */
-    @FunctionalInterface
-    interface Work<T, R> {
-        R apply(T target) throws Exception;
-    }
-
     /** What the actor answers; an exception thrown by the work is thrown here (a checked one wrapped). */
     static <T, R> R ask(ActorRef<T> actor, Work<T, R> work) {
         try {
@@ -35,5 +29,11 @@ final class Actors {
             }
             throw cause instanceof RuntimeException r ? r : new IllegalStateException(cause);
         }
+    }
+
+    /** Work done by an actor on its object; it may throw. */
+    @FunctionalInterface
+    interface Work<T, R> {
+        R apply(T target) throws Exception;
     }
 }

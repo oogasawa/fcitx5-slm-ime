@@ -21,30 +21,15 @@ import java.util.List;
  */
 public final class ImeApi {
 
-    /** Converts typed hiragana to kanji-kana text with {@code |} between bunsetsu, given the text before the cursor. */
-    @FunctionalInterface
-    public interface Converter {
-        String convert(String kana, String context) throws Exception;
-    }
-
-    /**
-     * Scores texts of one reading with the model, given the text before it: the higher, the likelier the model
-     * finds the text in that place. {@link #NONE} scores nothing, and the candidates keep the order of their source.
-     */
-    @FunctionalInterface
-    public interface Scorer {
-        /** One score per text, or {@code null} when the texts are not scored. */
-        double[] scores(String reading, String context, List<String> texts) throws Exception;
-
-        Scorer NONE = (reading, context, texts) -> null;
-    }
-
     /** The user can pick among at least this many candidates for a bunsetsu, whatever the engine asked for. */
     private static final int AT_LEAST_CANDIDATES = 50;
+
     /** The model's answer is checked against the reading only if it cannot be explained better than this. */
     private static final double UNEXPLAINED_COST = 3.0;
+
     /** A reading explains the answer well if it costs no more than this. */
     private static final double EXPLAINED_COST = 1.0;
+
     /** The most characters of the end of a reading that are put back. */
     private static final int MOST_PUT_BACK = 3;
 
@@ -76,6 +61,37 @@ public final class ImeApi {
         response.add("candidates", strings(List.of(joined)));
         response.addProperty("output", joined);
         return response.toString();
+    }
+
+    /**
+     * The model leaves out the last characters of a reading that ends inside a word: asked to convert せいどがよ it
+     * answers 精度が. This puts the characters left out back, as they were typed (精度がよ). It does so only when the
+     * answer cannot be explained as the conversion of the whole reading but can be explained, well, as the
+     * conversion of the reading without its last one to three characters, and only for an answer of kanji, kana and
+     * punctuation (an answer with letters or digits, such as AI for えーあい, does not follow the reading character by
+     * character).
+     */
+    static String covered(String reading, String answer) {
+        if (answer == null || answer.isEmpty() || reading.length() < 2) {
+            return answer;
+        }
+        String plain = answer.replace("|", "");
+        if (plain.isEmpty() || !onlyJapanese(plain)
+                || ReadingAligner.alignmentCost(reading, plain) < UNEXPLAINED_COST) {
+            return answer;
+        }
+        for (int k = 1; k <= MOST_PUT_BACK && k < reading.length(); k++) {
+            if (ReadingAligner.alignmentCost(reading.substring(0, reading.length() - k), plain) <= EXPLAINED_COST) {
+                return answer + reading.substring(reading.length() - k);
+            }
+        }
+        return answer;
+    }
+
+    private static boolean onlyJapanese(String text) {
+        return text.codePoints().allMatch(c -> (c >= 0x3040 && c <= 0x30FF) || (c >= 0x31F0 && c <= 0x31FF)
+                || (c >= 0xFF66 && c <= 0xFF9D) || ReadingAligner.isKanji(c) || c == '〇'
+                || "ー々、。！？「」『』（）…・".indexOf(c) >= 0);
     }
 
     /** {@code {"input":reading,"context":..}} to {@code {"candidates":[..]}}, the candidates of one bunsetsu. */
@@ -110,9 +126,40 @@ public final class ImeApi {
         return response.toString();
     }
 
+    private static List<String> segmentsOf(String input, String modelOutput) {
+        List<String> segments = new ArrayList<>();
+        if (modelOutput != null) {
+            for (String part : modelOutput.split("\\|", -1)) {
+                if (!part.isEmpty()) {
+                    segments.add(part);
+                }
+            }
+        }
+        if (segments.isEmpty()) {
+            segments.add(input);
+        }
+        return segments;
+    }
+
     /** The model's answer for the reading, cut into bunsetsu. */
     private List<String> segmentsOfAnswer(String input, String context) throws Exception {
         return segmentsOf(input, covered(input, converter.convert(input, context)));
+    }
+
+    private static JsonArray strings(List<String> values) {
+        JsonArray array = new JsonArray();
+        values.forEach(array::add);
+        return array;
+    }
+
+    private static String text(JsonObject object, String name) {
+        return object.has(name) && !object.get(name).isJsonNull() ? object.get(name).getAsString() : "";
+    }
+
+    private static int wanted(JsonObject request) {
+        int asked = request.has("n") && request.get("n").isJsonPrimitive()
+                && request.get("n").getAsJsonPrimitive().isNumber() ? request.get("n").getAsInt() : 0;
+        return Math.max(asked, AT_LEAST_CANDIDATES);
     }
 
     /**
@@ -144,71 +191,21 @@ public final class ImeApi {
         return all;
     }
 
+    /** Converts typed hiragana to kanji-kana text with {@code |} between bunsetsu, given the text before the cursor. */
+    @FunctionalInterface
+    public interface Converter {
+        String convert(String kana, String context) throws Exception;
+    }
+
     /**
-     * The model leaves out the last characters of a reading that ends inside a word: asked to convert せいどがよ it
-     * answers 精度が. This puts the characters left out back, as they were typed (精度がよ). It does so only when the
-     * answer cannot be explained as the conversion of the whole reading but can be explained, well, as the
-     * conversion of the reading without its last one to three characters, and only for an answer of kanji, kana and
-     * punctuation (an answer with letters or digits, such as AI for えーあい, does not follow the reading character by
-     * character).
+     * Scores texts of one reading with the model, given the text before it: the higher, the likelier the model
+     * finds the text in that place. {@link #NONE} scores nothing, and the candidates keep the order of their source.
      */
-    static String covered(String reading, String answer) {
-        if (answer == null || answer.isEmpty() || reading.length() < 2) {
-            return answer;
-        }
-        String plain = answer.replace("|", "");
-        if (plain.isEmpty() || !onlyJapanese(plain)
-                || ReadingAligner.alignmentCost(reading, plain) < UNEXPLAINED_COST) {
-            return answer;
-        }
-        for (int k = 1; k <= MOST_PUT_BACK && k < reading.length(); k++) {
-            if (ReadingAligner.alignmentCost(reading.substring(0, reading.length() - k), plain) <= EXPLAINED_COST) {
-                return answer + reading.substring(reading.length() - k);
-            }
-        }
-        return answer;
-    }
+    @FunctionalInterface
+    public interface Scorer {
+        /** One score per text, or {@code null} when the texts are not scored. */
+        double[] scores(String reading, String context, List<String> texts) throws Exception;
 
-    private static boolean onlyJapanese(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            Character.UnicodeScript script = Character.UnicodeScript.of(c);
-            boolean japanese = script == Character.UnicodeScript.HIRAGANA || script == Character.UnicodeScript.KATAKANA
-                    || script == Character.UnicodeScript.HAN || "ー々、。！？「」『』（）…・".indexOf(c) >= 0;
-            if (!japanese) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static int wanted(JsonObject request) {
-        int asked = request.has("n") && request.get("n").isJsonPrimitive() ? request.get("n").getAsInt() : 0;
-        return Math.max(asked, AT_LEAST_CANDIDATES);
-    }
-
-    private static List<String> segmentsOf(String input, String modelOutput) {
-        List<String> segments = new ArrayList<>();
-        if (modelOutput != null) {
-            for (String part : modelOutput.split("\\|", -1)) {
-                if (!part.isEmpty()) {
-                    segments.add(part);
-                }
-            }
-        }
-        if (segments.isEmpty()) {
-            segments.add(input);
-        }
-        return segments;
-    }
-
-    private static String text(JsonObject object, String name) {
-        return object.has(name) && !object.get(name).isJsonNull() ? object.get(name).getAsString() : "";
-    }
-
-    private static JsonArray strings(List<String> values) {
-        JsonArray array = new JsonArray();
-        values.forEach(array::add);
-        return array;
+        Scorer NONE = (reading, context, texts) -> null;
     }
 }

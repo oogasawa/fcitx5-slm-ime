@@ -23,23 +23,20 @@ public final class DictionaryHints {
 
     /** The reading of a hint is at least this many kana long (as engine/src/main/cpp/conversion/dictionary-hints.h). */
     static final int SHORTEST_READING = 5;
+
     /** The word of a hint is at least this many characters long. */
     static final int FEWEST_WORD_CHARS = 3;
+
     /** How many words of the table one reading is given at most. */
     static final int MOST_HINTS = 10;
 
-    /** A word of the dictionary, which the model copies. */
-    public record Hint(String reading, String word) {
-        @Override
-        public String toString() {
-            return reading + "=" + word;
-        }
-    }
-
     private final Map<String, List<String>> words;
+
     /** The lengths of the readings of the words, in code points, the longest first. */
     private final int[] lengths;
+
     private final int most;
+
     private final int shortest;
 
     private DictionaryHints(Map<String, List<String>> words, int shortest, int most) {
@@ -113,5 +110,13 @@ public final class DictionaryHints {
         return words.entrySet().stream()
                 .filter(e -> e.getKey().codePointCount(0, e.getKey().length()) >= shortest)
                 .mapToInt(e -> e.getValue().size()).sum();
+    }
+
+    /** A word of the dictionary, which the model copies. */
+    public record Hint(String reading, String word) {
+        @Override
+        public String toString() {
+            return reading + "=" + word;
+        }
     }
 }

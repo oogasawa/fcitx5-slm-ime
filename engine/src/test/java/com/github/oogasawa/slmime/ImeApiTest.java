@@ -151,4 +151,15 @@ class ImeApiTest {
     private static JsonObject parse(String json) {
         return JsonParser.parseString(json).getAsJsonObject();
     }
+
+    @Test
+    void theLostEndIsPutBackAfterASupplementaryKanji() throws Exception {
+        assertEquals("𩸽をやく", outputOf(new ImeApi((k, c) -> "𩸽を", CandidateSource.NONE), "ほっけをやく"));
+    }
+
+    @Test
+    void aNumberOfCandidatesThatIsNoNumberIsIgnored() throws Exception {
+        ImeApi api = new ImeApi((k, c) -> "愛", CandidateSource.NONE);
+        assertTrue(api.segmentCandidates("{\"input\":\"あい\",\"n\":\"many\"}").contains("愛"));
+    }
 }

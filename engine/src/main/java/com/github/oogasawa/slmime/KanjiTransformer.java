@@ -36,20 +36,30 @@ public final class KanjiTransformer implements AutoCloseable {
 
     /** Id of [BOS], the first token fed to the decoder. */
     private static final int BOS_ID = 1;
+
     /** Id of [EOS], which ends a source and an answer. */
     private static final int EOS_ID = 2;
+
     /** Id of [PAD]. */
     private static final int PAD_ID = 0;
+
     private static final float LAYER_NORM_EPS = 1e-5f;
 
     private final ModelConfig config;
+
     private final NDManager manager;
+
     private final NDArray sourceEmbedding;
+
     private final NDArray targetEmbedding;
+
     /** (maxLen, dModel) */
     private final NDArray positions;
+
     private final List<EncoderLayer> encoder = new ArrayList<>();
+
     private final List<DecoderLayer> decoder = new ArrayList<>();
+
     private final Affine outProjection;
 
     private KanjiTransformer(ModelConfig config, NDManager manager, Map<String, NDArray> weights) {
@@ -76,37 +86,12 @@ public final class KanjiTransformer implements AutoCloseable {
         outProjection = Affine.of(weights, "out_proj", config.vocabSize(), d);
     }
 
-    /**
-     * Loads the weights of a model.
-     *
-     * @param weights the safetensors file
-     * @return the model
-     * @throws IOException when the file cannot be read or is not the weights of such a model
-     */
-    public static KanjiTransformer load(Path weights) throws IOException {
-        ModelConfig config = ModelConfig.read(weights);
-        NDManager manager = NDManager.newBaseManager(Device.cpu(), "PyTorch");
-        try (InputStream in = new BufferedInputStream(Files.newInputStream(weights))) {
-            Map<String, NDArray> byName = new HashMap<>();
-            for (NDArray array : NDList.decode(manager, in)) {
-                byName.put(array.getName(), array);
-            }
-            return new KanjiTransformer(config, manager, byName);
-        } catch (IOException | RuntimeException e) {
-            manager.close();
-            throw e;
-        }
-    }
-
-    private static NDArray tensor(Map<String, NDArray> weights, String name, long... shape) {
-        NDArray array = weights.get(name);
-        if (array == null) {
-            throw new IllegalArgumentException("the weights have no tensor " + name);
-        }
-        if (!Arrays.equals(array.getShape().getShape(), shape)) {
-            throw new IllegalArgumentException("the tensor " + name + " of the weights has another shape");
-        }
-        return array;
+    /** The cross attention and the feed forward of a decoder layer. */
+    private NDArray afterSelfAttention(DecoderLayer layer, NDArray x, NDArray keys, NDArray values) {
+        NDArray h = layer.norm2().apply(x);
+        x = x.add(layer.crossAttention().attend(layer.crossAttention().projectQueries(h), keys, values, null));
+        h = layer.norm3().apply(x);
+        return x.add(layer.linear2().apply(Activation.relu(layer.linear1().apply(h))));
     }
 
     @Override
@@ -114,9 +99,67 @@ public final class KanjiTransformer implements AutoCloseable {
         manager.close();
     }
 
+    private static void close(NDArray[] arrays) {
+        for (NDArray array : arrays) {
+            if (array != null) {
+                array.close();
+            }
+        }
+    }
+
     /** @return the sizes of the model */
     public ModelConfig config() {
         return config;
+    }
+
+    /** One position (1, 1, dModel) through the decoder; its keys and values are added to the caches. */
+    private NDArray decodeStep(NDArray x, Memory memory, NDArray[] cacheKeys, NDArray[] cacheValues) {
+        for (int l = 0; l < decoder.size(); l++) {
+            DecoderLayer layer = decoder.get(l);
+            NDArray h = layer.norm1().apply(x);
+            NDList qkv = layer.selfAttention().projectAll(h);
+            NDArray key = heads(qkv.get(1));
+            NDArray value = heads(qkv.get(2));
+            if (cacheKeys[l] != null) {
+                NDArray keys = cacheKeys[l].concat(key, 2);
+                NDArray values = cacheValues[l].concat(value, 2);
+                cacheKeys[l].close();
+                cacheValues[l].close();
+                key = keys;
+                value = values;
+            }
+            cacheKeys[l] = key;
+            cacheValues[l] = value;
+            // the new position sees all the cached ones, so there is no mask
+            x = x.add(layer.selfAttention().attend(qkv.get(0), key, value, null));
+            x = afterSelfAttention(layer, x, memory.keys.get(l), memory.values.get(l));
+        }
+        return x;
+    }
+
+    /**
+     * Embedding times the square root of dModel, plus the position, for rows of tokens whose first one is at
+     * {@code firstPosition}: (rows, length, dModel).
+     */
+    private NDArray embed(NDArray table, long[][] ids, int firstPosition) {
+        int rows = ids.length;
+        int length = ids[0].length;
+        if (firstPosition + length > config.maxLen()) {
+            throw new IllegalArgumentException("more tokens than the positions of the model");
+        }
+        long[] flat = new long[rows * length];
+        for (int r = 0; r < rows; r++) {
+            for (int i = 0; i < length; i++) {
+                if (ids[r][i] < 0 || ids[r][i] >= config.vocabSize()) {
+                    throw new IllegalArgumentException("token out of range");
+                }
+                flat[r * length + i] = ids[r][i];
+            }
+        }
+        NDArray items = manager.create(flat, new Shape(rows, length));
+        NDArray embedded = Embedding.embedding(items, table, SparseFormat.DENSE).singletonOrThrow();
+        NDArray position = positions.get("{}:{}", firstPosition, firstPosition + length);
+        return embedded.mul((float) Math.sqrt(config.dModel())).add(position);
     }
 
     /**
@@ -193,6 +236,35 @@ public final class KanjiTransformer implements AutoCloseable {
         }
     }
 
+    /** (rows, length, dModel) to (rows, heads, length, dModel / heads). */
+    private NDArray heads(NDArray x) {
+        Shape shape = x.getShape();
+        return x.reshape(shape.get(0), shape.get(1), config.nhead(), config.dModel() / config.nhead())
+                .transpose(0, 2, 1, 3);
+    }
+
+    /**
+     * Loads the weights of a model.
+     *
+     * @param weights the safetensors file
+     * @return the model
+     * @throws IOException when the file cannot be read or is not the weights of such a model
+     */
+    public static KanjiTransformer load(Path weights) throws IOException {
+        ModelConfig config = ModelConfig.read(weights);
+        NDManager manager = NDManager.newBaseManager(Device.cpu(), "PyTorch");
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(weights))) {
+            Map<String, NDArray> byName = new HashMap<>();
+            for (NDArray array : NDList.decode(manager, in)) {
+                byName.put(array.getName(), array);
+            }
+            return new KanjiTransformer(config, manager, byName);
+        } catch (IOException | RuntimeException e) {
+            manager.close();
+            throw e;
+        }
+    }
+
     /**
      * The log probability that the model writes each text, and EOS after it, from BOS.
      *
@@ -255,77 +327,15 @@ public final class KanjiTransformer implements AutoCloseable {
         return result;
     }
 
-    /** The cross attention and the feed forward of a decoder layer. */
-    private NDArray afterSelfAttention(DecoderLayer layer, NDArray x, NDArray keys, NDArray values) {
-        NDArray h = layer.norm2().apply(x);
-        x = x.add(layer.crossAttention().attend(layer.crossAttention().projectQueries(h), keys, values, null));
-        h = layer.norm3().apply(x);
-        return x.add(layer.linear2().apply(Activation.relu(layer.linear1().apply(h))));
-    }
-
-    private static void close(NDArray[] arrays) {
-        for (NDArray array : arrays) {
-            if (array != null) {
-                array.close();
-            }
+    private static NDArray tensor(Map<String, NDArray> weights, String name, long... shape) {
+        NDArray array = weights.get(name);
+        if (array == null) {
+            throw new IllegalArgumentException("the weights have no tensor " + name);
         }
-    }
-
-    /** One position (1, 1, dModel) through the decoder; its keys and values are added to the caches. */
-    private NDArray decodeStep(NDArray x, Memory memory, NDArray[] cacheKeys, NDArray[] cacheValues) {
-        for (int l = 0; l < decoder.size(); l++) {
-            DecoderLayer layer = decoder.get(l);
-            NDArray h = layer.norm1().apply(x);
-            NDList qkv = layer.selfAttention().projectAll(h);
-            NDArray key = heads(qkv.get(1));
-            NDArray value = heads(qkv.get(2));
-            if (cacheKeys[l] != null) {
-                NDArray keys = cacheKeys[l].concat(key, 2);
-                NDArray values = cacheValues[l].concat(value, 2);
-                cacheKeys[l].close();
-                cacheValues[l].close();
-                key = keys;
-                value = values;
-            }
-            cacheKeys[l] = key;
-            cacheValues[l] = value;
-            // the new position sees all the cached ones, so there is no mask
-            x = x.add(layer.selfAttention().attend(qkv.get(0), key, value, null));
-            x = afterSelfAttention(layer, x, memory.keys.get(l), memory.values.get(l));
+        if (!Arrays.equals(array.getShape().getShape(), shape)) {
+            throw new IllegalArgumentException("the tensor " + name + " of the weights has another shape");
         }
-        return x;
-    }
-
-    /**
-     * Embedding times the square root of dModel, plus the position, for rows of tokens whose first one is at
-     * {@code firstPosition}: (rows, length, dModel).
-     */
-    private NDArray embed(NDArray table, long[][] ids, int firstPosition) {
-        int rows = ids.length;
-        int length = ids[0].length;
-        if (firstPosition + length > config.maxLen()) {
-            throw new IllegalArgumentException("more tokens than the positions of the model");
-        }
-        long[] flat = new long[rows * length];
-        for (int r = 0; r < rows; r++) {
-            for (int i = 0; i < length; i++) {
-                if (ids[r][i] < 0 || ids[r][i] >= config.vocabSize()) {
-                    throw new IllegalArgumentException("token out of range");
-                }
-                flat[r * length + i] = ids[r][i];
-            }
-        }
-        NDArray items = manager.create(flat, new Shape(rows, length));
-        NDArray embedded = Embedding.embedding(items, table, SparseFormat.DENSE).singletonOrThrow();
-        NDArray position = positions.get("{}:{}", firstPosition, firstPosition + length);
-        return embedded.mul((float) Math.sqrt(config.dModel())).add(position);
-    }
-
-    /** (rows, length, dModel) to (rows, heads, length, dModel / heads). */
-    private NDArray heads(NDArray x) {
-        Shape shape = x.getShape();
-        return x.reshape(shape.get(0), shape.get(1), config.nhead(), config.dModel() / config.nhead())
-                .transpose(0, 2, 1, 3);
+        return array;
     }
 
     private static long[] toLongs(List<Integer> ids) {

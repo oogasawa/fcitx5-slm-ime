@@ -2,6 +2,7 @@
 
 #include <fcitx-utils/log.h>
 
+#include <cstdlib>
 #include <stdexcept>
 
 namespace llm_ime {
@@ -9,10 +10,16 @@ namespace llm_ime {
 namespace {
 // The port of slm-ime-server
 constexpr const char *kServerUrl = "http://localhost:8190";
+
+// The address of the server; SLM_IME_SERVER_URL names another one (the tests run a server of their own)
+std::string serverUrl() {
+    const char *url = std::getenv("SLM_IME_SERVER_URL");
+    return url != nullptr && *url != '\0' ? url : kServerUrl;
+}
 } // namespace
 
 // Only remembers the address; see the declaration.
-LocalConversion::LocalConversion() : client_(kServerUrl) {}
+LocalConversion::LocalConversion() : client_(serverUrl()) {}
 
 // Tells the server of a changed dictionary first, then sends the request.
 nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::json &body) {
