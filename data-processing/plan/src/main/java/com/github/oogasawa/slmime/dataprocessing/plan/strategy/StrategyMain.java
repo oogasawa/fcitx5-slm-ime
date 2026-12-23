@@ -114,7 +114,7 @@ public final class StrategyMain {
             }
             return 0;
         }
-        if (command.equals("hint-compat") || command.equals("hint-most")) {
+        if (command.equals("hint-compat") || command.equals("hint-most") || command.equals("hint-v4")) {
             return HintCompatibility.run(args, out);
         }
         if (command.equals("strategy2-v4-train") && args.length == 2) {

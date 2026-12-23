@@ -53,6 +53,17 @@ class HintCompatibilityTest {
     }
 
     @Test
+    void unscoredRowsOfAnEarlierRunAreDropped() throws IOException {
+        Path selected = write("selected.tsv", "x" + SEP + "あ\tア", "x" + SEP + "い\t", "x" + SEP + "う\tウ");
+        Path earlier = write("earlier.tsv", "x" + SEP + "あ\tア", "x" + SEP + "い\tイ", "x" + SEP + "う\tう");
+        Path to = write("to.tsv", "x" + SEP + "あ\tア", "x" + SEP + "う\tウ");
+        HintCompatibility.Changed changed = HintCompatibility.compare("test-A", "a", "b", selected, earlier, to);
+        assertEquals(2, changed.rows());
+        assertEquals(1, changed.changed());
+        assertEquals(1, changed.strictTo());
+    }
+
+    @Test
     void filesThatDoNotBelongTogetherAreRefused() throws IOException {
         Path selected = write("selected.tsv", "x" + SEP + "あ\tア");
         Path from = write("from.tsv", "x" + SEP + "あ\tア");

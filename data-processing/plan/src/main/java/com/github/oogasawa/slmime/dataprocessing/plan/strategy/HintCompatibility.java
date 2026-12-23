@@ -32,6 +32,10 @@ import java.util.logging.Logger;
  *     in {@code ROOT/evaluation/hint-compat/}.</li>
  * <li>{@code hint-most ROOT CONVERSION_DUMP}: the model {@code strategy2-v4}, trained with at most 4 hints, run
  *     without hints, with at most 4 and with at most 10. The results are in {@code ROOT/evaluation/hint-compat/}.</li>
+ * <li>{@code hint-v4 ROOT CONVERSION_DUMP}: the model {@code strategy1-v4}, trained with hints, run without hints and
+ *     with the words of the hard-word table that occur in the correct texts, compared with the earlier run of
+ *     {@code strategy1-v2} ({@code ROOT/evaluation/full/}). The results are in {@code ROOT/evaluation/strategy1-v4/}.
+ *     </li>
  * </ul>
  */
 public final class HintCompatibility {
@@ -70,6 +74,7 @@ public final class HintCompatibility {
     public static Changed compare(String benchmark, String from, String to, Path selected, Path hypFrom, Path hypTo)
             throws IOException {
         List<String[]> reference = new ArrayList<>();
+        List<Boolean> scored = new ArrayList<>(); // for every row with a tab, whether it is in reference
         for (String raw : PyText.readLines(selected)) {
             String line = PyText.rstripNewline(raw);
             int tab = line.indexOf('\t');
@@ -77,13 +82,15 @@ public final class HintCompatibility {
                 String source = line.substring(0, tab);
                 String target = line.substring(tab + 1);
                 // The rows that score-conversions leaves out for every system
-                if (!EngineRequestsOp.reading(source).strip().isEmpty() && !target.strip().isEmpty()) {
+                boolean kept = !EngineRequestsOp.reading(source).strip().isEmpty() && !target.strip().isEmpty();
+                scored.add(kept);
+                if (kept) {
                     reference.add(new String[] {source, target});
                 }
             }
         }
-        List<String> first = outputs(hypFrom);
-        List<String> second = outputs(hypTo);
+        List<String> first = scoredOutputs(outputs(hypFrom), scored);
+        List<String> second = scoredOutputs(outputs(hypTo), scored);
         if (first.size() != reference.size() || second.size() != reference.size()) {
             throw new IOException("the rows do not match: " + reference.size() + " scored rows, " + first.size()
                     + " outputs of " + from + ", " + second.size() + " of " + to);
@@ -119,9 +126,10 @@ public final class HintCompatibility {
                 examples);
     }
 
-    /** The hypotheses file of a variant: the earlier run of the engine of version 2 or a run of this class. */
-    private static Path hypotheses(Path outDir, Path engine2, String system, String benchmark) {
-        Path dir = system.equals(ENGINE2) ? engine2 : outDir;
+    /** The hypotheses file of a variant: an earlier run or a run of this class. */
+    private static Path hypotheses(Path outDir, Path earlierDir, String earlierSystem, String system,
+            String benchmark) {
+        Path dir = system.equals(earlierSystem) ? earlierDir : outDir;
         return dir.resolve(system + "__" + benchmark + ".full.hypotheses.tsv");
     }
 
@@ -178,8 +186,7 @@ public final class HintCompatibility {
     /**
      * Runs a command of this class.
      *
-     * @param args the command and its arguments, {@code hint-compat ROOT CONVERSION_DUMP} or
-     *             {@code hint-most ROOT CONVERSION_DUMP}
+     * @param args the command and its arguments, {@code hint-compat|hint-most|hint-v4 ROOT CONVERSION_DUMP}
      * @param out  where the results are printed
      * @return 0 on success, 2 on wrong arguments
      * @throws IOException          if a file cannot be read or written, or a conversion fails
@@ -187,7 +194,7 @@ public final class HintCompatibility {
      */
     public static int run(String[] args, PrintStream out) throws IOException, InterruptedException {
         if (args.length != 3) {
-            out.println("usage: hint-compat|hint-most ROOT CONVERSION_DUMP");
+            out.println("usage: hint-compat|hint-most|hint-v4 ROOT CONVERSION_DUMP");
             return 2;
         }
         Strategy2DataLayout layout = new Strategy2DataLayout(Path.of(args[1]));
@@ -203,6 +210,9 @@ public final class HintCompatibility {
         List<String[]> pairs = new ArrayList<>(); // from, to
         Path table;
         Path engine2 = evaluation.resolve("strategy2");
+        String stem;
+        // The directory and the name of the earlier run that the first variant of a pair may be
+        String earlierSystem = ENGINE2;
         if (args[0].equals("hint-compat")) {
             Path model = evaluation.getParent().resolve("models/strategy2-v2");
             Path weights = model.resolve("strategy2-v2.bin");
@@ -216,6 +226,7 @@ public final class HintCompatibility {
             pairs.add(new String[] {ENGINE2, "strategy2-v2@engine4-nohints"});
             pairs.add(new String[] {"strategy2-v2@engine4-nohints", "strategy2-v2@engine4-hints"});
             table = outDir.resolve("metrics-hint-compat.tsv");
+            stem = "changed-hint-compat";
         } else if (args[0].equals("hint-most")) {
             Path model = evaluation.getParent().resolve("models/strategy2-v4");
             Path weights = model.resolve("strategy2-v4.bin");
@@ -226,6 +237,28 @@ public final class HintCompatibility {
             pairs.add(new String[] {"strategy2-v4@nohints", "strategy2-v4@most4"});
             pairs.add(new String[] {"strategy2-v4@most4", "strategy2-v4@most10"});
             table = outDir.resolve("metrics-hint-most.tsv");
+            stem = "changed-hint-most";
+        } else if (args[0].equals("hint-v4")) {
+            outDir = evaluation.resolve("strategy1-v4");
+            engine2 = evaluation.resolve("full");
+            earlierSystem = "strategy1-v2";
+            Files.createDirectories(outDir);
+            Path answerWords = outDir.resolve("hard_words-answers.tsv");
+            int words = AnswerHintTable.write(hardWords, List.copyOf(benchmarks.values()), answerWords);
+            out.println("hint words that occur in the correct texts: " + words);
+            Path model = evaluation.getParent().resolve("models/strategy1-v4");
+            Path weights = model.resolve("strategy1-v4.bin");
+            Path tokenizer = model.resolve("tokenizer.json");
+            variants.add(new Variant("strategy1-v4@nohints", weights, tokenizer, null, 0));
+            variants.add(new Variant("strategy1-v4@answerhints", weights, tokenizer, answerWords, 0));
+            for (String benchmark : benchmarks.keySet()) {
+                earlier.put(benchmark,
+                        List.of(engine2.resolve("final/strategy1-v2__" + benchmark + ".metrics.tsv")));
+            }
+            pairs.add(new String[] {earlierSystem, "strategy1-v4@nohints"});
+            pairs.add(new String[] {"strategy1-v4@nohints", "strategy1-v4@answerhints"});
+            table = outDir.resolve("metrics-strategy1-v4.tsv");
+            stem = "changed-strategy1-v4";
         } else {
             out.println("unknown command " + args[0]);
             return 2;
@@ -236,16 +269,33 @@ public final class HintCompatibility {
         for (String benchmark : benchmarks.keySet()) {
             for (String[] pair : pairs) {
                 Path selected = outDir.resolve(variants.get(0).system() + "__" + benchmark + ".full.selected.tsv");
-                changes.add(compare(benchmark, pair[0], pair[1], selected, hypotheses(outDir, engine2, pair[0], benchmark),
-                        hypotheses(outDir, engine2, pair[1], benchmark)));
+                changes.add(compare(benchmark, pair[0], pair[1], selected,
+                        hypotheses(outDir, engine2, earlierSystem, pair[0], benchmark),
+                        hypotheses(outDir, engine2, earlierSystem, pair[1], benchmark)));
             }
         }
-        String stem = args[0].equals("hint-compat") ? "changed-hint-compat" : "changed-hint-most";
         writeChanges(changes, outDir.resolve(stem + ".tsv"), outDir.resolve(stem + "-examples.tsv"));
         for (Changed change : changes) {
             out.println(change.line());
         }
         return 0;
+    }
+
+    /**
+     * The outputs of the scored rows. A hypotheses file of an earlier run may hold the rows that are not scored too
+     * (an empty reading or correct text); then those are dropped.
+     */
+    private static List<String> scoredOutputs(List<String> outputs, List<Boolean> scored) {
+        if (outputs.size() != scored.size()) {
+            return outputs;
+        }
+        List<String> kept = new ArrayList<>();
+        for (int i = 0; i < scored.size(); i++) {
+            if (scored.get(i)) {
+                kept.add(outputs.get(i));
+            }
+        }
+        return kept;
     }
 
     /**
