@@ -7,6 +7,8 @@ fcitx5-slm-ime (4.0.0~SNAPSHOT-1) UNRELEASED; urgency=medium
     new field needs a dictionary, not a new model.
   * The history of the choices of the user is removed: hints come from the
     user dictionary only.
+  * The model is one file in the safetensors format, model.safetensors, in
+    place of slm-ime-weights.bin; the engine reads no other form.
 
  -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Wed, 04 Nov 2026 15:00:00 +0900
 

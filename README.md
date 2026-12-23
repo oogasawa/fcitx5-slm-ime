@@ -58,7 +58,7 @@ fcitx5
 SLM IME engine (llm-ime.so, loaded into the fcitx5 process)
     |-- romaji -> hiragana: the reading, shown in the preedit
     `-- converter (in the same process)
-          |-- Transformer model   <- /usr/share/slm-ime/model (slm-ime-weights.bin, tokenizer.json)
+          |-- Transformer model   <- /usr/share/slm-ime/model (model.safetensors, tokenizer.json)
           |-- Anthy               dictionary candidates of a phrasal unit
           `-- user dictionary     <- ~/.local/share/slm-ime/user_dictionary.tsv
     |
@@ -194,13 +194,13 @@ sudo cmake --install build
 ```
 
 Then put the model in `/usr/share/slm-ime/model` (or in the directory named by the environment variable
-`SLM_IME_MODEL_DIR` of fcitx5): `slm-ime-weights.bin` and `tokenizer.json` from the release, or made from a checkpoint
+`SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json` from the release, or made from a checkpoint
 as in "Export the model". Restart fcitx5 (`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`.
 
 ```bash
 curl -LO https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.1.0/slm-ime-model-2.1.0.tar.gz
 sudo mkdir -p /usr/share/slm-ime/model
-sudo tar -xzf slm-ime-model-2.1.0.tar.gz -C /usr/share/slm-ime/model   # slm-ime-weights.bin, tokenizer.json
+sudo tar -xzf slm-ime-model-2.1.0.tar.gz -C /usr/share/slm-ime/model   # model.safetensors, tokenizer.json
 ```
 
 In a source install the engine is still named `llm-ime`, its former name.
@@ -294,7 +294,7 @@ The programs that use `data/` or `checkpoints/` of the working directory take ot
 ### Export the model
 
 ```bash
-python3 data-processing/src/main/python/export_weights.py checkpoints/NAME/best.pt MODEL_DIR/slm-ime-weights.bin 100
+python3 data-processing/src/main/python/export_weights.py checkpoints/NAME/best.pt MODEL_DIR/model.safetensors 100
 cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 

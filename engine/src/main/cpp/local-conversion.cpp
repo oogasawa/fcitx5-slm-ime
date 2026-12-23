@@ -35,7 +35,7 @@ std::shared_ptr<Converter> load() {
     std::filesystem::permissions(data, std::filesystem::perms::owner_all, ignored);
 
     ConverterSettings settings;
-    settings.weightsPath = model + "/slm-ime-weights.bin";
+    settings.weightsPath = model + "/model.safetensors";
     settings.tokenizerPath = model + "/tokenizer.json";
     // The words given to the model as hints: the user dictionary ($SLM_IME_HINTS names another table, for tests). The
     // table may not exist: the model then gets no hints. The distributed dictionary of terms, hard_words.tsv, is not

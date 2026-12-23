@@ -8,7 +8,7 @@
 #                such a build. The dependency of fcitx5-slm-ime on it is on the version without the suffix (at
 #                least the upstream version, below the upstream version followed by +), so a model built with any
 #                suffix of the same upstream version satisfies it
-#   <model dir>  a directory with slm-ime-weights.bin, tokenizer.json and hard_words.tsv (MODEL_DIR of debian/rules)
+#   <model dir>  a directory with model.safetensors, tokenizer.json and hard_words.tsv (MODEL_DIR of debian/rules)
 #   <output dir> where the .deb files are put
 #
 # Run it on the distribution that the packages are for (for Debian 13, in a debian:13 container), with the build

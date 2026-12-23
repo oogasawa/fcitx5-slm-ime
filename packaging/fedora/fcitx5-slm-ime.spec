@@ -9,7 +9,7 @@ Summary:        Japanese input method for fcitx5 based on a small Transformer mo
 License:        Apache-2.0
 URL:            https://github.com/oogasawa/fcitx5-slm-ime
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
-# The trained model (slm-ime-weights.bin, tokenizer.json and hard_words.tsv), from the release of the same version
+# The trained model (model.safetensors, tokenizer.json and hard_words.tsv), from the release of the same version
 Source1:        %{url}/releases/download/v%{version}/slm-ime-model-%{version}.tar.gz
 
 BuildRequires:  cmake
@@ -67,7 +67,7 @@ tar -xf %{SOURCE1} -C model-release
 
 %install
 %cmake_install
-install -D -m 644 model-release/slm-ime-weights.bin %{buildroot}%{_datadir}/slm-ime/model/slm-ime-weights.bin
+install -D -m 644 model-release/model.safetensors %{buildroot}%{_datadir}/slm-ime/model/model.safetensors
 install -D -m 644 model-release/tokenizer.json %{buildroot}%{_datadir}/slm-ime/model/tokenizer.json
 install -D -m 644 model-release/hard_words.tsv %{buildroot}%{_datadir}/slm-ime/model/hard_words.tsv
 %find_lang %{name}
@@ -94,6 +94,7 @@ install -D -m 644 model-release/hard_words.tsv %{buildroot}%{_datadir}/slm-ime/m
 * Wed Nov 04 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 4.0.0~SNAPSHOT-1
 - The words of a dictionary read by the model as hints, and put in by rule where it cannot copy them
 - The history of the choices of the user is removed: hints come from the user dictionary only
+- The model is one file in the safetensors format, model.safetensors, in place of slm-ime-weights.bin; the engine reads no other form
 
 * Tue Nov 03 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.2.0~SNAPSHOT-1
 - A choice of the user is not put where the model writes the ending of the word before (作って要るのかな)

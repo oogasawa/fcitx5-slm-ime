@@ -82,8 +82,9 @@ void writeTinyModel() {
 
     const int vocab = static_cast<int>(characters.size()) + 5, width = 16, hidden = 32, positions = 64;
     json h;
-    h["config"] = {{"vocab_size", vocab}, {"d_model", width}, {"nhead", 2}, {"enc_layers", 1},
-                   {"dec_layers", 1}, {"d_ff", hidden}, {"max_len", positions}};
+    h["__metadata__"] = {{"vocab_size", std::to_string(vocab)}, {"d_model", std::to_string(width)}, {"nhead", "2"},
+                         {"enc_layers", "1"}, {"dec_layers", "1"}, {"d_ff", std::to_string(hidden)},
+                         {"max_len", std::to_string(positions)}};
     std::vector<std::pair<std::string, std::vector<int>>> tensors = {
         {"src_embed.weight", {vocab, width}}, {"tgt_embed.weight", {vocab, width}}, {"pos_enc.pe", {1, positions, width}},
         {"out_proj.weight", {vocab, width}}, {"out_proj.bias", {vocab}}};
@@ -109,18 +110,18 @@ void writeTinyModel() {
     attention("decoder.layers.0.multihead_attn");
     layer("decoder.layers.0", 3);
     size_t offset = 0;
-    h["tensors"] = json::array();
     for (auto &[name, shape] : tensors) {
         size_t count = 1;
         for (int d : shape) count *= static_cast<size_t>(d);
-        h["tensors"].push_back({{"name", name}, {"shape", shape}, {"offset", offset}});
-        offset += count * sizeof(float);
+        size_t end = offset + count * sizeof(float);
+        h[name] = {{"dtype", "F32"}, {"shape", shape}, {"data_offsets", {offset, end}}};
+        offset = end;
     }
     std::string text = h.dump();
-    text.append((64 - (12 + text.size()) % 64) % 64, ' ');
-    std::ofstream out(std::string(kDirectory) + "/slm-ime-weights.bin", std::ios::binary);
-    out.write("SLMIMEW1", 8);
+    text.append((64 - (8 + text.size()) % 64) % 64, ' ');
+    std::ofstream out(std::string(kDirectory) + "/model.safetensors", std::ios::binary);
     putLittleEndian(out, static_cast<uint32_t>(text.size()));
+    putLittleEndian(out, 0);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     std::mt19937 generator(1);
     for (size_t i = 0; i < offset / sizeof(float); i++) {

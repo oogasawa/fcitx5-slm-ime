@@ -16,7 +16,7 @@
 using namespace llmime::conversion;
 using json = nlohmann::json;
 
-static const char *kWeights = "recent-answers-test.bin";
+static const char *kWeights = "recent-answers-test.safetensors";
 static const char *kTokenizer = "recent-answers-test.json";
 
 static int failures = 0;
@@ -38,8 +38,8 @@ static void putLittleEndian(std::ofstream &out, uint32_t n) {
 // data-processing/src/main/python/export_weights.py writes it.
 static void writeTinyModel() {
     json h;
-    h["config"] = {{"vocab_size", 6}, {"d_model", 4}, {"nhead", 2}, {"enc_layers", 1},
-                   {"dec_layers", 1}, {"d_ff", 4}, {"max_len", 8}};
+    h["__metadata__"] = {{"vocab_size", "6"}, {"d_model", "4"}, {"nhead", "2"}, {"enc_layers", "1"},
+                         {"dec_layers", "1"}, {"d_ff", "4"}, {"max_len", "8"}};
     std::vector<std::pair<std::string, std::vector<int>>> tensors = {
         {"src_embed.weight", {6, 4}}, {"tgt_embed.weight", {6, 4}}, {"pos_enc.pe", {1, 8, 4}},
         {"out_proj.weight", {6, 4}}, {"out_proj.bias", {6}}};
@@ -65,18 +65,18 @@ static void writeTinyModel() {
     attention("decoder.layers.0.multihead_attn");
     layer("decoder.layers.0", 3);
     size_t offset = 0;
-    h["tensors"] = json::array();
     for (auto &[name, shape] : tensors) {
         size_t count = 1;
         for (int d : shape) count *= static_cast<size_t>(d);
-        h["tensors"].push_back({{"name", name}, {"shape", shape}, {"offset", offset}});
-        offset += count * sizeof(float);
+        size_t end = offset + count * sizeof(float);
+        h[name] = {{"dtype", "F32"}, {"shape", shape}, {"data_offsets", {offset, end}}};
+        offset = end;
     }
     std::string text = h.dump();
-    text.append((64 - (12 + text.size()) % 64) % 64, ' ');
+    text.append((64 - (8 + text.size()) % 64) % 64, ' ');
     std::ofstream out(kWeights, std::ios::binary);
-    out.write("SLMIMEW1", 8);
     putLittleEndian(out, static_cast<uint32_t>(text.size()));
+    putLittleEndian(out, 0);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     for (size_t i = 0; i < offset / sizeof(float); i++) {
         float f = 0.01f + 0.0001f * static_cast<float>(i % 97);
