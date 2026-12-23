@@ -20,12 +20,9 @@ https://github.com/user-attachments/assets/8806d070-e978-4a14-920b-7db2cb070582
 Typing a Japanese passage at an ordinary speed: one Space converts each sentence, and a wrong phrasal unit is fixed
 by choosing from the candidate list.
 
-
-
-
-
-
-
+This is version 1.5. It converts the same way as version 2.5 and uses the same model packages; the difference is
+where the model is computed. Version 1.5 computes it with PyTorch in a conversion server of its own, version 2.5 in
+C++ inside the engine.
 
 ## How it works
 
@@ -37,30 +34,31 @@ fcitx5
     |  key events, the text before the cursor (SurroundingText)
     v
 SLM IME engine (llm-ime.so, loaded into the fcitx5 process)
-    |-- romaji -> hiragana: the reading, shown in the preedit
-    `-- converter (in the same process)
-          |-- Transformer model   <- /usr/share/slm-ime/model (model.safetensors, tokenizer.json)
-          |-- Anthy               dictionary candidates of a phrasal unit
-          `-- user dictionary     <- ~/.local/share/slm-ime/user_dictionary.tsv
-    |
+    |   romaji -> hiragana: the reading, shown in the preedit
+    |  HTTP on 127.0.0.1:8190 only
     v
-fcitx5 -> application: the preedit, the candidate window and the committed text
+conversion server (slm-ime-server, Java, a systemd user service)
+    |-- Transformer model (PyTorch)  <- /usr/share/slm-ime/model (model.safetensors, tokenizer.json)
+    |-- Anthy                        dictionary candidates of a phrasal unit
+    `-- user dictionary              <- ~/.local/share/slm-ime/user_dictionary.tsv
 ```
 
 1. While the user types, the engine turns the romaji into hiragana and shows it in the preedit.
 2. When the user presses the convert key, the engine takes the text before the cursor from the application through
    fcitx5. If the application does not provide it, the engine takes the text the user committed before in the same
-   input field. The engine gives the converter the reading and the last 100 characters of that text.
-3. The converter gives both to the model, and the model writes the kanji-kana text with `|` between the phrasal units
-   (bunsetsu). The converter finds the reading of each phrasal unit and returns the phrasal units to the engine, which
-   shows them.
-4. When the user moves to a phrasal unit to change it, the engine asks the converter for its candidates. The
-   converter returns the model's text, then the candidates of Anthy, which the model puts in order after the text
-   before the phrasal unit.
+   input field. The engine sends the reading and the last 100 characters of that text to the server.
+3. The model writes the kanji-kana text with `|` between the phrasal units (bunsetsu). The server finds the reading of
+   each phrasal unit and returns the phrasal units to the engine, which shows them.
+4. When the user moves to a phrasal unit to change it, the engine asks the server for its candidates: the model's
+   text, then the candidates of Anthy, which the model puts in order after the text before the phrasal unit.
 5. When the user commits, the engine sends the text to the application through fcitx5.
 
 While the user pauses or types a punctuation mark, a live conversion replaces the kana in the preedit. The last
-phrasal unit stays in kana unless the reading ends with a punctuation mark.
+phrasal unit stays in kana unless the reading ends with a punctuation mark. A conversion the user asks for with a key
+goes to the model before the live conversions and the candidates fetched ahead.
+
+The server listens on this machine only, and answers only the engine of the same user: it writes a new token at every
+start to `~/.local/share/slm-ime/server-token`, which only that user can read.
 
 ## User dictionary
 
@@ -83,148 +81,67 @@ The model is a package of its own and can be exchanged. Both packages install `m
 
 A model package has a version of its own, apart from that of the program. See `MODEL_CARD.md`.
 
-## Accuracy
-
-The figures of this section were measured with the standard model, `fcitx5-slm-ime-model`,
-trained on the Japanese Wikipedia, with nothing in the user dictionary.
-
-Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts sentences of the
-Japanese Wikipedia with fewer errors: 81 % of them without an error (Mozc 51 %, Anthy 44 %). The difference is
-largest for long readings: of readings of 60 characters or more, it converts 44 % without an error (Mozc 9 %,
-Anthy 3 %).
-
-We compared the conversion with Mozc and Anthy on 36,116 examples from the Japanese Wikipedia that were not used for
-training. Every example is a stretch of a sentence as a user types it: the reading of a few phrasal units (bunsetsu),
-with the text before the cursor. Mozc and Anthy are given the reading only; this program is also given the text before
-the cursor. The first chart shows all examples, the second one the readings of 20 characters or more, by length.
-
-![Accuracy: SLM-IME, Mozc and Anthy](docs/accuracy-overall.svg)
-
-![Accuracy by the length of the reading: SLM-IME, Mozc and Anthy](docs/accuracy-by-length.svg)
-
-A place to correct is a run of characters where the output differs from the correct text. Strict scoring counts every
-different character as an error. Loose scoring also accepts another way of writing the same words: differences of
-okurigana, kana or kanji, character width, numerals and symbols.
-
-The training set has about 4.8 million examples from the Japanese Wikipedia. The model has about 62.6 million
-parameters. The correct texts are the original sentences. Their readings were written by Gemma 4, a large language
-model that needs GPUs, and the obvious errors were corrected by post-processing. The ideal for this program is the
-accuracy of Gemma 4 with this correction, on a PC without a GPU.
-
-## Speed
-
-The model is computed on the CPU alone. On a mini PC, the ASUS MINIPC PN51-S1 (AMD Ryzen 7 5700U, 8 cores, 16 threads,
-32 GB of DDR4-3200 memory, no GPU), a conversion takes 91 ms on average, 86 ms in the middle and 247 ms at most, on
-100 phrasal units of FineWeb-2 text. On an arm64 machine, the NVIDIA DGX Spark (20 cores), it takes 67 ms on average,
-62 ms in the middle and 236 ms at most. The wait is not noticeable in use.
-
-## Integration of Anthy for the alternative kanji
-
-Once the SLM has decided the kanji-kana text and the phrasal units (bunsetsu), choosing among alternative kanji for
-one phrasal unit is a well-defined job, and Anthy (`libanthy`) is exactly the right tool for it. Anthy is installed
-together with this program and called from inside the engine, so the user does not set it up and does not
-have to be aware of it. Choosing alternative kanji is the only job of Anthy: given the reading of one phrasal unit, it
-reliably returns the alternative kanji. It is simple and robust, and it has done its work for many years. There is
-nothing to improve by replacing something that already does its job this well, so this program does not reimplement
-it; it relies on it. The SLM decides the phrasal units and gives the first candidate; Anthy supplies the other
-candidates that the user steps through with the Space key. The order of the candidates for a phrasal unit is: the
-SLM's answer, and then Anthy's candidates, which the SLM puts in order by
-how likely it finds each of them after the text before the phrasal unit. Because Anthy has a dictionary,
-it also reaches rare words, single kanji and proper nouns that a small model is weak at.
-
 ## Install with the Debian packages
 
-Built for Ubuntu 24.04 and Debian 13; the Ubuntu 24.04 package also installs on Ubuntu 26.04. The program consists
-of three Debian packages:
+Built for Ubuntu 24.04 and Debian 13. Version 1.5 consists of four Debian packages:
 
-- `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, with the conversion, and the dictionary editor
+- `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, and the dictionary editor
 - `fcitx5-slm-ime-data`, the table of hard words
+- `slm-ime-server`, the conversion server, with its own Java runtime and the PyTorch libraries
 - `fcitx5-slm-ime-model`, the weights and the tokenizer of the model
 
-`apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). The three packages are on GitHub
-Releases and not in an `apt` repository, so all three files are named on the command line. The release has
-`fcitx5-slm-ime` for Ubuntu 24.04 (`ubuntu24.04` in the file name) and Debian 13 (`deb13`), each for `amd64` and
-`arm64` (`dpkg --print-architecture` prints the architecture of the machine); the other two packages are the same
-everywhere. Download the files from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one directory and run
-this command in it (on Debian 13, `deb13` in place of `ubuntu24.04`):
+`apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). Put the four files into one
+directory and run this command in it:
 
 ```bash
-sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb ./fcitx5-slm-ime-data_*_all.deb \
+sudo apt install ./fcitx5-slm-ime_*.deb ./fcitx5-slm-ime-data_*_all.deb ./slm-ime-server_*.deb \
                  ./fcitx5-slm-ime-model_*_all.deb
+systemctl --user start slm-ime-server      # or log in again
 ```
 
 Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
 
-To use the extended model, install its package over the installed one, and restart fcitx5:
+To use the extended model, install its package over the installed one. The server restarts and reads the new model:
 
 ```bash
 sudo dpkg -i fcitx5-slm-ime-model-extended_*_all.deb     # to the extended model
 sudo apt install ./fcitx5-slm-ime-model_*_all.deb       # back to the standard model
 ```
 
-Upgrade from an earlier version: the command above also removes `slm-ime-model`, the model package of version 2, and
-`slm-ime-server`, the conversion server of version 1. The file of earlier choices
-(`~/.local/share/slm-ime/user_history.tsv`) is left as it is and is not read. Restart fcitx5 after the upgrade.
-
-## Install with the RPM packages
-
-Tested on Fedora 44. The packages are the same three: `fcitx5-slm-ime`, `fcitx5-slm-ime-data` and
-`fcitx5-slm-ime-model`. Download them from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one
-directory and run this command in it:
-
-```bash
-sudo dnf install ./fcitx5-slm-ime-*.rpm
-```
-
-With both model packages in the directory, name only one of them. Then restart fcitx5 and add `SLM IME` to the input
-methods with `fcitx5-configtool`. `sudo dnf swap` exchanges one model package for the other.
+Upgrade from an earlier version 1: the command above also removes `slm-ime-model`, the former model package. The file
+of earlier choices (`~/.local/share/slm-ime/user_history.tsv`) is left as it is and is not read. Restart fcitx5 after
+the upgrade.
 
 ## Install from source
 
-The engine needs fcitx5, CMake 3.16 or later, a C++20 compiler, Eigen 3.3 or later, Anthy (`anthy` or
-`anthy-unicode`), `nlohmann-json` 3.2 or later and gettext.
+The engine needs fcitx5, CMake 3.16 or later, a C++20 compiler, libcurl, `nlohmann-json` 3.2 or later, Qt5 Widgets
+and gettext. The server needs JDK 25 with Maven, and Anthy (`anthy` or `anthy-unicode`) at run time.
 
 ```bash
 # Ubuntu / Debian
 sudo apt install fcitx5 libfcitx5core-dev libfcitx5config-dev libfcitx5utils-dev fcitx5-modules-dev \
-                 nlohmann-json3-dev libeigen3-dev libanthy-dev gettext cmake g++ pkg-config
+                 libcurl4-openssl-dev nlohmann-json3-dev qtbase5-dev libanthy-dev gettext cmake g++ pkg-config
+mvn install                                  # the server: engine/target/slm-ime-server-*-shaded.jar
 cmake -S engine -B build -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 (cd build && ctest)
 sudo cmake --install build
 ```
 
-Then put the model in `/usr/share/slm-ime/model` (or in the directory named by the environment variable
-`SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json`, taken out of a model package
-(`dpkg-deb -x PACKAGE.deb DIR`), or made from a checkpoint as in "Export the model". The table of hard words of the
-dictionary editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_WORDS`). Restart fcitx5
-(`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`.
-
-In a source install the engine is still named `llm-ime`, its former name.
-
-## Make a release
-
-The release packages are made and checked by a program, `ReleaseMain` in `data-processing/plan`. It builds the
-engine from a git tag in a new container of each target (`ReleaseTarget`: Ubuntu 24.04 and Debian 13, each `amd64`
-and `arm64`, and Fedora 44), builds the model and data packages, installs the built files in new containers and types
-a reading into fcitx5, upgrades from the previous release, and swaps the two models. It stops at the first failed step.
-
-It runs on a machine with Java 25, git, `kubectl` (the `amd64` containers are pods) and `ssh` to the `arm64` machine,
-whose `docker` needs `sudo`: `SLM_IME_SUDO_PASSWORD_COMMAND` names a command that prints the password. Make the jar
-with `mvn package -pl data-processing/plan -am`. The tag is `v` followed by the version of `debian/changelog` and the
-Fedora spec, with `-` for `~`. The work directory needs `input/hard_words.tsv` and
-`input/{standard,extended}/{model.safetensors,tokenizer.json}`; their checksums are written in the code.
+Put the model, `model.safetensors` and `tokenizer.json` taken out of a model package (`dpkg-deb -x PACKAGE.deb DIR`),
+into a directory, and start the server with it. DJL downloads PyTorch at the first start.
 
 ```bash
-JAR=data-processing/plan/target/plan-2.5.0-SNAPSHOT-shaded.jar
-MAIN=com.github.oogasawa.slmime.dataprocessing.plan.release.ReleaseMain
-java -cp $JAR $MAIN build v2.5.0 WORK_DIR    # in the repository
-java -cp $JAR $MAIN publish WORK_DIR         # a draft on GitHub Releases, after the tag is pushed
+PYTORCH_FLAVOR=cpu java --enable-native-access=ALL-UNNAMED -Dmodel.dir=MODEL_DIR \
+    -jar engine/target/slm-ime-server-*-shaded.jar --server 8190
 ```
 
-`build` leaves the files to publish and `SHA256SUMS` in `WORK_DIR/out` and writes `WORK_DIR/release-report.tsv`.
-`publish` creates the draft only if the report has every check as succeeded and the files still have the reported
-checksums.
+The table of hard words of the dictionary editor goes to `/usr/share/slm-ime/hard_words.tsv` (or
+`SLM_IME_HARD_WORDS`). Restart fcitx5 (`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`. In a source
+install the engine is still named `llm-ime`, its former name.
+
+The Debian packages of the program are made with `dpkg-buildpackage -b -us -uc` after `mvn install`, with `JAVA_HOME`
+set to a JDK 25 and `hard_words.tsv` in `data-release/`. The model packages are made on the `main` branch.
 
 ## Keys
 
@@ -234,148 +151,13 @@ of every profile" opens a table of the keys of every profile in a browser.
 
 ## Train
 
-The model learns from rows of a reading and the kanji-kana text of that reading. The pairs of a reading and a
-sentence that trained the model of the releases are published at https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data. To make
-pairs from the start, training starts from the Japanese Wikipedia: a large language model (Gemma 4) writes the reading and
-the phrasal unit (bunsetsu) boundaries of its sentences, and the small model is trained to reproduce the original
-sentence from the reading and the text before the cursor. Training has six parts. Each part reads the files that the part
-before it wrote.
+The programs that make the training data, train the model and export `model.safetensors` are on the `main` branch.
 
-`data-processing/src/main/shell/train_from_scratch.sh` runs all of them, from the download of the corpora to the exported model, with the
-programs, versions and options that made the model of the releases:
+## Version 1.5 and version 2.5
 
-```bash
-pip install -r data-processing/src/main/python/requirements.txt     # and a JDK 25 with Maven, git and curl
-LLM_URL=http://localhost:8000/v1/chat/completions WORK=/data/slm-ime data-processing/src/main/shell/train_from_scratch.sh
-```
-
-`LLM_URL` is the chat completions URL of an OpenAI-compatible server (vLLM, for example) that serves Gemma 4
-(`google/gemma-4-26B-A4B-it`, Apache License 2.0); making the pairs is the only part that needs GPUs. The script can be
-run again after a failure: a part whose output is there is skipped, and the parts can be named on the command line
-(`data-processing/src/main/shell/train_from_scratch.sh clean dataset`). `SMOKE=1` runs every part on a few chunks and trains a tiny model, to
-check the whole way in about an hour. The result is a model of the same kind and quality, not the released weights bit
-for bit: the training does not fix its random seed, the answers of the language model depend on the server, and the
-seed of the second FineWeb-2 sample of the releases was not recorded. The sections below describe the parts.
-
-### Make the pairs from Wikipedia
-
-A pair is a sentence as a reading and as kanji-kana text, both cut into phrasal units (bunsetsu) by `|`, and the
-n-th unit of the reading answers the n-th unit of the kanji-kana text.
-
-```bash
-# 1. the prose paragraphs of the articles of the dump: one line "title TAB paragraph"
-mvn install     # builds data-processing/corpus (the tools of steps 1-2) and data-processing/pairs (step 3)
-CORPUS_JAR=$(ls data-processing/corpus/target/corpus-*-shaded.jar)
-java -cp $CORPUS_JAR -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0 \
-     com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
-# 2. chunk files wiki_<n>.tsv of 200 paragraphs each, the unit of the work in step 3
-java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks jawiki_text.tsv CHUNK_DIR 0 200
-#    the same kind of chunks fw_<n>.tsv from FineWeb-2 (Japanese), read from Hugging Face; the releases used two
-#    samples, the second with --first-chunk 10000 --exclude FIRST_DIR
-java --enable-native-access=ALL-UNNAMED -jar PROD_JAR select-pages chunks FINEWEB_DIR
-# 3. the language model writes the pairs of the chunks in a list (ORDER_FILE has one chunk path per line),
-#    WORKERS chunks at a time, and leaves CHUNK_pairs.tsv in PAIRS_DIR
-(cd data-processing/pairs && java -jar target/pairs-*-shaded.jar LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_DIR)   # absolute paths
-```
-
-Step 1 skips redirects and pages that are not articles, and removes the wiki markup with simple rules, which is
-good enough for training text. The releases used the Wikipedia chunks whose number ends in 0 or 5 and every FineWeb-2
-chunk. Step 3 needs an OpenAI-compatible LLM server; `LLM_URL` is its chat completions URL. For every page of a chunk, the
-model first cuts the sentences into phrasal units (bunsetsu), then writes the reading of every unit. The program
-(`data-processing/pairs/`, on POJO-actor) holds the classes and the prompts of plugin-kana-kanji of Turing-workflow-plugins at the
-commit that made the pairs of the releases; the releases ran the same steps as the Turing workflow
-`data-processing/image/kana-kanji-pairs.yaml` in the image of `data-processing/image/`. `ReadingCheck` of `data-processing/corpus` compares the readings of the pairs with two dictionaries and lists the
-units that differ; it changes nothing.
-
-### Clean the readings
-
-```bash
-curl -O http://www.edrdg.org/kanjidic/kanjidic2.xml.gz
-java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.JmdictPairs jmdict_pairs.tsv
-java --enable-native-access=ALL-UNNAMED -jar PROD_JAR clean-readings PAIRS_DIR CLEAN_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv \
-        --sudachi-dict SUDACHI_SYSTEM_DIC --workers 12
-```
-
-The language model gets some readings wrong (相互作用 read そうごさくよう, 来日 read らいにゅう). The script checks
-every phrasal unit (bunsetsu) of the pairs with `bunsetsu_check.py` of Anthy-dicts
-(<https://github.com/oogasawa/Anthy-dicts>, commit 082d7b5): the reading must be made of the readings of its kanji in KANJIDIC2 or of
-its words in JMdict and JMnedict (`jmdict_pairs.tsv` has one `reading TAB word` per line). A reading that fails is
-replaced by the reading of Sudachi (`sudachipy` with `sudachidict_full`) for the same stretch of the sentence, if that
-one passes; a sentence that neither explains is marked `skip` and is used only as the text before the cursor of the
-next sentences. On the pairs of 2.0.0, 5.9 % of the phrasal units of Wikipedia and 3.3 % of those of FineWeb-2
-failed, 94 % of them were replaced, and 2.9 % and 1.4 % of the sentences were marked `skip`.
-
-### Make the training files
-
-```bash
-java --enable-native-access=ALL-UNNAMED -jar PROD_JAR build-context-data CLEAN_DIR DATA_DIR --context-chars 100 --partial-end-percent 20 --hiragana-source
-```
-
-`CLEAN_DIR` holds the `*_pairs.tsv` files of both sources. `--hiragana-source` writes the katakana of the readings in hiragana, as the
-user types them (the language model wrote most readings of katakana words in katakana). The script cuts each sentence the way a user types it, from left to
-right: a row is the reading of a few phrasal units (bunsetsu) from a random place in a sentence, put after the last
-100 characters of the text before it and the separator `SEP`, and the answer is the kanji-kana text of that reading
-with `|` kept. In 20 % of the rows (`--empty-percent`) the text before the cursor is left empty, so that the model
-also converts well in applications that do not tell what is before the cursor. `--partial-end-percent` adds a twin
-of a training row whose reading stops inside the okurigana or particles at the end of the last unit (for example
-`せいどがよ` for `せいどがよい`), as when the user has typed only a part of them. The script writes `DATA_DIR/train.tsv`, `valid.tsv` and `test.tsv` (1 % each for valid and test by
-default). A whole chunk goes to one of the three, chosen by a hash of its file name, because the sentences of a chunk
-come from neighbouring articles and rows of one chunk in different files would leak the test text into training.
-
-### Train the model
-
-The Python programs of training, export and evaluation are in `data-processing/src/main/python`; the commands of
-this section and of the next two are run in the top directory of the repository, where the checkpoints are saved too.
-The programs that use `data/` or `checkpoints/` there take other directories with `--data-dir` and `--checkpoint-dir`.
-
-```bash
-python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
-        --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --max-len 192
-```
-
-The options give the size of the Transformer (512 dimensions, 8 heads, 6 encoder layers, 6 decoder layers; about 62.5
-million parameters with the 11,957 characters of the standard model, 72.6 million with the 18,497 of the extended
-one) and the longest input in characters. If `DATA_DIR` has no `tokenizer.json`, the script builds the
-character vocabulary from `train.tsv` and saves it there. The optimizer is AdamW with a one-cycle schedule of the
-learning rate (`--lr`, 3e-4 by default). After every epoch the script saves `checkpoints/NAME/last.pt` and the weights of that
-epoch as `epoch_NN.pt`, and it saves `best.pt` when the loss on `valid.tsv` is the lowest so far. The forward pass
-runs in bfloat16 by default (`--amp bf16`). On an RTX 4080, one epoch of 5.4 million rows takes about 91 minutes.
-
-### Export the model
-
-```bash
-python3 data-processing/src/main/python/export_weights.py checkpoints/NAME/epoch_08.pt MODEL_DIR/model.safetensors 100
-cp DATA_DIR/tokenizer.json MODEL_DIR/
-```
-
-The releases are the weights after the last epoch. The engine computes the model in C++ and does not read a PyTorch
-checkpoint, so the script writes the weights in a
-simple file of its own: a JSON header with the size of the model and the place of every tensor, then the tensors as
-float32. `engine/src/test/cpp/model-check.cpp` compares the C++ computation with PyTorch on cases that
-`data-processing/src/main/python/eval/make_cpp_golden.py` writes from the same checkpoint. `MODEL_DIR` is the model directory of "Install from
-source".
-
-### Evaluate
-
-```bash
-python3 data-processing/src/main/python/eval/greedy_check.py checkpoints/NAME DATA_DIR
-```
-
-The script converts the sentences of `test.tsv` with the checkpoint, in the same way as the engine (greedy
-decoding), and prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and
-a few examples. the operation `compare-systems cut` of `data-processing/prod` compares models, Mozc and Anthy on the same rows.
-
-## Version 1 and version 2
-
-The aim is that anyone can install this program from their distribution, as Debian and Fedora packages. Such packages
-may use only the libraries that the distribution provides. Version 1 computed the model in a server written in Java,
-with a library (DJL) that the distributions do not provide, so its package had to carry DJL, PyTorch and a Java
-runtime of its own. Version 2 computes the same model inside the engine, in C++ with Eigen, which every distribution
-provides. The functions are the same.
-
-
-Version 2.5 is version 2 with the user dictionary and the exchangeable model. The `4.x` branch, where these were
-developed, is kept as it was.
+Version 2.5 computes the model in C++ with Eigen, which every distribution provides, so it can be packaged with the
+libraries of the distribution. Version 1.5 computes it with PyTorch through DJL, which the distributions do not
+provide, so its server package carries DJL, PyTorch and a Java runtime of its own. The functions are the same.
 
 ## License
 
@@ -391,8 +173,10 @@ unit (bunsetsu) boundaries were made by an LLM (Gemma 4, Apache License 2.0) and
 2.0). The table of hard words is made from JMdict (CC BY-SA 4.0) and the Manbyo dictionary of NAIST (CC BY 4.0,
 https://sociocom.naist.jp/manbyou-dic/).
 
-Main dependencies of the engine: Eigen (MPL-2.0); nlohmann/json (MIT); Anthy (`libanthy`), LGPL-3 or later
-(part of its dictionary data is GPL-2); fcitx5 (LGPL-2.1 or later).
+Main dependencies of the engine: fcitx5 (LGPL-2.1 or later); libcurl (curl license); nlohmann/json (MIT); Qt5
+(LGPL-3). Of the server: DJL (Apache-2.0); PyTorch (BSD-3-Clause); Gson (Apache-2.0); POJO-actor (Apache-2.0); Anthy
+(`libanthy`), LGPL-3 or later (part of its dictionary data is GPL-2); the Java runtime (GPL-2 with the Classpath
+Exception).
 
 ## Related repositories and data
 

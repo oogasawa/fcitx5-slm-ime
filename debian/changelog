@@ -1,3 +1,18 @@
+fcitx5-slm-ime (1.5.0~SNAPSHOT-1) UNRELEASED; urgency=medium
+
+  * The engine and the functions are those of version 2.5: a user dictionary
+    edited with slm-ime-dictionary, live conversion that leaves the last
+    phrasal unit in kana, and the model in packages of its own.
+  * The model is computed in the conversion server (slm-ime-server) by PyTorch
+    from model.safetensors; TorchScript files are no longer used.
+  * The model is in fcitx5-slm-ime-model (the standard model) or another
+    package that provides that name, and replaces slm-ime-model. The table of
+    hard words is in fcitx5-slm-ime-data.
+  * The history of the choices of the user is removed: hints come from the
+    user dictionary only.
+
+ -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Thu, 24 Dec 2026 00:00:00 +0900
+
 fcitx5-slm-ime (1.3.0) unstable; urgency=medium
 
   * The candidate list opens once the model's candidates are in it, and its
