@@ -26,16 +26,15 @@ BuildRequires:  cmake(Qt5Widgets)
 BuildRequires:  cmake(Qt5DBus)
 Requires:       fcitx5
 Requires:       fcitx5-slm-ime-data = %{version}-%{release}
-# the model: any package that provides it, the one trained on Wikipedia by default (packaging/model/)
+# the model: the standard one, or another package that provides this name (packaging/model/)
 Requires:       fcitx5-slm-ime-model
-Suggests:       fcitx5-slm-ime-model-wikipedia
 Recommends:     xdg-utils
 
 %description
 A Japanese kana-to-kanji input method editor (IME) powered by a small language
 model (SLM): a character-level Transformer (encoder-decoder) that converts
 hiragana into kanji-kana text, with about 62.5 million parameters in the
-official model and 72.6 million in the unofficial one. The model is
+standard model and 72.6 million in the extended one. The model is
 small enough to run on the CPU of an ordinary laptop or mini PC alone; no GPU
 is needed. It runs on Linux, on top of fcitx5.
 

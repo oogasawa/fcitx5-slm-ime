@@ -8,8 +8,8 @@ text before the cursor, and it runs on a CPU. The engine computes it in C++ (`en
 
 | Package | Version | Training text | Vocabulary | Parameters |
 |---|---|---|---|---|
-| `fcitx5-slm-ime-model-wikipedia` (official) | 1 | Japanese Wikipedia | 11,957 | 62,516,405 |
-| `fcitx5-slm-ime-model-wikipedia-fineweb2` (unofficial) | 1 | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 |
+| `fcitx5-slm-ime-model` (standard) | 1 | Japanese Wikipedia | 11,957 | 62,516,405 |
+| `fcitx5-slm-ime-model-extended` (unofficial, extended) | 1 | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 |
 
 The parameters are the trained weights (the fixed table of position encodings, `pos_enc.pe`, is not counted).
 Both have the same layers, input and output. Both were trained further to copy hints, the words of a dictionary
@@ -51,7 +51,7 @@ been measured in the same way.
 The weights of both models are released under the Creative Commons Attribution-ShareAlike 4.0 International license
 (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/). They were trained on text of the Japanese
 Wikipedia (https://ja.wikipedia.org/), which is licensed under CC BY-SA 4.0 (the authors of the articles are listed
-in the page histories of Wikipedia), and, for `fcitx5-slm-ime-model-wikipedia-fineweb2`, also of the Japanese part of FineWeb-2
+in the page histories of Wikipedia), and, for `fcitx5-slm-ime-model-extended`, also of the Japanese part of FineWeb-2
 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2), which is licensed under ODC-By 1.0. The readings were
 checked with KANJIDIC2 and JMdict (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi
 (SudachiDict, Apache License 2.0).

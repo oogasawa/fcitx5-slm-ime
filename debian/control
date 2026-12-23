@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: fcitx5-slm-ime
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, fcitx5-slm-ime-data (>= ${source:Upstream-Version}), fcitx5-slm-ime-data (<< ${source:Upstream-Version}+), fcitx5-slm-ime-model-wikipedia | fcitx5-slm-ime-model
+Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, fcitx5-slm-ime-data (>= ${source:Upstream-Version}), fcitx5-slm-ime-data (<< ${source:Upstream-Version}+), fcitx5-slm-ime-model
 Recommends: xdg-utils
 Conflicts: slm-ime-server
 Description: Japanese input method for fcitx5 using a small language model
@@ -33,5 +33,4 @@ Description: Table of hard words for the user dictionary of fcitx5-slm-ime
  among them medical terms. The dictionary editor slm-ime-dictionary shows the
  table, and the user takes words from it into the user dictionary.
  .
- The conversion model is in a package of its own, which provides
- fcitx5-slm-ime-model.
+ The conversion model is in a package of its own, fcitx5-slm-ime-model.

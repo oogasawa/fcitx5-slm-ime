@@ -2,7 +2,7 @@
 
 A Japanese kana-to-kanji input method editor (IME) powered by a small language model (SLM): a character-level
 Transformer (encoder-decoder) that converts hiragana into kanji-kana text, with about 62.5 million parameters in the
-official model and 72.6 million in the unofficial one. The model
+standard model and 72.6 million in the extended one. The model
 is small enough to run on the CPU of an ordinary laptop or mini PC alone; no GPU is needed. It runs on Linux, on top
 of fcitx5.
 
@@ -78,14 +78,14 @@ The model is a package of its own and can be exchanged. Both packages install `m
 
 | Package | Training text | Distribution |
 |---|---|---|
-| `fcitx5-slm-ime-model-wikipedia` | Japanese Wikipedia | official, installed by default |
-| `fcitx5-slm-ime-model-wikipedia-fineweb2` | Japanese Wikipedia and FineWeb-2 | unofficial, from GitHub Releases |
+| `fcitx5-slm-ime-model` | Japanese Wikipedia | the standard model, installed by default |
+| `fcitx5-slm-ime-model-extended` | Japanese Wikipedia and FineWeb-2 | an unofficial, extended model, from GitHub Releases |
 
 A model package has a version of its own, apart from that of the program. See `MODEL_CARD.md`.
 
 ## Accuracy
 
-The figures of this section were measured with the model of the official package, `fcitx5-slm-ime-model-wikipedia`,
+The figures of this section were measured with the standard model, `fcitx5-slm-ime-model`,
 trained on the Japanese Wikipedia, with nothing in the user dictionary.
 
 Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts sentences of the
@@ -139,7 +139,7 @@ of three Debian packages:
 
 - `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, with the conversion, and the dictionary editor
 - `fcitx5-slm-ime-data`, the table of hard words
-- `fcitx5-slm-ime-model-wikipedia`, the weights and the tokenizer of the model
+- `fcitx5-slm-ime-model`, the weights and the tokenizer of the model
 
 `apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). The three packages are on GitHub
 Releases and not in an `apt` repository, so all three files are named on the command line. The release has
@@ -150,16 +150,16 @@ this command in it (on Debian 13, `deb13` in place of `ubuntu24.04`):
 
 ```bash
 sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb ./fcitx5-slm-ime-data_*_all.deb \
-                 ./fcitx5-slm-ime-model-wikipedia_*_all.deb
+                 ./fcitx5-slm-ime-model_*_all.deb
 ```
 
 Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
 
-To use the other model, install its package over the installed one, and restart fcitx5:
+To use the extended model, install its package over the installed one, and restart fcitx5:
 
 ```bash
-sudo dpkg -i fcitx5-slm-ime-model-wikipedia-fineweb2_*_all.deb     # to the unofficial model
-sudo apt install ./fcitx5-slm-ime-model-wikipedia_*_all.deb        # back to the official model
+sudo dpkg -i fcitx5-slm-ime-model-extended_*_all.deb     # to the extended model
+sudo apt install ./fcitx5-slm-ime-model_*_all.deb       # back to the standard model
 ```
 
 Upgrade from an earlier version: the command above also removes `slm-ime-model`, the model package of version 2, and
@@ -169,7 +169,7 @@ Upgrade from an earlier version: the command above also removes `slm-ime-model`,
 ## Install with the RPM packages
 
 Tested on Fedora 44. The packages are the same three: `fcitx5-slm-ime`, `fcitx5-slm-ime-data` and
-`fcitx5-slm-ime-model-wikipedia`. Download them from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one
+`fcitx5-slm-ime-model`. Download them from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one
 directory and run this command in it:
 
 ```bash
@@ -213,7 +213,7 @@ It runs on a machine with Java 25, git, `kubectl` (the `amd64` containers are po
 whose `docker` needs `sudo`: `SLM_IME_SUDO_PASSWORD_COMMAND` names a command that prints the password. Make the jar
 with `mvn package -pl data-processing/plan -am`. The tag is `v` followed by the version of `debian/changelog` and the
 Fedora spec, with `-` for `~`. The work directory needs `input/hard_words.tsv` and
-`input/{wikipedia,wikipedia-fineweb2}/{model.safetensors,tokenizer.json}`; their checksums are written in the code.
+`input/{standard,extended}/{model.safetensors,tokenizer.json}`; their checksums are written in the code.
 
 ```bash
 JAR=data-processing/plan/target/plan-2.5.0-SNAPSHOT-shaded.jar
@@ -334,7 +334,7 @@ python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-na
 ```
 
 The options give the size of the Transformer (512 dimensions, 8 heads, 6 encoder layers, 6 decoder layers; about 62.5
-million parameters with the 11,957 characters of the official model, 72.6 million with the 18,497 of the unofficial
+million parameters with the 11,957 characters of the standard model, 72.6 million with the 18,497 of the extended
 one) and the longest input in characters. If `DATA_DIR` has no `tokenizer.json`, the script builds the
 character vocabulary from `train.tsv` and saves it there. The optimizer is AdamW with a one-cycle schedule of the
 learning rate (`--lr`, 3e-4 by default). After every epoch the script saves `checkpoints/NAME/last.pt` and the weights of that
@@ -384,7 +384,7 @@ The source code is licensed under the Apache License 2.0 (see `LICENSE`).
 The training data (pairs of a reading and kanji-kana text) and the trained models are licensed under the Creative
 Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0,
 https://creativecommons.org/licenses/by-sa/4.0/). They are made from the text of the Japanese Wikipedia
-(https://ja.wikipedia.org/, CC BY-SA 4.0) and, for `fcitx5-slm-ime-model-wikipedia-fineweb2`, also of the Japanese
+(https://ja.wikipedia.org/, CC BY-SA 4.0) and, for `fcitx5-slm-ime-model-extended`, also of the Japanese
 part of FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2, ODC-By 1.0). The readings and the phrasal
 unit (bunsetsu) boundaries were made by an LLM (Gemma 4, Apache License 2.0) and checked with KANJIDIC2 and JMdict
 (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi (SudachiDict, Apache License
@@ -401,4 +401,4 @@ Main dependencies of the engine: Eigen (MPL-2.0); nlohmann/json (MIT); Anthy (`l
 - [Training data](https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data): the pairs of a reading and
   kanji-kana text that trained the model.
 - [Trained model](https://github.com/oogasawa/fcitx5-slm-ime/releases): the models are published in the releases, as the
-  packages `fcitx5-slm-ime-model-*`.
+  packages `fcitx5-slm-ime-model` and `fcitx5-slm-ime-model-extended`.

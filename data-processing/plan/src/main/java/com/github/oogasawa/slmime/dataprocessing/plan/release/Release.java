@@ -85,16 +85,14 @@ public class Release implements AutoCloseable {
 
     private static final String PREVIOUS_URL = "https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.1.0/";
 
-    private static final List<String> MODELS = List.of("wikipedia", "wikipedia-fineweb2");
+    private static final List<String> MODELS = List.of("standard", "extended");
 
     private static final Map<String, String> INPUT_SHA256 = Map.of(
             "hard_words.tsv", "2c73976e1fab76b4e953a8ecce43aa1cdf49d91d3fcd9aa55af369d685e58e44",
-            "wikipedia/model.safetensors", "a7ad35c0e6ccb9757cddeb8f21bfd1b050929f2e1c111a345c60f864cf822c6f",
-            "wikipedia/tokenizer.json", "38456e4c648264aad9e9aa26794dfc2273bb877efe9f38a5771f44e1c62b6981",
-            "wikipedia-fineweb2/model.safetensors",
-            "f989bd2c6e85b3ae2a40234b07275b9f27f2f3654c6416950cd5445a5a245cae",
-            "wikipedia-fineweb2/tokenizer.json",
-            "d86e3b3786b9732245f582fd67f3d54757751ae94865f7155f6da5729ee6cfaa");
+            "standard/model.safetensors", "a7ad35c0e6ccb9757cddeb8f21bfd1b050929f2e1c111a345c60f864cf822c6f",
+            "standard/tokenizer.json", "38456e4c648264aad9e9aa26794dfc2273bb877efe9f38a5771f44e1c62b6981",
+            "extended/model.safetensors", "f989bd2c6e85b3ae2a40234b07275b9f27f2f3654c6416950cd5445a5a245cae",
+            "extended/tokenizer.json", "d86e3b3786b9732245f582fd67f3d54757751ae94865f7155f6da5729ee6cfaa");
 
     private final Path repo;
 
@@ -146,6 +144,11 @@ public class Release implements AutoCloseable {
         return version;
     }
 
+    /** The package name of a model: the standard one has no word added. */
+    private static String modelPackage(String model) {
+        return model.equals("standard") ? "fcitx5-slm-ime-model" : "fcitx5-slm-ime-model-" + model;
+    }
+
     static String sha256(Path file) {
         try (InputStream in = Files.newInputStream(file)) {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -173,7 +176,7 @@ public class Release implements AutoCloseable {
                     .append(" dpkg-buildpackage -b -us -uc && cp ../*.deb /work/out/)\n");
         }
         host.script(script.toString());
-        fetchPackages(host, "cd /work/out && ls fcitx5-slm-ime-data_*_all.deb fcitx5-slm-ime-model-*_all.deb");
+        fetchPackages(host, "cd /work/out && ls fcitx5-slm-ime-data_*_all.deb fcitx5-slm-ime-model*_all.deb");
         rows.add("check\tpackages\tmodel-deb\tok");
     }
 
@@ -222,7 +225,7 @@ public class Release implements AutoCloseable {
         sendModels(host);
         StringBuilder script = new StringBuilder(rpmTree()).append("dnf install -y -q rpm-build\n");
         for (String model : MODELS) {
-            String name = "fcitx5-slm-ime-model-" + model;
+            String name = modelPackage(model);
             script.append("v=$(sed -n 's/^Version:[[:space:]]*//p' packaging/model/").append(model).append('/')
                     .append(name).append(".spec)\n")
                     .append("tar -C /work/models/").append(model).append(" -czf /work/rpm/SOURCES/").append(name)
@@ -431,9 +434,9 @@ public class Release implements AutoCloseable {
             List<Path> packages = deb
                     ? outputs("fcitx5-slm-ime_.*\\." + Pattern.quote(target.suffix()) + "_"
                             + (target.id().endsWith("arm64") ? "arm64" : "amd64") + "\\.deb",
-                            "fcitx5-slm-ime-data_.*_all\\.deb", "fcitx5-slm-ime-model-wikipedia_.*_all\\.deb")
+                            "fcitx5-slm-ime-data_.*_all\\.deb", "fcitx5-slm-ime-model_.*_all\\.deb")
                     : outputs("fcitx5-slm-ime-[0-9].*\\.rpm", "fcitx5-slm-ime-data-.*\\.rpm",
-                            "fcitx5-slm-ime-model-wikipedia-[0-9].*\\.rpm");
+                            "fcitx5-slm-ime-model-[0-9].*\\.rpm");
             step4(target, packages);
         });
     }
@@ -448,7 +451,7 @@ public class Release implements AutoCloseable {
         /* the config of the test frontend is in the testing directory of fcitx5, which fcitx5 does not search */
         host.script("tar -xf /work/typing.tar -C /\n"
                 + "cp /usr/share/fcitx5/testing/addon/testfrontend.conf /usr/share/fcitx5/addon/\n");
-        type(host, "wikipedia");
+        type(host, "standard");
         rows.add("check\t" + target.id() + "\ttyping\tok");
         installed.put(target, host);
     }
@@ -540,27 +543,27 @@ public class Release implements AutoCloseable {
         List<Path> current = outputs(deb
                 ? new String[] {"fcitx5-slm-ime_.*\\." + Pattern.quote(target.suffix()) + "_"
                         + (target.id().endsWith("arm64") ? "arm64" : "amd64") + "\\.deb",
-                        "fcitx5-slm-ime-data_.*_all\\.deb", "fcitx5-slm-ime-model-wikipedia_.*_all\\.deb",
-                        "fcitx5-slm-ime-model-wikipedia-fineweb2_.*_all\\.deb"}
+                        "fcitx5-slm-ime-data_.*_all\\.deb", "fcitx5-slm-ime-model_.*_all\\.deb",
+                        "fcitx5-slm-ime-model-extended_.*_all\\.deb"}
                 : new String[] {"fcitx5-slm-ime-[0-9].*\\.rpm", "fcitx5-slm-ime-data-.*\\.rpm",
-                        "fcitx5-slm-ime-model-wikipedia-[0-9].*\\.rpm",
-                        "fcitx5-slm-ime-model-wikipedia-fineweb2-.*\\.rpm"});
+                        "fcitx5-slm-ime-model-[0-9].*\\.rpm",
+                        "fcitx5-slm-ime-model-extended-.*\\.rpm"});
         install(target, host, "/work/new", current.subList(0, 3));
         host.script(deb
                 ? "! dpkg-query -W -f='${Status}' slm-ime-model 2>/dev/null | grep -q 'ok installed'\n"
                 : "! rpm -q slm-ime-model\n");
-        type(host, "wikipedia");
+        type(host, "standard");
         rows.add("check\t" + target.id() + "\tupgrade\tok");
 
-        String official = "/work/new/" + current.get(2).getFileName();
-        String unofficial = "/work/new/" + current.get(3).getFileName();
-        host.send(current.get(3), unofficial);
-        host.script(deb ? "dpkg -i '" + unofficial + "'\n"
-                : "dnf swap -y fcitx5-slm-ime-model-wikipedia '" + unofficial + "'\n");
-        type(host, "wikipedia-fineweb2");
-        host.script(deb ? "DEBIAN_FRONTEND=noninteractive apt-get install -y '" + official + "'\n"
-                : "dnf swap -y fcitx5-slm-ime-model-wikipedia-fineweb2 '" + official + "'\n");
-        type(host, "wikipedia");
+        String standard = "/work/new/" + current.get(2).getFileName();
+        String extended = "/work/new/" + current.get(3).getFileName();
+        host.send(current.get(3), extended);
+        host.script(deb ? "dpkg -i '" + extended + "'\n"
+                : "dnf swap -y fcitx5-slm-ime-model '" + extended + "'\n");
+        type(host, "extended");
+        host.script(deb ? "DEBIAN_FRONTEND=noninteractive apt-get install -y '" + standard + "'\n"
+                : "dnf swap -y fcitx5-slm-ime-model-extended '" + standard + "'\n");
+        type(host, "standard");
         rows.add("check\t" + target.id() + "\tswap\tok");
     }
 }

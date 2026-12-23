@@ -21,7 +21,7 @@ release_stage/
 /data-release/
 /packaging/model/*/model-release/
 /packaging/model/*/debian/.debhelper/
-/packaging/model/*/debian/fcitx5-slm-ime-model-*/
+/packaging/model/*/debian/fcitx5-slm-ime-model*/
 /packaging/model/*/debian/*.debhelper
 /packaging/model/*/debian/*.debhelper.log
 /packaging/model/*/debian/*.substvars

@@ -15,7 +15,7 @@ class FigureTableTest {
     private static final String HEADER = "system\tbenchmark\tscoring\tband";
 
     private static final List<FigureTable.Source> SOURCES = List.of(
-            new FigureTable.Source("strategy1-v4@nohints", "slm-ime-model-wikipedia", "h:a.tsv"),
+            new FigureTable.Source("strategy1-v4@nohints", "slm-ime", "h:a.tsv"),
             new FigureTable.Source("mozc", "Mozc", "h:b.tsv"));
 
     private static List<String> table(String... systems) {
@@ -43,7 +43,7 @@ class FigureTableTest {
     void mergeTakesTheChosenSystemsUnderTheirPublishedNames() {
         Map<String, List<String>> tables = Map.of("h:a.tsv", table("strategy1-v2", "strategy1-v4@nohints"),
                 "h:b.tsv", table("anthy", "mozc"));
-        assertEquals(table("slm-ime-model-wikipedia", "Mozc"),
+        assertEquals(table("slm-ime", "Mozc"),
                 FigureTable.merge(SOURCES, tables, FigureTable.BENCHMARKS));
         List<String> official = FigureTable.merge(SOURCES, tables, List.of(FigureTable.WIKIPEDIA));
         assertEquals(25, official.size());

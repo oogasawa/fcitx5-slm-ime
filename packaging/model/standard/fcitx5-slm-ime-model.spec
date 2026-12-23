@@ -1,4 +1,4 @@
-Name:           fcitx5-slm-ime-model-wikipedia
+Name:           fcitx5-slm-ime-model
 Version:        1
 Release:        1%{?dist}
 Summary:        Conversion model of fcitx5-slm-ime trained on Wikipedia
@@ -10,14 +10,13 @@ Source1:        LICENSE-model.txt
 Source2:        MODEL_CARD.md
 BuildArch:      noarch
 
-Provides:       fcitx5-slm-ime-model
-Conflicts:      fcitx5-slm-ime-model
+Conflicts:      fcitx5-slm-ime-model-extended
 Obsoletes:      slm-ime-model
 
 %description
 Weights and tokenizer of a character-level Transformer encoder-decoder with about 62.5 million parameters, trained on
 pairs of a reading and kanji-kana text made from the Japanese Wikipedia.
-It is the default model of fcitx5-slm-ime.
+It is the standard model of fcitx5-slm-ime.
 
 %prep
 %setup -q -c

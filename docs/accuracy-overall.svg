@@ -20,7 +20,7 @@
 <text data-path="column_0#official_strict_systems_conversion_cer_percent#/Chart/axes/tick_y_15" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="44.0000" y="214.0000">15%</tspan></text>
 <polyline data-path="column_0#official_strict_systems_conversion_cer_percent#/Chart/axes/tick_y_20" points="47.0000,164.0000 50.0000,164.0000" fill="none" stroke="#2b2b2b" stroke-width="0.8000"/>
 <text data-path="column_0#official_strict_systems_conversion_cer_percent#/Chart/axes/tick_y_20" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="44.0000" y="164.0000">20%</tspan></text>
-<rect data-path="column_0#official_strict_systems_conversion_cer_percent#/Chart/series_slm_ime_model_wikipedia/bar_Wikipedia" x="80.0000" y="334.0000" width="90.0000" height="30.0000" fill="#2a78d6"/>
+<rect data-path="column_0#official_strict_systems_conversion_cer_percent#/Chart/series_slm_ime/bar_Wikipedia" x="80.0000" y="334.0000" width="90.0000" height="30.0000" fill="#2a78d6"/>
 <rect data-path="column_0#official_strict_systems_conversion_cer_percent#/Chart/series_Mozc/bar_Wikipedia" x="170.0000" y="229.4000" width="90.0000" height="134.6000" fill="#eb6834"/>
 <rect data-path="column_0#official_strict_systems_conversion_cer_percent#/Chart/series_Anthy/bar_Wikipedia" x="260.0000" y="212.1000" width="90.0000" height="151.9000" fill="#1baf7a"/>
 <text data-path="column_0#official_strict_systems_exact_match_percent#/Chart/title" font-size="12.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="10.0000" y="416.0000">Sentences with nothing to correct</tspan></text>
@@ -46,7 +46,7 @@
 <text data-path="column_0#official_strict_systems_exact_match_percent#/Chart/axes/tick_y_80" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="44.0000" y="504.0000">80%</tspan></text>
 <polyline data-path="column_0#official_strict_systems_exact_match_percent#/Chart/axes/tick_y_100" points="47.0000,464.0000 50.0000,464.0000" fill="none" stroke="#2b2b2b" stroke-width="0.8000"/>
 <text data-path="column_0#official_strict_systems_exact_match_percent#/Chart/axes/tick_y_100" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="44.0000" y="464.0000">100%</tspan></text>
-<rect data-path="column_0#official_strict_systems_exact_match_percent#/Chart/series_slm_ime_model_wikipedia/bar_Wikipedia" x="80.0000" y="502.8000" width="90.0000" height="161.2000" fill="#2a78d6"/>
+<rect data-path="column_0#official_strict_systems_exact_match_percent#/Chart/series_slm_ime/bar_Wikipedia" x="80.0000" y="502.8000" width="90.0000" height="161.2000" fill="#2a78d6"/>
 <rect data-path="column_0#official_strict_systems_exact_match_percent#/Chart/series_Mozc/bar_Wikipedia" x="170.0000" y="563.0000" width="90.0000" height="101.0000" fill="#eb6834"/>
 <rect data-path="column_0#official_strict_systems_exact_match_percent#/Chart/series_Anthy/bar_Wikipedia" x="260.0000" y="575.2000" width="90.0000" height="88.8000" fill="#1baf7a"/>
 <text data-path="column_0#official_strict_systems_errors_per_sentence#/Chart/title" font-size="12.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="10.0000" y="716.0000">Places to correct per sentence</tspan></text>
@@ -66,7 +66,7 @@
 <text data-path="column_0#official_strict_systems_errors_per_sentence#/Chart/axes/tick_y_1" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="44.0000" y="830.6667">1</tspan></text>
 <polyline data-path="column_0#official_strict_systems_errors_per_sentence#/Chart/axes/tick_y_1_5" points="47.0000,764.0000 50.0000,764.0000" fill="none" stroke="#2b2b2b" stroke-width="0.8000"/>
 <text data-path="column_0#official_strict_systems_errors_per_sentence#/Chart/axes/tick_y_1_5" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="44.0000" y="764.0000">1.5</tspan></text>
-<rect data-path="column_0#official_strict_systems_errors_per_sentence#/Chart/series_slm_ime_model_wikipedia/bar_Wikipedia" x="80.0000" y="928.0000" width="90.0000" height="36.0000" fill="#2a78d6"/>
+<rect data-path="column_0#official_strict_systems_errors_per_sentence#/Chart/series_slm_ime/bar_Wikipedia" x="80.0000" y="928.0000" width="90.0000" height="36.0000" fill="#2a78d6"/>
 <rect data-path="column_0#official_strict_systems_errors_per_sentence#/Chart/series_Mozc/bar_Wikipedia" x="170.0000" y="828.0000" width="90.0000" height="136.0000" fill="#eb6834"/>
 <rect data-path="column_0#official_strict_systems_errors_per_sentence#/Chart/series_Anthy/bar_Wikipedia" x="260.0000" y="804.0000" width="90.0000" height="160.0000" fill="#1baf7a"/>
 <text data-path="column_0#heading" font-size="18.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="10.0000" y="50.0000">Strict scoring</tspan></text>
@@ -94,7 +94,7 @@
 <text data-path="column_1#official_loose_systems_exact_match_percent#/Chart/axes/tick_y_80" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="474.0000" y="504.0000">80%</tspan></text>
 <polyline data-path="column_1#official_loose_systems_exact_match_percent#/Chart/axes/tick_y_100" points="477.0000,464.0000 480.0000,464.0000" fill="none" stroke="#2b2b2b" stroke-width="0.8000"/>
 <text data-path="column_1#official_loose_systems_exact_match_percent#/Chart/axes/tick_y_100" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="474.0000" y="464.0000">100%</tspan></text>
-<rect data-path="column_1#official_loose_systems_exact_match_percent#/Chart/series_slm_ime_model_wikipedia/bar_Wikipedia" x="510.0000" y="491.6000" width="90.0000" height="172.4000" fill="#2a78d6"/>
+<rect data-path="column_1#official_loose_systems_exact_match_percent#/Chart/series_slm_ime/bar_Wikipedia" x="510.0000" y="491.6000" width="90.0000" height="172.4000" fill="#2a78d6"/>
 <rect data-path="column_1#official_loose_systems_exact_match_percent#/Chart/series_Mozc/bar_Wikipedia" x="600.0000" y="524.2000" width="90.0000" height="139.8000" fill="#eb6834"/>
 <rect data-path="column_1#official_loose_systems_exact_match_percent#/Chart/series_Anthy/bar_Wikipedia" x="690.0000" y="548.4000" width="90.0000" height="115.6000" fill="#1baf7a"/>
 <text data-path="column_1#official_loose_systems_errors_per_sentence#/Chart/title" font-size="12.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="440.0000" y="716.0000">Places to correct per sentence</tspan></text>
@@ -114,18 +114,18 @@
 <text data-path="column_1#official_loose_systems_errors_per_sentence#/Chart/axes/tick_y_1" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="474.0000" y="830.6667">1</tspan></text>
 <polyline data-path="column_1#official_loose_systems_errors_per_sentence#/Chart/axes/tick_y_1_5" points="477.0000,764.0000 480.0000,764.0000" fill="none" stroke="#2b2b2b" stroke-width="0.8000"/>
 <text data-path="column_1#official_loose_systems_errors_per_sentence#/Chart/axes/tick_y_1_5" font-size="9.0000" text-anchor="end" dominant-baseline="central" fill="#6b6b66"><tspan x="474.0000" y="764.0000">1.5</tspan></text>
-<rect data-path="column_1#official_loose_systems_errors_per_sentence#/Chart/series_slm_ime_model_wikipedia/bar_Wikipedia" x="510.0000" y="940.0000" width="90.0000" height="24.0000" fill="#2a78d6"/>
+<rect data-path="column_1#official_loose_systems_errors_per_sentence#/Chart/series_slm_ime/bar_Wikipedia" x="510.0000" y="940.0000" width="90.0000" height="24.0000" fill="#2a78d6"/>
 <rect data-path="column_1#official_loose_systems_errors_per_sentence#/Chart/series_Mozc/bar_Wikipedia" x="600.0000" y="904.0000" width="90.0000" height="60.0000" fill="#eb6834"/>
 <rect data-path="column_1#official_loose_systems_errors_per_sentence#/Chart/series_Anthy/bar_Wikipedia" x="690.0000" y="869.3333" width="90.0000" height="94.6667" fill="#1baf7a"/>
 <text data-path="column_1#heading" font-size="18.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="440.0000" y="50.0000">Loose scoring</tspan></text>
 <text data-path="column_1#subheading" font-size="10.5000" text-anchor="start" dominant-baseline="central" fill="#616169"><tspan x="440.0000" y="72.5000">Also counted as correct: differences of okurigana, kana vs</tspan><tspan x="440.0000" y="85.5000">kanji, width, numerals and symbols.</tspan></text>
 <rect data-path="figure#legendkey_0" x="10.0000" y="16.0000" width="8.0000" height="8.0000" fill="#2a78d6"/>
-<text data-path="figure#legendlabel_0" font-size="10.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="22.0000" y="20.0000">slm-ime-model-wikipedia</tspan></text>
-<rect data-path="figure#legendkey_1" x="184.0000" y="16.0000" width="8.0000" height="8.0000" fill="#eb6834"/>
-<text data-path="figure#legendlabel_1" font-size="10.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="196.0000" y="20.0000">Mozc</tspan></text>
-<rect data-path="figure#legendkey_2" x="244.0000" y="16.0000" width="8.0000" height="8.0000" fill="#1baf7a"/>
-<text data-path="figure#legendlabel_2" font-size="10.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="256.0000" y="20.0000">Anthy</tspan></text>
+<text data-path="figure#legendlabel_0" font-size="10.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="22.0000" y="20.0000">slm-ime</tspan></text>
+<rect data-path="figure#legendkey_1" x="88.0000" y="16.0000" width="8.0000" height="8.0000" fill="#eb6834"/>
+<text data-path="figure#legendlabel_1" font-size="10.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="100.0000" y="20.0000">Mozc</tspan></text>
+<rect data-path="figure#legendkey_2" x="148.0000" y="16.0000" width="8.0000" height="8.0000" fill="#1baf7a"/>
+<text data-path="figure#legendlabel_2" font-size="10.0000" text-anchor="start" dominant-baseline="central" fill="#2b2b2b"><tspan x="160.0000" y="20.0000">Anthy</tspan></text>
 <text data-path="figure#footnote_0" font-size="9.0000" text-anchor="start" dominant-baseline="central" fill="#616169"><tspan x="10.0000" y="1010.5000">A place to correct is a run of characters that differs from the correct text.</tspan></text>
 <text data-path="figure#footnote_1" font-size="9.0000" text-anchor="start" dominant-baseline="central" fill="#616169"><tspan x="10.0000" y="1023.5000">Test sets: Wikipedia, 36116 sentences.</tspan></text>
-<text data-path="figure#footnote_2" font-size="9.0000" text-anchor="start" dominant-baseline="central" fill="#616169"><tspan x="10.0000" y="1036.5000">Systems: slm-ime-model-wikipedia, Mozc, Anthy.</tspan></text>
+<text data-path="figure#footnote_2" font-size="9.0000" text-anchor="start" dominant-baseline="central" fill="#616169"><tspan x="10.0000" y="1036.5000">Systems: slm-ime, Mozc, Anthy.</tspan></text>
 </svg>

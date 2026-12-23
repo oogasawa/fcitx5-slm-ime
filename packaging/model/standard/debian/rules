@@ -6,8 +6,8 @@ MODEL_DIR ?= $(CURDIR)/model-release
 	dh $@
 
 override_dh_auto_install:
-	install -D -m 644 $(MODEL_DIR)/model.safetensors debian/fcitx5-slm-ime-model-wikipedia/usr/share/slm-ime/model/model.safetensors
-	install -D -m 644 $(MODEL_DIR)/tokenizer.json debian/fcitx5-slm-ime-model-wikipedia/usr/share/slm-ime/model/tokenizer.json
+	install -D -m 644 $(MODEL_DIR)/model.safetensors debian/fcitx5-slm-ime-model/usr/share/slm-ime/model/model.safetensors
+	install -D -m 644 $(MODEL_DIR)/tokenizer.json debian/fcitx5-slm-ime-model/usr/share/slm-ime/model/tokenizer.json
 
 override_dh_builddeb:
 	dh_builddeb -- -Zzstd -z9
