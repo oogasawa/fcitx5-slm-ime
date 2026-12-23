@@ -40,6 +40,12 @@ AnthyCandidates::AnthyCandidates() {
     context_ = context;
 }
 
+AnthyCandidates::~AnthyCandidates() {
+    if (context_ != nullptr) {
+        anthy_release_context(ctx(context_));
+    }
+}
+
 std::vector<std::u32string> AnthyCandidates::candidates(const std::u32string &reading, size_t limit) {
     if (reading.empty() || limit == 0) {
         return {};
@@ -73,11 +79,5 @@ std::vector<std::u32string> AnthyCandidates::candidates(const std::u32string &re
         add(segmentText(context, 0, k));
     }
     return found;
-}
-
-AnthyCandidates::~AnthyCandidates() {
-    if (context_ != nullptr) {
-        anthy_release_context(ctx(context_));
-    }
 }
 } // namespace llmime::conversion

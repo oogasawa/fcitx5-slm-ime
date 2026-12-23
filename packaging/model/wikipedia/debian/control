@@ -1,0 +1,20 @@
+Source: fcitx5-slm-ime-model-wikipedia
+Section: utils
+Priority: optional
+Maintainer: Osamu Ogasawara <osamu.ogasawara@gmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/oogasawa/fcitx5-slm-ime
+Rules-Requires-Root: no
+
+Package: fcitx5-slm-ime-model-wikipedia
+Architecture: all
+Depends: ${misc:Depends}
+Provides: fcitx5-slm-ime-model
+Conflicts: fcitx5-slm-ime-model, slm-ime-model
+Replaces: fcitx5-slm-ime-model, slm-ime-model
+Description: Conversion model of fcitx5-slm-ime trained on Wikipedia
+ Weights and tokenizer of a character-level Transformer encoder-decoder with
+ about 60 million parameters, trained on pairs of a reading and kanji-kana text
+ made from the Japanese Wikipedia.
+ It is the default model of fcitx5-slm-ime.

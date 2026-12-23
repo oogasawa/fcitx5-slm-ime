@@ -3,6 +3,7 @@
 // profile and the keys of every operation, in three groups. The keys shown are always the keys in effect: choosing a
 // profile puts its keys (src/main/cpp/key-actions.h) into the lists, and changing a key in a list makes the profile
 // Custom (the engine does both when the configuration is saved). The labels are English; po/ has their translations.
+// SLM_IME_DICTIONARY_PATH is the installed slm-ime-dictionary, the editor of the user dictionary.
 // SLM_IME_KEYS_PATH is the installed slm-ime-keys, which shows the keys of every profile.
 #include "key-actions.h"
 
@@ -81,13 +82,10 @@ FCITX_SPECIALIZE_TYPENAME(SlmImeKeyGroup<0>, "SlmImeKeyGroup0")
 FCITX_SPECIALIZE_TYPENAME(SlmImeKeyGroup<1>, "SlmImeKeyGroup1")
 FCITX_SPECIALIZE_TYPENAME(SlmImeKeyGroup<2>, "SlmImeKeyGroup2")
 
-// The whole configuration of the engine: history use, key profile, the keys of the three groups, and live conversion.
+// The whole configuration of the engine: key profile, the keys of the three groups, the user dictionary editor, and
+// live conversion.
 FCITX_CONFIGURATION(
     SlmImeConfig,
-    // Off: the choices of the user are neither used nor added to. What is already kept is left alone, and is used
-    // again when this is turned back on.
-    fcitx::Option<bool> history{
-        this, "UserHistory", _("Use my earlier choices and learn from new ones (off: stop learning)"), true};
     // The key binding profile; saving the configuration puts its keys into the lists below
     fcitx::OptionWithAnnotation<KeyProfile, KeyProfileI18NAnnotation> profile{
         this, "KeyProfile", _("Key binding profile (press OK to put its keys into the lists below)"),
@@ -95,6 +93,9 @@ FCITX_CONFIGURATION(
     // A button that opens the table of the keys of every profile in a browser (slm-ime-keys)
     fcitx::ExternalOption keyTable{this, "KeyTable", _("Table of the keys of every profile (opens in a browser)"),
                                    SLM_IME_KEYS_PATH};
+    // A button that opens the editor of the user dictionary (slm-ime-dictionary): words given to the model as hints
+    fcitx::ExternalOption userDictionary{this, "UserDictionary", _("Edit the user dictionary (words given to the model)"),
+                                         SLM_IME_DICTIONARY_PATH};
     // The keys of the operations, one list for each group of actionGroup()
     fcitx::Option<SlmImeKeyGroup<0>> typingKeys{
         this, "TypingKeys", _("Keys while typing the reading (changing one makes the profile Custom)")};

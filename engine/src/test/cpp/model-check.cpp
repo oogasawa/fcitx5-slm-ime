@@ -1,5 +1,6 @@
 // Checks the C++ model against the answers of the PyTorch model
-// (data-processing/src/main/python/eval/make_cpp_golden.py): the greedy output must be the same token for token, and the log probability of every candidate the same within 1e-3.
+// (data-processing/src/main/python/eval/make_cpp_golden.py): the greedy output must be the same token for token, and
+// the log probability of every candidate the same within 1e-3.
 // The weights and the answers are large and not in the repository, so the paths come from the environment:
 //   SLM_IME_WEIGHTS  the weights file (data-processing/src/main/python/export_weights.py)
 //   SLM_IME_GOLDEN   the answers (make_cpp_golden.py)

@@ -334,6 +334,8 @@ struct Transformer::Impl {
 
 Transformer::Transformer(const std::string &weightsPath) : impl_(std::make_unique<Impl>(weightsPath)) {}
 
+Transformer::~Transformer() = default;
+
 const Config &Transformer::config() const { return impl_->config; }
 
 std::shared_ptr<const Transformer::Memory> Transformer::encode(const std::vector<int> &srcIds) const {
@@ -405,6 +407,4 @@ std::vector<double> Transformer::logProbabilities(const Memory &memory,
     }
     return result;
 }
-
-Transformer::~Transformer() = default;
 } // namespace llmime::model

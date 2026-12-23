@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(fcitx5-llm-ime VERSION 2.2.0 LANGUAGES CXX)
+project(fcitx5-llm-ime VERSION 2.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)  # the fcitx5 headers of Fedora 44 and Debian sid use std::span
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,16 +38,16 @@ target_include_directories(slm-ime-model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/
 target_link_libraries(slm-ime-model PUBLIC Eigen3::Eigen nlohmann_json::nlohmann_json)
 set_target_properties(slm-ime-model PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# The conversion: the model, the readings of the bunsetsu, the user's choices and the candidates of Anthy
+# The conversion: the model, the readings of the bunsetsu and the candidates of Anthy
 # Anthy is anthy on Debian and Ubuntu and anthy-unicode on Fedora, with the same API
 pkg_search_module(ANTHY REQUIRED IMPORTED_TARGET anthy anthy-unicode)
 add_library(slm-ime-conversion STATIC
     src/main/cpp/conversion/tokenizer.cpp
     src/main/cpp/conversion/reading-aligner.cpp
-    src/main/cpp/conversion/user-history.cpp
-    src/main/cpp/conversion/history-substitution.cpp
     src/main/cpp/conversion/anthy-candidates.cpp
     src/main/cpp/conversion/converter.cpp
+    src/main/cpp/conversion/dictionary-hints.cpp
+    src/main/cpp/conversion/hint-substitution.cpp
 )
 target_link_libraries(slm-ime-conversion PUBLIC slm-ime-model PkgConfig::ANTHY)
 set_target_properties(slm-ime-conversion PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -76,7 +76,22 @@ target_include_directories(slm-ime-keys PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/
 target_link_libraries(slm-ime-keys PRIVATE Fcitx5::Core)
 target_compile_definitions(slm-ime-keys PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime"
                                                 FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}"
-                                                SLM_IME_KEYS_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-keys")
+                                                SLM_IME_KEYS_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-keys"
+                                                SLM_IME_DICTIONARY_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-dictionary")
+
+# slm-ime-dictionary edits the user dictionary (Qt5, as fcitx5-configtool is); the configuration has a button that
+# starts it. The window and the file functions are a library so that the test can use them without a display.
+find_package(Qt5 REQUIRED COMPONENTS Widgets DBus)
+set(CMAKE_AUTOMOC ON)
+add_library(slm-ime-userdict STATIC src/main/cpp/userdict/user-dictionary-file.cpp
+                                    src/main/cpp/userdict/dictionary-window.cpp)
+target_include_directories(slm-ime-userdict PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
+target_link_libraries(slm-ime-userdict PUBLIC Qt5::Widgets Qt5::DBus)
+target_compile_definitions(slm-ime-userdict PRIVATE FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}")
+add_executable(slm-ime-dictionary src/main/cpp/slm-ime-dictionary.cpp)
+target_link_libraries(slm-ime-dictionary PRIVATE slm-ime-userdict)
+target_compile_definitions(slm-ime-dictionary PRIVATE FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}")
+target_compile_definitions(llm-ime PRIVATE SLM_IME_DICTIONARY_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-dictionary")
 
 set_target_properties(llm-ime PROPERTIES
     PREFIX ""
@@ -89,7 +104,7 @@ add_subdirectory(po)
 
 # Install
 install(TARGETS llm-ime DESTINATION "${FCITX_INSTALL_LIBDIR}")
-install(TARGETS slm-ime-keys DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(TARGETS slm-ime-keys slm-ime-dictionary DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES src/main/cpp/llm-ime-addon.conf DESTINATION "${FCITX_INSTALL_ADDONDIR}" RENAME llm-ime.conf)
 install(FILES src/main/cpp/llm-ime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod" RENAME llm-ime.conf)
 
@@ -98,11 +113,6 @@ enable_testing()
 add_executable(romaji-test src/test/cpp/romaji-test.cpp)
 target_include_directories(romaji-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 add_test(NAME romaji-test COMMAND romaji-test)
-
-# Tests that need no fcitx5: the bunsetsu that are learned
-add_executable(corrections-test src/test/cpp/corrections-test.cpp)
-target_include_directories(corrections-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
-add_test(NAME corrections-test COMMAND corrections-test)
 
 # Tests that need no fcitx5: the committed text that stands for the text before the cursor and that can be taken back
 add_executable(committed-text-test src/test/cpp/committed-text-test.cpp)
@@ -133,7 +143,8 @@ add_test(NAME key-table-test COMMAND key-table-test)
 add_executable(slm-ime-config-test src/test/cpp/slm-ime-config-test.cpp)
 target_include_directories(slm-ime-config-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
 target_link_libraries(slm-ime-config-test PRIVATE Fcitx5::Core)
-target_compile_definitions(slm-ime-config-test PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime" SLM_IME_KEYS_PATH="slm-ime-keys")
+target_compile_definitions(slm-ime-config-test PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime" SLM_IME_KEYS_PATH="slm-ime-keys"
+                                                      SLM_IME_DICTIONARY_PATH="slm-ime-dictionary")
 add_test(NAME slm-ime-config-test COMMAND slm-ime-config-test)
 
 # Turning the IME off commits the reading shown: a fcitx5 instance with its test frontend and test keyboard runs the
@@ -147,11 +158,18 @@ target_compile_definitions(switch-commit-test PRIVATE TEST_BINARY_DIR="${CMAKE_B
 add_dependencies(switch-commit-test llm-ime)
 add_test(NAME switch-commit-test COMMAND switch-commit-test)
 
-# The conversion without the model: readings, history, substitution, the ends put back, Anthy (the tests of the
-# Java conversion server of version 1)
+# The conversion without the model: readings, the ends put back, Anthy (tests of the Java conversion server of
+# version 1)
 add_executable(conversion-test src/test/cpp/conversion-test.cpp)
 target_link_libraries(conversion-test PRIVATE slm-ime-conversion)
 add_test(NAME conversion-test COMMAND conversion-test)
+add_executable(dictionary-window-test src/test/cpp/dictionary-window-test.cpp)
+target_link_libraries(dictionary-window-test PRIVATE slm-ime-userdict)
+add_test(NAME dictionary-window-test COMMAND dictionary-window-test)
+add_executable(hints-test src/test/cpp/hints-test.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(hints-test PRIVATE slm-ime-conversion Threads::Threads)
+add_test(NAME hints-test COMMAND hints-test ${CMAKE_CURRENT_SOURCE_DIR}/src/test/cpp/data/hints)
 
 # A damaged weights file is refused, never read past its end (a tiny model is written by the test)
 add_executable(weights-test src/test/cpp/weights-test.cpp)
@@ -169,12 +187,11 @@ target_link_libraries(model-check PRIVATE slm-ime-model)
 add_test(NAME model-check COMMAND model-check)
 set_tests_properties(model-check PROPERTIES SKIP_RETURN_CODE 77)
 
-# The history of the user's choices turned off and on again, with the real model (skipped without SLM_IME_MODEL_DIR)
-add_executable(history-check src/test/cpp/history-check.cpp)
-target_include_directories(history-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
-target_link_libraries(history-check PRIVATE slm-ime-conversion)
-add_test(NAME history-check COMMAND history-check)
-set_tests_properties(history-check PROPERTIES SKIP_RETURN_CODE 77)
+# A file of earlier choices left by an older version changes nothing (a tiny model is written by the test)
+add_executable(history-unused-test src/test/cpp/history-unused-test.cpp src/main/cpp/local-conversion.cpp)
+target_include_directories(history-unused-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
+target_link_libraries(history-unused-test PRIVATE slm-ime-conversion Fcitx5::Utils)
+add_test(NAME history-unused-test COMMAND history-unused-test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 # Answers requests with the C++ conversion, to compare them with those of the server of version 1
 add_executable(conversion-dump src/test/cpp/conversion-dump.cpp)

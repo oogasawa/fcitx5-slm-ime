@@ -1,7 +1,6 @@
 #include "local-conversion.h"
 #include "char-kinds.h"
 #include "committed-text.h"
-#include "corrections.h"
 #include "live-conversion.h"
 #include "romaji.h"
 #include "slm-ime-config.h"
@@ -117,18 +116,7 @@ public:
         bool llmMode = false;
         std::string fullHiragana;
         std::string textBefore;
-        std::vector<Choice> offered;
         std::chrono::steady_clock::time_point at;  // when it was committed
-    };
-    // The bunsetsu of the last commit, sent to be learned only when the user goes on: a commit that is taken back,
-    // or erased with BackSpace right after it, was a mistake and is not learned.
-    struct PendingRecord {
-        bool valid = false;
-        std::string input;
-        std::string output;
-        std::vector<Choice> offered;
-        std::vector<Choice> committed;
-        size_t erased = 0;  // characters erased from its end since
     };
     // Romaji input buffer (user types ASCII, we convert to hiragana)
     fcitx::InputBuffer buffer_{
@@ -147,14 +135,10 @@ public:
     std::string fullHiragana_;
     // Text before the cursor when the conversion started (sent with every request of this conversion)
     std::string textBefore_;
-    // What the server offered when the conversion started: each bunsetsu with its first candidate
-    std::vector<Choice> offered_;
     // The text committed in this input context (the last characters). It stands for the text before the cursor
     // when the application does not tell it, and Ctrl+Shift+Insert takes the last commit back from its end.
     std::string committed_;
     LastCommit lastCommit_;
-    PendingRecord pendingRecord_;
-
     // Live conversion: the conversion of the start of the reading, shown in its place; how long the reading was when
     // it was last asked for, and what it was; whether an answer is still to come
     LiveConversion live_;
@@ -186,8 +170,8 @@ public:
         json request;
     };
 
-    // What a key may change before it finds that it needs the model, put back when it waits. The committed text,
-    // the last commit and what is to be learned are not in it: they change only after the model has answered.
+    // What a key may change before it finds that it needs the model, put back when it waits. The committed text and
+    // the last commit are not in it: they change only after the model has answered.
     struct Conversion {
         std::string input;
         size_t cursor;
@@ -198,7 +182,6 @@ public:
         bool llmMode;
         std::string fullHiragana;
         std::string textBefore;
-        std::vector<Choice> offered;
     };
 private:
 
@@ -229,9 +212,6 @@ private:
     std::mutex backgroundMutex_;
     std::condition_variable backgroundDone_;
     int backgroundRunning_ = 0;  // work running on other threads (runInBackground)
-    std::mutex learnMutex_;
-    std::deque<json> toLearn_;  // choices to be learned, in the order they were made
-    bool learning_ = false;     // a thread takes them now
 public:
     // Registers the per-input-context state, attaches the event dispatcher, watches the cursor and loads the
     // configuration
@@ -252,8 +232,6 @@ public:
         std::unique_lock<std::mutex> lock(backgroundMutex_);
         backgroundDone_.wait(lock, [this] { return backgroundRunning_ == 0; });
     }
-    // Whether the conversion uses the choices of the user and learns new ones: the option of the configuration.
-    void applyHistory() { conversion_.setHistoryUsed(*config_.history); }
 
     // The answer of the model to a request made while handling a key: the answer already fetched for this key,
     // or Waiting thrown to fetch it on another thread. A failed request throws std::runtime_error, as post() does.
@@ -276,7 +254,7 @@ public:
     static Conversion conversionOf(LlmImeState *state) {
         return {state->buffer_.userInput(), state->buffer_.cursor(), state->segments_, state->activeSegment_,
                 state->converting_, state->conversionId_, state->llmMode_, state->fullHiragana_,
-                state->textBefore_, state->offered_};
+                state->textBefore_};
     }
 
     // Switching to another input method (the trigger key turning the IME off, among others) commits what is shown,
@@ -306,9 +284,8 @@ public:
         if (!event.isRelease()) {
             auto key = event.key();
             if (is(key, Action::TakeBack)) {
-                if (state->lastCommit_.valid && !state->converting_ &&
-                    state->buffer_.size() == 0 && takeBackLastCommit(ic, state)) {
-                    state->pendingRecord_.valid = false;
+                if (state->lastCommit_.valid && !state->converting_ && state->buffer_.size() == 0) {
+                    takeBackLastCommit(ic, state);
                 }
                 state->lastCommit_.valid = false;
                 event.filterAndAccept();
@@ -321,12 +298,6 @@ public:
             }
             if (!key.isModifier()) {
                 state->lastCommit_.valid = false;
-                if (key.check(Key(FcitxKey_BackSpace)) && state->pendingRecord_.valid && !state->converting_ &&
-                    state->buffer_.size() == 0) {
-                    state->pendingRecord_.erased++;
-                } else {
-                    sendRecord(ic, state);
-                }
             }
         }
 
@@ -379,7 +350,6 @@ public:
             return false;
         }
     }
-
     // The model never runs on this thread, which handles the keys of every application: a key that needs an answer
     // of the model waits for it, and the keys typed meanwhile wait behind it (see handleOrWait).
     void keyEvent(const InputMethodEntry & /*entry*/, KeyEvent &event) override {
@@ -407,10 +377,11 @@ public:
             takeKeysOf(*config_.profile);
         }
         applyKeys();
-        applyHistory();
+        // Also what the user dictionary editor asks for through ReloadAddonConfig after saving
+        conversion_.reloadHints();
     }
 
-    // Gives up the waiting keys, clears the reading and the conversion, and sends the pending record
+    // Gives up the waiting keys, clears the reading and the conversion
     void reset(const InputMethodEntry & /*entry*/,
                InputContextEvent &event) override {
         auto *ic = event.inputContext();
@@ -422,7 +393,6 @@ public:
         state->answers_.clear();
         resetState(ic, state);
         state->lastCommit_.valid = false;
-        sendRecord(ic, state);
     }
 
     // Puts back the copy of the state made by conversionOf
@@ -437,7 +407,6 @@ public:
         state->llmMode_ = c.llmMode;
         state->fullHiragana_ = std::move(c.fullHiragana);
         state->textBefore_ = std::move(c.textBefore);
-        state->offered_ = std::move(c.offered);
     }
 
     // Handles the keys that waited, in order, until one of them waits again. A key the engine does not take goes to
@@ -471,7 +440,6 @@ public:
         }
         safeSaveAsIni(config_, kConfigFile);
         applyKeys();
-        applyHistory();
     }
     // Puts the keys of `profile` into the list of keys of the configuration
     void takeKeysOf(KeyProfile profile) { configTakeKeysOf(config_, profile); }
@@ -573,27 +541,17 @@ private:
         return std::min(i, s.size());
     }
 
-    // Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, records the choices
-    // to be learned, remembers the text as committed, and clears the state
+    // Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, remembers the text as
+    // committed, and clears the state
     void commitConversion(InputContext *ic, LlmImeState *state) {
-        std::string hiragana = state->fullHiragana_;
         std::string result;
         for (auto &seg : state->segments_) {
             result += seg.candidates[seg.selectedIndex];
         }
         state->lastCommit_ = {true, result, state->segments_, state->activeSegment_, state->llmMode_,
-                              state->fullHiragana_, state->textBefore_, state->offered_,
+                              state->fullHiragana_, state->textBefore_,
                               std::chrono::steady_clock::now()};
         ic->commitString(result);
-
-        sendRecord(ic, state);
-        if (!isPrivate(ic)) {
-            std::vector<Choice> committed;
-            for (auto &seg : state->segments_) {
-                committed.push_back({seg.reading, seg.candidates[seg.selectedIndex]});
-            }
-            state->pendingRecord_ = {true, hiragana, result, state->offered_, std::move(committed), 0};
-        }
 
         rememberCommitted(ic, state, result);
 
@@ -946,8 +904,8 @@ private:
         return ch > 0 && ch < 128;
     }
 
-    // A password field, or a field the application marks as sensitive: what is typed there is not learned, not kept
-    // as the text before the cursor, and not read from the application.
+    // A password field, or a field the application marks as sensitive: what is typed there is not kept as the text
+    // before the cursor, and not read from the application.
     static bool isPrivate(InputContext *ic) {
         return ic->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive);
     }
@@ -963,36 +921,6 @@ private:
         return std::nullopt;
     }
 
-    // Has the choices learned on another thread: learning writes the history file, which may wait for the disk. One
-    // thread at a time takes them in the order they were made, because the order decides which choice wins a tie.
-    void learnInBackground(json request) {
-        std::lock_guard<std::mutex> lock(learnMutex_);
-        toLearn_.push_back(std::move(request));
-        if (learning_) {
-            return;
-        }
-        learning_ = true;
-        runInBackground([this]() {
-            for (;;) {
-                json request;
-                {
-                    std::lock_guard<std::mutex> lock(learnMutex_);
-                    if (toLearn_.empty()) {
-                        learning_ = false;
-                        return;
-                    }
-                    request = std::move(toLearn_.front());
-                    toLearn_.pop_front();
-                }
-                try {
-                    conversion_.post("/api/record", request);
-                } catch (...) {
-                    // Ignore record failures
-                }
-            }
-        });
-    }
-
     // Back from the candidates of one kanji to all of them, with the selection there before
     static void leaveSingleKanji(Segment &seg) {
         seg.candidates = std::move(seg.allCandidates);
@@ -1006,16 +934,6 @@ private:
     // the one the user saw). The model's conversion of the whole reading (llmMode_) has only the model's candidates.
     static bool listShown(const LlmImeState *state) {
         return state->llmMode_ || state->segments_[state->activeSegment_].llmFetched;
-    }
-
-    // Text of ASCII or full-width ASCII only
-    static bool onlyLetters(const std::string &text) {
-        for (char32_t c : llmime::conversion::toU32(text)) {
-            if (!((c > 0x20 && c < 0x7F) || (c >= 0xFF01 && c <= 0xFF5E) || c == U' ' || c == 0x3000)) {
-                return false;
-            }
-        }
-        return !text.empty();
     }
 
     // Fetches the candidates of the active bunsetsu in the background, so that the first Space finds them in order.
@@ -1079,7 +997,6 @@ private:
     // conversion started with plus what was chosen up to and including segment 'idx'. After a border was moved
     // the segments behind it begin where the user put the border, often inside a word, and the model converts
     // them better as one stretch of reading, which it cuts into bunsetsu itself, than one segment at a time.
-    // The segments made here are the server's offer, not the user's choice, so they are added to offered_.
     void reconvertRest(LlmImeState *state, int idx) {
         if (idx + 1 >= (int)state->segments_.size()) return;
         std::string rest;
@@ -1122,7 +1039,6 @@ private:
 
             state->segments_.erase(state->segments_.begin() + idx + 1, state->segments_.end());
             for (auto &s : fresh) {
-                state->offered_.push_back({s.reading, s.candidates.front()});
                 state->segments_.push_back(std::move(s));
             }
         } catch (const std::exception &) {
@@ -1172,14 +1088,6 @@ private:
             return;
         }
         state->committed_ = appendCommitted(state->committed_, text, kCommittedChars);
-    }
-
-    // Remember what the server offered, to tell at commit time which bunsetsu the user changed.
-    void rememberOffered(LlmImeState *state) {
-        state->offered_.clear();
-        for (auto &seg : state->segments_) {
-            state->offered_.push_back({seg.reading, seg.candidates.front()});
-        }
     }
 
     // Asks the server, on another thread, for the conversion of the reading once it is long enough, or when it ends
@@ -1273,7 +1181,6 @@ private:
         state->converting_ = false;
         state->llmMode_ = false;
         state->fullHiragana_.clear();
-        state->offered_.clear();
         state->live_ = {};
         state->liveAskedAt_ = 0;
         state->liveAskedFor_.clear();
@@ -1354,43 +1261,6 @@ private:
         }).detach();
     }
 
-    // Sends what the user changed in the last commit to be learned, leaving out the bunsetsu erased since.
-    // "corrections" lists the segments the user changed: a candidate other than the first was taken, or a border
-    // between segments was moved (the first candidate of the new reading is then taken as it is). The reading itself
-    // may be what the user took (the result equals the hiragana): that is a change as well, so the result is not
-    // compared with the reading. "turnedDown" is the text offered for the same reading, so that an earlier choice
-    // put into it and taken out by the user is forgotten.
-    void sendRecord(InputContext *ic, LlmImeState *state) {
-        LlmImeState::PendingRecord pending = std::move(state->pendingRecord_);
-        state->pendingRecord_ = {};
-        if (!pending.valid || isPrivate(ic) || !*config_.history) {
-            return;
-        }
-        try {
-            std::vector<Choice> committed;
-            for (auto &c : notErased(pending.committed, pending.erased)) {
-                // Letters put in with F9 or F10 are not learned: the next time the reading should be converted
-                if (!onlyLetters(c.text)) {
-                    committed.push_back(c);
-                }
-            }
-            json corrections = json::array();
-            for (auto &changed : changedChoices(pending.offered, committed)) {
-                json correction = {{"reading", changed.reading}, {"chosen", changed.text}};
-                std::string down = turnedDown(pending.offered, changed);
-                if (!down.empty()) {
-                    correction["turnedDown"] = down;
-                }
-                corrections.push_back(correction);
-            }
-            if (!corrections.empty()) {
-                learnInBackground({{"input", pending.input}, {"output", pending.output}, {"corrections", corrections}});
-            }
-        } catch (...) {
-            // Ignore record failures
-        }
-    }
-
     // What the reading is shown as: with the live conversion of its start when the cursor is at its end (a cursor
     // inside it edits the kana, which are then shown)
     std::string shownReading(LlmImeState *state) const {
@@ -1467,7 +1337,6 @@ private:
                 state->segments_.push_back(std::move(s));
             }
 
-            rememberOffered(state);
             updateConversionDisplay(ic, state);
             prefetchCandidates(ic, state);
         } catch (const std::exception &e) {
@@ -1492,7 +1361,6 @@ private:
         state->converting_ = true;
         state->conversionId_++;
         state->llmMode_ = false;
-        rememberOffered(state);
         applyKind(state, 0, kind);
         updateConversionDisplay(ic, state);
         prefetchCandidates(ic, state);
@@ -1547,7 +1415,6 @@ private:
             s.candidates.push_back(hiragana);
             state->segments_.push_back(std::move(s));
 
-            rememberOffered(state);
             updateConversionDisplay(ic, state);
         } catch (const std::exception &) {
             // On error, fall back to the segment conversion (/api/segment-convert)
@@ -1582,7 +1449,6 @@ private:
         state->llmMode_ = last.llmMode;
         state->fullHiragana_ = std::move(last.fullHiragana);
         state->textBefore_ = std::move(last.textBefore);
-        state->offered_ = std::move(last.offered);
         state->converting_ = true;
         updateConversionDisplay(ic, state);
         return true;
@@ -1711,7 +1577,6 @@ private:
                 // The text committed here is no longer what is before the cursor of the next field
                 ic->propertyFor(&factory_)->committed_ = committedAfterFocusOut(ic->propertyFor(&factory_)->committed_);
                 ic->propertyFor(&factory_)->lastCommit_.valid = false;
-                sendRecord(ic, ic->propertyFor(&factory_));
             }));
         eventHandlers_.push_back(instance->watchEvent(
             EventType::InputContextCursorRectChanged, EventWatcherPhase::Default, [this](Event &event) {
@@ -1737,4 +1602,5 @@ public:
 } // namespace
 
 FCITX_ADDON_FACTORY(LlmImeEngineFactory)
+
 

@@ -1,12 +1,11 @@
 #include "conversion/converter.h"
 
-#include "conversion/history-substitution.h"
+#include "conversion/hint-substitution.h"
 #include "conversion/reading-aligner.h"
 #include "conversion/text.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <numeric>
 
 namespace llmime::conversion {
@@ -28,6 +27,7 @@ constexpr size_t kLongestPiece = 64;
 // A piece is cut after a punctuation mark when there is one in the last characters it may take.
 constexpr size_t kLookBackForPunctuation = 32;
 
+// The parts one after the other.
 std::u32string joined(const std::vector<std::u32string> &parts) {
     std::u32string all;
     for (const auto &p : parts) {
@@ -52,6 +52,7 @@ size_t pieceEnd(const std::u32string &reading, size_t start) {
     return end;
 }
 
+// The strings as a JSON array of UTF-8 strings.
 nlohmann::json strings(const std::vector<std::u32string> &values) {
     nlohmann::json array = nlohmann::json::array();
     for (const auto &v : values) {
@@ -60,11 +61,13 @@ nlohmann::json strings(const std::vector<std::u32string> &values) {
     return array;
 }
 
+// The string member `name` of a request as UTF-32; empty when there is none.
 std::u32string text(const nlohmann::json &object, const char *name) {
     auto it = object.find(name);
     return it != object.end() && it->is_string() ? toU32(it->get<std::string>()) : std::u32string();
 }
 
+// Whether every character of `text` is Japanese: kana, kanji, the Japanese punctuation and half-width katakana.
 bool onlyJapanese(const std::u32string &text) {
     static const std::u32string extra = U"ー々、。！？「」『』（）…・";
     for (char32_t c : text) {
@@ -78,6 +81,7 @@ bool onlyJapanese(const std::u32string &text) {
     return true;
 }
 
+// How many candidates a request asks for ("n"): at least kAtLeastCandidates.
 size_t wanted(const nlohmann::json &request) {
     auto it = request.find("n");
     size_t asked = it != request.end() && it->is_number_integer() && it->get<long>() > 0
@@ -88,13 +92,13 @@ size_t wanted(const nlohmann::json &request) {
 } // namespace
 
 Converter::Converter(const ConverterSettings &settings, std::unique_ptr<CandidateSource> source)
-    : settings_(settings),
-      tokenizer_(settings.tokenizerPath),
+    : hints_(settings.hintsPath, settings.mostHints),
       model_(settings.weightsPath),
-      history_(settings.historyPath.empty() ? UserHistory() : UserHistory(settings.historyPath)),
-      historyUsed_(settings.historyUsed),
+      settings_(settings),
       source_(std::move(source)),
-      barId_(tokenizer_.idOf(U'|')) {}
+      tokenizer_(settings.tokenizerPath) {
+    barId_ = tokenizer_.idOf(U'|');
+}
 
 std::u32string covered(const std::u32string &reading, const std::u32string &answer) {
     if (answer.empty() || reading.size() < 2) {
@@ -139,45 +143,27 @@ std::vector<std::u32string> Converter::modelSegments(const std::u32string &input
     return segments;
 }
 
-void Converter::record(const std::u32string &reading, const std::u32string &chosen,
-                       const std::u32string &turnedDown) {
-    if (!historyUsed_) {
-        return;
-    }
-    if (!turnedDown.empty()) {
-        auto preferred = history_.preferred(reading);
-        if (preferred && *preferred == turnedDown) {
-            history_.forget(reading, turnedDown);
-        }
-        // A choice put in for a stretch of the reading (要るの in 要るのかな) that the user's text does not keep
-        for (const auto &m : history_.matchesIn(reading, kShortestHistoryReading)) {
-            if (m.end - m.start < reading.size() && turnedDown.find(m.chosen) != std::u32string::npos &&
-                chosen.find(m.chosen) == std::u32string::npos) {
-                history_.forget(reading.substr(m.start, m.end - m.start), m.chosen);
-            }
-        }
-    }
-    if (!history_.learn(reading, chosen)) {
-        std::fprintf(stderr, "slm-ime: the history file could not be written; the choice is kept until exit\n");
-    }
-}
-
-std::vector<int> Converter::sourceIds(const std::u32string &input, const std::u32string &context) const {
-    // As many characters before the cursor as the model was trained to read (in the header of its weights).
+std::vector<int> Converter::sourceIds(const std::u32string &input, const std::u32string &context,
+                                      std::vector<Hint> *hints) const {
+    // As many characters before the cursor as the model was trained to read (in the header of its weights), and no
+    // more characters in all than the longest source it was trained with (its positions are that many and 4 more).
     const size_t contextChars = static_cast<size_t>(model_.config().contextChars);
-    std::u32string tail = context.size() > contextChars ? context.substr(context.size() - contextChars) : context;
-    std::vector<int> ids = tokenizer_.encode(tail);
-    ids.push_back(Tokenizer::kSep);
-    for (int id : tokenizer_.encode(input)) {
-        ids.push_back(id);
+    const size_t longest = static_cast<size_t>(std::max(model_.config().maxLen - 4, 1));
+    std::vector<Hint> found = hints_.of(input);
+    std::vector<int> ids;
+    for (char32_t c : hintedSource(context, input, contextChars, found, longest)) {
+        ids.push_back(c == U'\x1f' ? Tokenizer::kSep : tokenizer_.idOf(c));
     }
     ids.push_back(model::Transformer::kEos);
+    if (hints != nullptr) {
+        *hints = std::move(found);
+    }
     return ids;
 }
 
 std::u32string Converter::translate(const std::u32string &input, const std::u32string &context) const {
     if (input.size() <= kLongestPiece) {
-        return answerOf(sourceIds(input, context), input);
+        return run(input, context);
     }
     // A long reading in pieces, each after the text before it and the conversion of the pieces before it
     std::u32string answer;
@@ -185,7 +171,7 @@ std::u32string Converter::translate(const std::u32string &input, const std::u32s
     for (size_t start = 0; start < input.size();) {
         size_t end = pieceEnd(input, start);
         std::u32string piece = input.substr(start, end - start);
-        std::u32string converted = covered(piece, answerOf(sourceIds(piece, before), piece));
+        std::u32string converted = covered(piece, run(piece, before));
         if (!answer.empty() && !converted.empty()) {
             answer.push_back(U'|');
         }
@@ -205,33 +191,32 @@ std::u32string Converter::translate(const model::Transformer::Memory &memory, co
     return tokenizer_.decode(model_.greedy(memory, readingLen, barId_));
 }
 
-std::u32string Converter::answerOf(const std::vector<int> &ids, const std::u32string &input,
-                                   const model::Transformer::Memory *memory) const {
-    return recent_.answer(ids, static_cast<int>(input.size()), [&] {
-        return memory != nullptr ? translate(*memory, input) : translate(*model_.encode(ids), input);
-    });
-}
-
 std::u32string Converter::convert(const std::u32string &input, const std::u32string &context) {
-    return joined(substituteHistory(input, modelSegments(input, translate(input, context)), historyInUse()).texts);
+    return joined(modelSegments(input, translate(input, context)));
 }
 
-std::vector<std::u32string> Converter::withAlternatives(const std::u32string &own, const std::u32string &original,
-                                                        const std::u32string &reading,
-                                                        const model::Transformer::Memory *memory, size_t wanted) {
-    std::vector<std::u32string> first;
-    auto addFirst = [&first](const std::u32string &t) {
-        if (std::find(first.begin(), first.end(), t) == first.end()) {
-            first.push_back(t);
-        }
-    };
-    if (historyUsed_) {
-        if (auto preferred = history_.preferred(reading)) {
-            addFirst(*preferred);
-        }
+std::u32string Converter::run(const std::u32string &input, const std::u32string &context,
+                              std::shared_ptr<const model::Transformer::Memory> *memory) const {
+    std::vector<Hint> hints;
+    std::vector<int> ids = sourceIds(input, context, &hints);
+    std::shared_ptr<const model::Transformer::Memory> encoded;
+    if (memory != nullptr) {
+        encoded = model_.encode(ids);
+        *memory = encoded;
     }
-    addFirst(own);
-    addFirst(original);
+    std::u32string decoded = recent_.answer(ids, static_cast<int>(input.size()), [&] {
+        if (!encoded) {
+            encoded = model_.encode(ids);
+        }
+        return translate(*encoded, input);
+    });
+    // The words the model could not copy from its hints are put in by rule
+    return substituteHints(input, decoded, hints);
+}
+
+std::vector<std::u32string> Converter::withAlternatives(const std::u32string &own, const std::u32string &reading,
+                                                        const model::Transformer::Memory *memory, size_t wanted) {
+    std::vector<std::u32string> first = {own};
     std::vector<std::u32string> others;
     if (source_) {
         for (auto &candidate : source_->candidates(reading, wanted)) {
@@ -274,27 +259,24 @@ std::vector<std::u32string> Converter::segmentCandidates(const std::u32string &i
     std::shared_ptr<const model::Transformer::Memory> memory;
     std::u32string translated;
     if (input.size() <= kLongestPiece) {
-        std::vector<int> ids = sourceIds(input, context);
-        memory = model_.encode(ids);
-        translated = answerOf(ids, input, memory.get());
+        translated = run(input, context, &memory);
     } else {
         translated = translate(input, context);
     }
-    Substituted answer = substituteHistory(input, modelSegments(input, translated), historyInUse());
-    std::u32string own = joined(answer.texts);
+    std::u32string own = joined(modelSegments(input, translated));
     if (output != nullptr) {
         *output = own;
     }
-    return withAlternatives(own, joined(answer.originals), input, memory.get(), wanted);
+    return withAlternatives(own, input, memory.get(), wanted);
 }
 
 std::vector<Converter::Segment> Converter::segmentConvert(const std::u32string &input, const std::u32string &context,
                                                           size_t wanted) {
-    Substituted answer = substituteHistory(input, modelSegments(input, translate(input, context)), historyInUse());
+    std::vector<std::u32string> texts = modelSegments(input, translate(input, context));
+    std::vector<std::u32string> readings = alignReadings(input, texts);
     std::vector<Segment> segments;
-    for (size_t i = 0; i < answer.texts.size(); i++) {
-        segments.push_back({answer.readings[i], withAlternatives(answer.texts[i], answer.originals[i],
-                                                                 answer.readings[i], nullptr, wanted)});
+    for (size_t i = 0; i < texts.size(); i++) {
+        segments.push_back({readings[i], withAlternatives(texts[i], readings[i], nullptr, wanted)});
     }
     return segments;
 }
@@ -316,17 +298,6 @@ nlohmann::json Converter::post(const std::string &path, const nlohmann::json &re
     if (path == "/api/convert") {
         std::u32string output = convert(text(request, "input"), text(request, "context"));
         return {{"candidates", strings({output})}, {"output", toU8(output)}};
-    }
-    if (path == "/api/record") {
-        auto it = request.find("corrections");
-        if (it != request.end() && it->is_array()) {
-            for (const auto &correction : *it) {
-                if (correction.is_object()) {
-                    record(text(correction, "reading"), text(correction, "chosen"), text(correction, "turnedDown"));
-                }
-            }
-        }
-        return nlohmann::json::object();
     }
     return nlohmann::json::array();
 }

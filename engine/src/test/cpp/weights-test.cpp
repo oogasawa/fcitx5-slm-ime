@@ -59,7 +59,7 @@ static json tinyHeader(size_t *dataBytes) {
     return h;
 }
 
-// A number as export_weights.py writes it, little-endian on any machine.
+// A number as data-processing/src/main/python/export_weights.py writes it, little-endian on any machine.
 static void putLittleEndian(std::ofstream &out, uint32_t n) {
     char b[4] = {static_cast<char>(n & 0xFF), static_cast<char>((n >> 8) & 0xFF), static_cast<char>((n >> 16) & 0xFF),
                  static_cast<char>((n >> 24) & 0xFF)};
@@ -74,8 +74,8 @@ static void putLittleEndian64(std::ofstream &out, uint64_t n) {
 // The n-th float of the data: all different, so that a float read with its bytes in the wrong order is told.
 static float nth(size_t n) { return 0.01f + 0.0001f * static_cast<float>(n % 97); }
 
-// The safetensors file as export_weights.py writes it: the header padded with spaces so that the data starts at a multiple of
-// 64 bytes (`misalign` moves the start of the data by that many bytes).
+// The safetensors file as data-processing/src/main/python/export_weights.py writes it: the header padded with spaces
+// so that the data starts at a multiple of 64 bytes (`misalign` moves the start of the data by that many bytes).
 static void write(const json &header, size_t dataBytes, size_t misalign = 0) {
     std::string text = header.dump();
     text.append((64 - (8 + text.size()) % 64) % 64 + misalign, ' ');

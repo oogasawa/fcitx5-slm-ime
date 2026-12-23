@@ -34,7 +34,8 @@ static void putLittleEndian(std::ofstream &out, uint32_t n) {
     out.write(b, 4);
 }
 
-// A model with vocab 6, d_model 4, 2 heads, one layer each, d_ff 4, max_len 8, as export_weights.py writes it.
+// A model with vocab 6, d_model 4, 2 heads, one layer each, d_ff 4, max_len 8, as
+// data-processing/src/main/python/export_weights.py writes it.
 static void writeTinyModel() {
     json h;
     h["__metadata__"] = {{"vocab_size", "6"}, {"d_model", "4"}, {"nhead", "2"}, {"enc_layers", "1"},

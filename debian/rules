@@ -1,15 +1,16 @@
 #!/usr/bin/make -f
-# Inputs that are made before the package is built:
-#   MODEL_DIR   a directory with model.safetensors (data-processing/src/main/python/export_weights.py) and tokenizer.json
-MODEL_DIR ?= $(CURDIR)/model-release
+# Input that is made before the package is built:
+#   DATA_DIR   a directory with hard_words.tsv, the table of hard words that the dictionary editor shows
+#              (data-processing/src/main/python/prep/hard_words.py and prep/manbyo_words.py)
+# The conversion model is packaged separately: see packaging/model/.
+DATA_DIR ?= $(CURDIR)/data-release
 
 %:
 	dh $@ --buildsystem=cmake --sourcedirectory=engine
 
 override_dh_auto_install:
 	dh_auto_install --destdir=debian/fcitx5-slm-ime
-	install -D -m 644 $(MODEL_DIR)/model.safetensors debian/slm-ime-model/usr/share/slm-ime/model/model.safetensors
-	install -D -m 644 $(MODEL_DIR)/tokenizer.json debian/slm-ime-model/usr/share/slm-ime/model/tokenizer.json
+	install -D -m 644 $(DATA_DIR)/hard_words.tsv debian/fcitx5-slm-ime-data/usr/share/slm-ime/hard_words.tsv
 
 override_dh_builddeb:
 	dh_builddeb -- -Zzstd -z9

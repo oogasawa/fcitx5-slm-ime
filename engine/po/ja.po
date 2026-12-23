@@ -142,5 +142,78 @@ msgstr "変換中"
 msgid "In both"
 msgstr "どちらでも"
 
-msgid "Use my earlier choices and learn from new ones (off: stop learning)"
-msgstr "これまでの選択を使い、新しい選択からも学習する（オフ: 学習をやめる）"
+msgid "Edit the user dictionary (words given to the model)"
+msgstr "ユーザ辞書を編集する（モデルに渡す単語）"
+
+msgid "SLM IME user dictionary"
+msgstr "SLM IME ユーザ辞書"
+
+msgid "Search by reading or word"
+msgstr "読みまたは単語で絞り込む"
+
+msgid "Reading (hiragana)"
+msgstr "読み（ひらがな）"
+
+msgid "Word"
+msgstr "単語"
+
+msgid "Kind"
+msgstr "種類"
+
+msgid "Field"
+msgstr "分野"
+
+msgid "Add"
+msgstr "追加"
+
+msgid "Delete selected"
+msgstr "選択した行を削除"
+
+msgid "Import from the hard words..."
+msgstr "配布の難語表から取り込む..."
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Edit the words, then press Save."
+msgstr "単語を編集して「保存」を押してください。"
+
+msgid "Not saved: "
+msgstr "保存できませんでした: "
+
+msgid "Saved, but the engine was not told: "
+msgstr "保存しましたが、エンジンに伝えられませんでした: "
+
+msgid "Saved; the engine reads the words again."
+msgstr "保存しました。エンジンが単語を読み直します。"
+
+msgid "fcitx5 is not running; the engine reads the file when it starts next"
+msgstr "fcitx5 が動いていません。次に起動したときにエンジンがファイルを読みます"
+
+msgid "No hard words found in "
+msgstr "難語表が見つかりません: "
+
+msgid "Import from the hard words"
+msgstr "配布の難語表から取り込む"
+
+msgid "(all fields)"
+msgstr "（すべての分野）"
+
+msgid "Reading starts with"
+msgstr "読みの先頭"
+
+msgid "Only the first rows are shown; narrow the search."
+msgstr "先頭の行だけを表示しています。絞り込んでください。"
+
+msgid " words added; press Save to use them."
+msgstr " 語を追加しました。使うには「保存」を押してください。"
+
+msgid ""
+"Only words whose reading has at least %1 kana and whose word has at least %2 characters are given to the model as "
+"hints; other rows are shown in grey and ignored."
+msgstr ""
+"読みが %1 文字以上（かな）で、単語が %2 文字以上のものだけが、ヒントとしてモデルに渡されます。"
+"それ以外の行は灰色で表示され、使われません。"
+
+msgid "Not given to the model as a hint"
+msgstr "ヒントとしてモデルに渡されません"

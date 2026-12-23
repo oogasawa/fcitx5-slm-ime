@@ -40,7 +40,7 @@ SLM IME engine (llm-ime.so, loaded into the fcitx5 process)
     `-- converter (in the same process)
           |-- Transformer model   <- /usr/share/slm-ime/model (model.safetensors, tokenizer.json)
           |-- Anthy               dictionary candidates of a phrasal unit
-          `-- the user's choices  <-> ~/.local/share/slm-ime/user_history.tsv
+          `-- user dictionary     <- ~/.local/share/slm-ime/user_dictionary.tsv
     |
     v
 fcitx5 -> application: the preedit, the candidate window and the committed text
@@ -51,15 +51,41 @@ fcitx5 -> application: the preedit, the candidate window and the committed text
    fcitx5. If the application does not provide it, the engine takes the text the user committed before in the same
    input field. The engine gives the converter the reading and the last 100 characters of that text.
 3. The converter gives both to the model, and the model writes the kanji-kana text with `|` between the phrasal units
-   (bunsetsu). The converter finds the reading of each phrasal unit, and puts in the user's earlier choice where the
-   same reading was corrected before. It returns the phrasal units to the engine, which shows them.
+   (bunsetsu). The converter finds the reading of each phrasal unit and returns the phrasal units to the engine, which
+   shows them.
 4. When the user moves to a phrasal unit to change it, the engine asks the converter for its candidates. The
-   converter returns the user's earlier choice, the model's text, then the candidates of Anthy, which the model puts
-   in order after the text before the phrasal unit.
-5. When the user commits, the engine sends the text to the application through fcitx5. It records each phrasal unit
-   the user changed in `user_history.tsv`.
+   converter returns the model's text, then the candidates of Anthy, which the model puts in order after the text
+   before the phrasal unit.
+5. When the user commits, the engine sends the text to the application through fcitx5.
+
+While the user pauses or types a punctuation mark, a live conversion replaces the kana in the preedit. The last
+phrasal unit stays in kana unless the reading ends with a punctuation mark.
+
+## User dictionary
+
+Words that the user wants converted their way are added to the user dictionary with the editor `slm-ime-dictionary`,
+which the configuration starts. The words whose readings the typed reading holds are given to the model as hints, in
+front of the reading, and the model copies them; a word with a character the model cannot write is put in by rule
+after the conversion. A field gets its own words by its own entries, with no new training. The editor also shows a
+table of hard words (`/usr/share/slm-ime/hard_words.tsv`), from which the user takes words into the dictionary. The
+candidates chosen before are not recorded: picking another candidate changes that conversion only.
+
+## Models
+
+The model is a package of its own and can be exchanged. Both packages install `model.safetensors` and
+`tokenizer.json` in `/usr/share/slm-ime/model/`; one of them is installed at a time.
+
+| Package | Training text | Distribution |
+|---|---|---|
+| `fcitx5-slm-ime-model-wikipedia` | Japanese Wikipedia | official, installed by default |
+| `fcitx5-slm-ime-model-wikipedia-fineweb2` | Japanese Wikipedia and FineWeb-2 | unofficial, from GitHub Releases |
+
+A model package has a version of its own, apart from that of the program. See `MODEL_CARD.md`.
 
 ## Accuracy
+
+The figures of this section were measured with the model of version 2, trained on the Japanese Wikipedia and
+FineWeb-2. The two models of version 2.5 have not been measured in this way.
 
 Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts long readings
 with fewer errors, and the difference grows with the length of the reading: of readings of 60 characters or more, it
@@ -100,65 +126,57 @@ have to be aware of it. Choosing alternative kanji is the only job of Anthy: giv
 reliably returns the alternative kanji. It is simple and robust, and it has done its work for many years. There is
 nothing to improve by replacing something that already does its job this well, so this program does not reimplement
 it; it relies on it. The SLM decides the phrasal units and gives the first candidate; Anthy supplies the other
-candidates that the user steps through with the Space key. The order of the candidates for a phrasal unit is: what the
-user chose before for the same reading, the SLM's answer, and then Anthy's candidates, which the SLM puts in order by
+candidates that the user steps through with the Space key. The order of the candidates for a phrasal unit is: the
+SLM's answer, and then Anthy's candidates, which the SLM puts in order by
 how likely it finds each of them after the text before the phrasal unit. Because Anthy has a dictionary,
 it also reaches rare words, single kanji and proper nouns that a small model is weak at.
 
 ## Install with the Debian packages
 
 Built for Ubuntu 24.04 and Debian 13; the Ubuntu 24.04 package also installs on Ubuntu 26.04. The program consists
-of two Debian packages, each of which declares the packages that it
-needs:
+of three Debian packages:
 
-- `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, with the conversion
-- `slm-ime-model`, the weights and the tokenizer of the model
+- `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, with the conversion, and the dictionary editor
+- `fcitx5-slm-ime-data`, the table of hard words
+- `fcitx5-slm-ime-model-wikipedia`, the weights and the tokenizer of the model
 
-External components that the packages depend on, which `apt` installs:
-
-- `fcitx5`, the input method framework, with `fcitx5-data`, `fcitx5-modules` and the `libfcitx5` libraries
-- Anthy (`libanthy1t64`) with its dictionary (`anthy-common`)
-
-`apt` installs the declared packages by itself. But these two packages are on GitHub Releases and not in an `apt`
-repository, so `apt` can find `slm-ime-model` only if its file is named on the command line. The release has
-`fcitx5-slm-ime` for two distributions, Ubuntu 24.04 (`ubuntu24.04` in the file name) and Debian 13 (`deb13`), each for two CPU
-architectures, `amd64` and `arm64`, and one `slm-ime-model` for all of them. `dpkg --print-architecture` prints the
-architecture of the machine. Download the `fcitx5-slm-ime` file for the distribution and the architecture, and
-`slm-ime-model`, from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one directory and run this command in
-it (on Debian 13, `deb13` in place of `ubuntu24.04`):
+`apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). The three packages are on GitHub
+Releases and not in an `apt` repository, so all three files are named on the command line. The release has
+`fcitx5-slm-ime` for Ubuntu 24.04 (`ubuntu24.04` in the file name) and Debian 13 (`deb13`), each for `amd64` and
+`arm64` (`dpkg --print-architecture` prints the architecture of the machine); the other two packages are the same
+everywhere. Download the files from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one directory and run
+this command in it (on Debian 13, `deb13` in place of `ubuntu24.04`):
 
 ```bash
-sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb ./slm-ime-model_*_all.deb
+sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb ./fcitx5-slm-ime-data_*_all.deb \
+                 ./fcitx5-slm-ime-model-wikipedia_*_all.deb
 ```
 
 Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
 
-Upgrade from version 1: the same command removes `slm-ime-server`, the conversion server of version 1, which is no
-longer needed. The history of the choices (`~/.local/share/slm-ime/user_history.tsv`) stays. Restart fcitx5 after
-the upgrade, and log in again to stop the server of version 1 that may still be running.
+To use the other model, install its package over the installed one, and restart fcitx5:
+
+```bash
+sudo dpkg -i fcitx5-slm-ime-model-wikipedia-fineweb2_*_all.deb     # to the unofficial model
+sudo apt install ./fcitx5-slm-ime-model-wikipedia_*_all.deb        # back to the official model
+```
+
+Upgrade from an earlier version: the command above also removes `slm-ime-model`, the model package of version 2, and
+`slm-ime-server`, the conversion server of version 1. The file of earlier choices
+(`~/.local/share/slm-ime/user_history.tsv`) is left as it is and is not read. Restart fcitx5 after the upgrade.
 
 ## Install with the RPM packages
 
-Tested on Fedora 44. The program consists of two RPM packages, each of which declares the packages that it needs:
-
-- `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, with the conversion
-- `slm-ime-model`, the weights and the tokenizer of the model
-
-External components that the packages depend on, which `dnf` installs:
-
-- `fcitx5`, the input method framework
-- Anthy (`anthy-unicode`) with its dictionary
-
-The two packages are on GitHub Releases and not in a `dnf` repository, so both files are named on the command line.
-The release has `fcitx5-slm-ime` for `x86_64` and one `slm-ime-model` for every architecture. Download the two
-`.rpm` files from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one directory and run this command in
-it:
+Tested on Fedora 44. The packages are the same three: `fcitx5-slm-ime`, `fcitx5-slm-ime-data` and
+`fcitx5-slm-ime-model-wikipedia`. Download them from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one
+directory and run this command in it:
 
 ```bash
-sudo dnf install ./fcitx5-slm-ime-*.x86_64.rpm ./slm-ime-model-*.noarch.rpm
+sudo dnf install ./fcitx5-slm-ime-*.rpm
 ```
 
-Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
+With both model packages in the directory, name only one of them. Then restart fcitx5 and add `SLM IME` to the input
+methods with `fcitx5-configtool`. `sudo dnf swap` exchanges one model package for the other.
 
 ## Install from source
 
@@ -176,14 +194,10 @@ sudo cmake --install build
 ```
 
 Then put the model in `/usr/share/slm-ime/model` (or in the directory named by the environment variable
-`SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json` from the release, or made from a checkpoint
-as in "Export the model". Restart fcitx5 (`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`.
-
-```bash
-curl -LO https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.1.0/slm-ime-model-2.1.0.tar.gz
-sudo mkdir -p /usr/share/slm-ime/model
-sudo tar -xzf slm-ime-model-2.1.0.tar.gz -C /usr/share/slm-ime/model   # model.safetensors, tokenizer.json
-```
+`SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json`, taken out of a model package
+(`dpkg-deb -x PACKAGE.deb DIR`), or made from a checkpoint as in "Export the model". The table of hard words of the
+dictionary editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_WORDS`). Restart fcitx5
+(`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`.
 
 In a source install the engine is still named `llm-ime`, its former name.
 
@@ -333,21 +347,23 @@ with a library (DJL) that the distributions do not provide, so its package had t
 runtime of its own. Version 2 computes the same model inside the engine, in C++ with Eigen, which every distribution
 provides. The functions are the same.
 
-Versions 3 and 4 already exist and improve the conversion performance with dictionary hints. See the READMEs of the
-`3.x` and `4.x` branches for the details.
+
+Version 2.5 is version 2 with the user dictionary and the exchangeable model. The `4.x` branch, where these were
+developed, is kept as it was.
 
 ## License
 
 The source code is licensed under the Apache License 2.0 (see `LICENSE`).
 
-The training data (pairs of a reading and kanji-kana text) and the trained model are licensed under
-the Creative Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0,
-https://creativecommons.org/licenses/by-sa/4.0/). They are made from the text of the Japanese
-Wikipedia (https://ja.wikipedia.org/), which is licensed under CC BY-SA 4.0, and of the Japanese part of
-FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2), which is licensed under ODC-By 1.0. The readings
-and the phrasal unit (bunsetsu) boundaries were made by an LLM (Gemma 4, Apache License 2.0) and checked with
-KANJIDIC2 and JMdict (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi
-(SudachiDict, Apache License 2.0).
+The training data (pairs of a reading and kanji-kana text) and the trained models are licensed under the Creative
+Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0,
+https://creativecommons.org/licenses/by-sa/4.0/). They are made from the text of the Japanese Wikipedia
+(https://ja.wikipedia.org/, CC BY-SA 4.0) and, for `fcitx5-slm-ime-model-wikipedia-fineweb2`, also of the Japanese
+part of FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2, ODC-By 1.0). The readings and the phrasal
+unit (bunsetsu) boundaries were made by an LLM (Gemma 4, Apache License 2.0) and checked with KANJIDIC2 and JMdict
+(CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi (SudachiDict, Apache License
+2.0). The table of hard words is made from JMdict (CC BY-SA 4.0) and the Manbyo dictionary of NAIST (CC BY 4.0,
+https://sociocom.naist.jp/manbyou-dic/).
 
 Main dependencies of the engine: Eigen (MPL-2.0); nlohmann/json (MIT); Anthy (`libanthy`), LGPL-3 or later
 (part of its dictionary data is GPL-2); fcitx5 (LGPL-2.1 or later).
@@ -358,5 +374,5 @@ Main dependencies of the engine: Eigen (MPL-2.0); nlohmann/json (MIT); Anthy (`l
   which the words of the training data are taken.
 - [Training data](https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data): the pairs of a reading and
   kanji-kana text that trained the model.
-- [Trained model](https://github.com/oogasawa/fcitx5-slm-ime/releases): the model is published in the releases, as the
-  package `slm-ime-model`.
+- [Trained model](https://github.com/oogasawa/fcitx5-slm-ime/releases): the models are published in the releases, as the
+  packages `fcitx5-slm-ime-model-*`.

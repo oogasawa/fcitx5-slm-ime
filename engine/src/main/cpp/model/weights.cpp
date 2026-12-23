@@ -22,6 +22,7 @@ constexpr int kLargestDimension = 1 << 24;
 // The numbers of the file are little-endian, whatever machine wrote it.
 constexpr bool kTurnBytes = std::endian::native == std::endian::big;
 
+// The size `value` of the header, which must be positive and not above kLargestDimension; `what` names it.
 int dimension(const nlohmann::json &value, const char *what) {
     long long n = value.get<long long>();
     if (n <= 0 || n > kLargestDimension) {
@@ -49,6 +50,7 @@ int metadataDimension(const nlohmann::json &metadata, const char *key) {
     return dimension(nlohmann::json(n), key);
 }
 
+// The 8 bytes at `p` as a little-endian number.
 uint64_t littleEndian64(const char *p) {
     const auto *b = reinterpret_cast<const unsigned char *>(p);
     uint64_t n = 0;
@@ -76,6 +78,12 @@ Weights::Weights(const std::string &path) {
             munmap(mapped_, mappedSize_);
         }
         throw;
+    }
+}
+
+Weights::~Weights() {
+    if (mapped_ != nullptr) {
+        munmap(mapped_, mappedSize_);
     }
 }
 
@@ -184,12 +192,6 @@ void Weights::read(const std::string &path) {
             }
             turnBytes(const_cast<float *>(tensor.data), count);
         }
-    }
-}
-
-Weights::~Weights() {
-    if (mapped_ != nullptr) {
-        munmap(mapped_, mappedSize_);
     }
 }
 } // namespace llmime::model
