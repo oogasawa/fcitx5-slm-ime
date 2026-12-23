@@ -202,6 +202,30 @@ dictionary editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_
 
 In a source install the engine is still named `llm-ime`, its former name.
 
+## Make a release
+
+The release packages are made and checked by a program, `ReleaseMain` in `data-processing/plan`. It builds the
+engine from a git tag in a new container of each target (`ReleaseTarget`: Ubuntu 24.04 and Debian 13, each `amd64`
+and `arm64`, and Fedora 44), builds the model and data packages, installs the built files in new containers and types
+a reading into fcitx5, upgrades from the previous release, and swaps the two models. It stops at the first failed step.
+
+It runs on a machine with Java 25, git, `kubectl` (the `amd64` containers are pods) and `ssh` to the `arm64` machine,
+whose `docker` needs `sudo`: `SLM_IME_SUDO_PASSWORD_COMMAND` names a command that prints the password. Make the jar
+with `mvn package -pl data-processing/plan -am`. The tag is `v` followed by the version of `debian/changelog` and the
+Fedora spec, with `-` for `~`. The work directory needs `input/hard_words.tsv` and
+`input/{wikipedia,wikipedia-fineweb2}/{model.safetensors,tokenizer.json}`; their checksums are written in the code.
+
+```bash
+JAR=data-processing/plan/target/plan-2.5.0-SNAPSHOT-shaded.jar
+MAIN=com.github.oogasawa.slmime.dataprocessing.plan.release.ReleaseMain
+java -cp $JAR $MAIN build v2.5.0 WORK_DIR    # in the repository
+java -cp $JAR $MAIN publish WORK_DIR         # a draft on GitHub Releases, after the tag is pushed
+```
+
+`build` leaves the files to publish and `SHA256SUMS` in `WORK_DIR/out` and writes `WORK_DIR/release-report.tsv`.
+`publish` creates the draft only if the report has every check as succeeded and the files still have the reported
+checksums.
+
 ## Keys
 
 The keys are shown and changed in `fcitx5-configtool`: select SLM IME among the input methods and press the configure
