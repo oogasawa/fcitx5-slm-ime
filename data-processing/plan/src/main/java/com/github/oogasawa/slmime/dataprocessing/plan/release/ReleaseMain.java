@@ -51,8 +51,9 @@ public final class ReleaseMain {
     }
 
     /**
-     * Creates a draft release with the files of a build, only if the report has every check as succeeded and every
-     * file still has the reported checksum.
+     * Creates a draft release with the files of a build, only if the report has every check that the
+     * {@link ReleaseLine} of its tag requires as succeeded and every file still has the reported checksum. A release
+     * of 1.5 is not marked as the latest one.
      *
      * @param work   the work directory of the build
      * @param runner runs the {@code gh} command
@@ -90,37 +91,30 @@ public final class ReleaseMain {
                 files.add(file.toString());
             }
         }
-        for (String required : requiredChecks()) {
-            if (!passed.contains(required)) {
-                problems.add("missing check: " + required);
-            }
-        }
-        /* an engine package per target, two models twice, the data package twice */
-        int expected = ReleaseTarget.values().length + 6;
-        if (files.size() != expected) {
-            problems.add("the report has " + files.size() + " files, expected " + expected);
-        }
         if (tag == null) {
             problems.add("the report names no tag");
+        } else {
+            ReleaseLine line = ReleaseLine.of(tag);
+            for (String required : line.requiredChecks()) {
+                if (!passed.contains(required)) {
+                    problems.add("missing check: " + required);
+                }
+            }
+            if (files.size() != line.expectedFiles()) {
+                problems.add("the report has " + files.size() + " files, expected " + line.expectedFiles());
+            }
         }
         if (!problems.isEmpty()) {
             throw new IllegalStateException("not publishing:\n" + String.join("\n", problems));
         }
         List<String> command = new ArrayList<>(List.of("gh", "release", "create", tag, "--draft", "--verify-tag",
                 "--title", tag, "--notes", "Packages built and checked by the release program."));
+        if (ReleaseLine.of(tag) == ReleaseLine.VERSION_1_5) {
+            command.add("--latest=false");
+        }
         command.addAll(files);
         command.add(work.resolve("out").resolve("SHA256SUMS").toString());
         runner.accept(command);
-    }
-
-    static List<String> requiredChecks() {
-        List<String> checks = new ArrayList<>(List.of("packages model-deb", "packages model-rpm"));
-        for (ReleaseTarget target : ReleaseTarget.values()) {
-            for (String check : List.of("build", "install", "typing", "upgrade", "swap")) {
-                checks.add(target.id() + " " + check);
-            }
-        }
-        return checks;
     }
 
     private static void run(List<String> command) {

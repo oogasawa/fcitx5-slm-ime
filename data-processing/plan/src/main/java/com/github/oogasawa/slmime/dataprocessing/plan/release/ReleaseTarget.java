@@ -132,6 +132,11 @@ public enum ReleaseTarget {
         return image;
     }
 
+    /** The architecture as Debian names it. */
+    public String arch() {
+        return machine.equals("aarch64") ? "arm64" : "amd64";
+    }
+
     public Asset previousEngine() {
         return previousEngine;
     }

@@ -38,7 +38,11 @@ import java.util.stream.Stream;
  * {@link #step6()} writes the report that the {@code publish} command reads.
  *
  * <p>The work directory holds {@code input/} (given: {@code hard_words.tsv} and
- * {@code <model>/{model.safetensors,tokenizer.json}}), {@code out/} (the files to publish) and {@code log/}.
+ * {@code <model>/{<weights>,tokenizer.json}}), {@code out/} (the files to publish) and {@code log/}.
+ *
+ * <p>The tag chooses the {@link ReleaseLine}. A build of 1.5 takes the packaging of the model packages and the typing
+ * program from the {@code HEAD} of the repository (the {@code 1.x} branch has neither), and needs the packages of 2.5
+ * for Debian 13 amd64 in {@code input/version2.5/} to check the move from 1.5 to 2.5.
  */
 public class Release implements AutoCloseable {
 
@@ -83,20 +87,35 @@ public class Release implements AutoCloseable {
 
     private static final Logger LOG = Logger.getLogger(Release.class.getName());
 
-    private static final String PREVIOUS_URL = "https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.1.0/";
+    /* GraalVM CE, the JDK that the 1.5 server is built with and whose runtime its package carries */
+    private static final String JDK_URL =
+            "https://github.com/graalvm/graalvm-ce-builds/releases/download/jdk-25.0.2/";
+
+    private static final ReleaseTarget.Asset JDK_AMD64 = new ReleaseTarget.Asset(
+            "graalvm-community-jdk-25.0.2_linux-x64_bin.tar.gz",
+            "e0be791c8fda4d03b6b0a0cb824fef3149736170057b3a515252b44419606af0");
+
+    private static final ReleaseTarget.Asset JDK_ARM64 = new ReleaseTarget.Asset(
+            "graalvm-community-jdk-25.0.2_linux-aarch64_bin.tar.gz",
+            "b4580d9f223d0a4b3a1757e58b18ff4c1db950e67e105fc5cb741457d2384a71");
 
     private static final List<String> MODELS = List.of("standard", "extended");
 
+    /* the checksums of all inputs; an empty one is of a file that is not made yet, and a build that needs it stops */
     private static final Map<String, String> INPUT_SHA256 = Map.of(
             "hard_words.tsv", "2c73976e1fab76b4e953a8ecce43aa1cdf49d91d3fcd9aa55af369d685e58e44",
+            "standard/model.pt", "",
             "standard/model.safetensors", "a7ad35c0e6ccb9757cddeb8f21bfd1b050929f2e1c111a345c60f864cf822c6f",
             "standard/tokenizer.json", "38456e4c648264aad9e9aa26794dfc2273bb877efe9f38a5771f44e1c62b6981",
+            "extended/model.pt", "",
             "extended/model.safetensors", "f989bd2c6e85b3ae2a40234b07275b9f27f2f3654c6416950cd5445a5a245cae",
             "extended/tokenizer.json", "d86e3b3786b9732245f582fd67f3d54757751ae94865f7155f6da5729ee6cfaa");
 
     private final Path repo;
 
     private final String tag;
+
+    private final ReleaseLine line;
 
     private final Path work;
 
@@ -111,20 +130,63 @@ public class Release implements AutoCloseable {
     public Release(Path repo, String tag, Path work) {
         this.repo = repo.toAbsolutePath();
         this.tag = tag;
+        this.line = ReleaseLine.of(tag);
         this.work = work.toAbsolutePath();
         try {
             Files.createDirectories(this.work.resolve("out"));
             Files.createDirectories(this.work.resolve("log"));
             Files.createDirectories(this.work.resolve("typing"));
             Files.createDirectories(this.work.resolve("previous"));
+            Files.createDirectories(this.work.resolve("jdk"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     /**
+     * Checks that every input of a line has a checksum to be compared with.
+     *
+     * @throws IllegalStateException naming the inputs whose checksum is not known yet
+     */
+    static void checkKnownChecksums(ReleaseLine line) {
+        List<String> unknown = inputNames(line).stream().filter(n -> INPUT_SHA256.getOrDefault(n, "").isEmpty())
+                .toList();
+        if (!unknown.isEmpty()) {
+            throw new IllegalStateException("the sha256 of " + String.join(" and ", unknown)
+                    + " is not known yet: write it in Release.INPUT_SHA256");
+        }
+    }
+
+    /**
+     * Returns the packages of 2.5 for Debian 13 amd64 that the move from 1.5 is checked with: engine, data and the
+     * standard model.
+     *
+     * @param directory {@code input/version2.5} of the work directory
+     * @throws IllegalStateException if one of them is not there
+     */
+    static List<Path> checkSwitchPackages(Path directory) {
+        List<Path> found = new ArrayList<>();
+        for (String pattern : List.of("fcitx5-slm-ime_2\\..*\\.deb13_amd64\\.deb",
+                "fcitx5-slm-ime-data_2\\..*_all\\.deb", "fcitx5-slm-ime-model_.*_all\\.deb")) {
+            try (Stream<Path> files = Files.isDirectory(directory) ? Files.list(directory) : Stream.empty()) {
+                List<Path> matches = files.filter(f -> f.getFileName().toString().matches(pattern)).toList();
+                if (matches.size() != 1) {
+                    throw new IllegalStateException("the check of the move to 2.5 needs one file matching " + pattern
+                            + " in " + directory + ", found " + matches.size()
+                            + ": build 2.5 first and copy its packages there");
+                }
+                found.add(matches.get(0));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return found;
+    }
+
+    /**
      * Checks that the tag, the Debian changelog and the Fedora spec name one version.
      *
+     * @param spec the Fedora spec, or {@code null} for a line without RPM packages
      * @return the version as the packages write it ({@code -} of the tag is {@code ~})
      * @throws IllegalStateException if they differ
      */
@@ -134,19 +196,27 @@ public class Release implements AutoCloseable {
         }
         String version = tag.substring(1).replace('-', '~');
         Matcher deb = Pattern.compile("\\A\\S+ \\((\\S+)-[^-\\s]+\\)").matcher(changelog);
-        Matcher rpm = Pattern.compile("(?m)^Version:\\s*(\\S+)").matcher(spec);
         String debVersion = deb.find() ? deb.group(1) : "(none)";
-        String rpmVersion = rpm.find() ? rpm.group(1) : "(none)";
+        String rpmVersion = version;
+        if (spec != null) {
+            Matcher rpm = Pattern.compile("(?m)^Version:\\s*(\\S+)").matcher(spec);
+            rpmVersion = rpm.find() ? rpm.group(1) : "(none)";
+        }
         if (!version.equals(debVersion) || !version.equals(rpmVersion)) {
             throw new IllegalStateException("version mismatch: tag " + tag + " means " + version
-                    + ", debian/changelog has " + debVersion + ", the Fedora spec has " + rpmVersion);
+                    + ", debian/changelog has " + debVersion
+                    + (spec == null ? "" : ", the Fedora spec has " + rpmVersion));
         }
         return version;
     }
 
-    /** The package name of a model: the standard one has no word added. */
-    private static String modelPackage(String model) {
-        return model.equals("standard") ? "fcitx5-slm-ime-model" : "fcitx5-slm-ime-model-" + model;
+    private static List<String> inputNames(ReleaseLine line) {
+        List<String> names = new ArrayList<>(List.of("hard_words.tsv"));
+        for (String model : MODELS) {
+            names.add(model + "/" + line.modelFile());
+            names.add(model + "/tokenizer.json");
+        }
+        return names;
     }
 
     static String sha256(Path file) {
@@ -185,7 +255,9 @@ public class Release implements AutoCloseable {
         target.checkEnvironment(host.script("cat /etc/os-release"), host.script("uname -m"));
         sendSource(host);
         host.send(input("hard_words.tsv"), "/work/data/hard_words.tsv");
-        if (target.format() == ReleaseTarget.Format.DEB) {
+        if (line == ReleaseLine.VERSION_1_5) {
+            buildServerDebs(target, host);
+        } else if (target.format() == ReleaseTarget.Format.DEB) {
             host.script(debBuildDependencies()
                     + "DEB_BUILD_OPTIONS=parallel=4 packaging/debian/build-release.sh " + target.suffix()
                     + " /work/data /work/out\n");
@@ -205,10 +277,22 @@ public class Release implements AutoCloseable {
                     + "noarch/fcitx5-slm-ime-data-*.rpm", "/work/rpm/RPMS");
         }
         /* the typing program and the test frontend of fcitx5 it loads; neither goes into a package */
-        host.script("""
+        host.script((line == ReleaseLine.VERSION_1_5 ? """
+                mkdir -p /work/typing-src
+                cp /work/src/engine/src/test/cpp/release-typing.cpp /work/typing-src/
+                printf '%s\n' 'cmake_minimum_required(VERSION 3.16)' 'project(release-typing CXX)' \
+                    'set(CMAKE_CXX_STANDARD 20)' 'find_package(Fcitx5Core REQUIRED)' \
+                    'find_package(Fcitx5Module REQUIRED COMPONENTS TestFrontend)' \
+                    'add_executable(release-typing release-typing.cpp)' \
+                    'target_link_libraries(release-typing PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend)' \
+                    > /work/typing-src/CMakeLists.txt
+                cmake -S /work/typing-src -B /work/typing -DCMAKE_BUILD_TYPE=Release > /dev/null
+                cmake --build /work/typing -j4
+                """ : """
                 cd /work/src
                 cmake -S engine -B /work/typing -DCMAKE_BUILD_TYPE=Release > /dev/null
                 cmake --build /work/typing --target release-typing -j4
+                """) + """
                 files=$(find /usr -name '*testfrontend*' \\( -name '*.so' -o -name 'testfrontend.conf' \\))
                 test -n "$files"
                 tar -cf /work/typing.tar /work/typing/release-typing $files
@@ -225,7 +309,7 @@ public class Release implements AutoCloseable {
         sendModels(host);
         StringBuilder script = new StringBuilder(rpmTree()).append("dnf install -y -q rpm-build\n");
         for (String model : MODELS) {
-            String name = modelPackage(model);
+            String name = line.modelPackage(model);
             script.append("v=$(sed -n 's/^Version:[[:space:]]*//p' packaging/model/").append(model).append('/')
                     .append(name).append(".spec)\n")
                     .append("tar -C /work/models/").append(model).append(" -czf /work/rpm/SOURCES/").append(name)
@@ -237,6 +321,59 @@ public class Release implements AutoCloseable {
         host.script(script.toString());
         fetchPackages(host, "cd /work/rpm/RPMS && ls noarch/fcitx5-slm-ime-model-*.rpm", "/work/rpm/RPMS");
         rows.add("check\tpackages\tmodel-rpm\tok");
+    }
+
+    /*
+     * The packages of 1.5: the engine and the server from one build with the version of the distribution, and, on
+     * Debian 13 amd64, the data package from a second build with the plain version.
+     */
+    private void buildServerDebs(ReleaseTarget target, BuildHost host) {
+        ReleaseTarget.Asset jdk = target.arch().equals("arm64") ? JDK_ARM64 : JDK_AMD64;
+        host.send(download(JDK_URL, jdk, "jdk"), "/work/jdk.tar.gz");
+        String build = """
+                export DEBIAN_FRONTEND=noninteractive
+                apt-get update -q
+                apt-get install -y -q --no-install-recommends build-essential dpkg-dev maven ca-certificates
+                cd /work/src
+                apt-get build-dep -y -q ./
+                mkdir -p /opt/jdk
+                tar -xzf /work/jdk.tar.gz -C /opt/jdk --strip-components=1
+                export JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH PYTORCH_FLAVOR=cpu
+                mvn -B install
+                # DJL downloads the native libraries of PyTorch when the engine is first loaded
+                jar=$(ls engine/target/slm-ime-server-*-shaded.jar)
+                printf 'ai.djl.engine.Engine.getInstance()\n/exit\n' \
+                    | jshell --execution local -J-DOPT_OUT_TRACKING=true --class-path "$jar" -q
+                test -n "$(find "$HOME/.djl.ai/pytorch" -name 'libtorch_cpu.so')"
+                export DEB_BUILD_OPTIONS=parallel=4 JLINK_JDK=/opt/jdk
+                packaging/debian/build-release.sh %s /work/data /work/out
+                """.formatted(target.suffix());
+        boolean data = target == ReleaseLine.SWITCH_TARGET;
+        host.script(data ? build + "packaging/debian/build-release.sh '' /work/data /work/plain\n" : build);
+        fetchPackages(host, "cd /work/out && ls fcitx5-slm-ime_*.deb slm-ime-server_*.deb");
+        if (data) {
+            fetchPackages(host, "cd /work/plain && ls fcitx5-slm-ime-data_*_all.deb", "/work/plain");
+        }
+    }
+
+    private void buildTorchScriptModelDebs() {
+        BuildHost host = newHost(ReleaseTarget.DEBIAN13_AMD64, "models-deb", ReleaseTarget.DEBIAN13_AMD64.image());
+        sendSource(host);
+        sendModels(host);
+        StringBuilder script = new StringBuilder("""
+                export DEBIAN_FRONTEND=noninteractive
+                apt-get update -q
+                apt-get install -y -q --no-install-recommends build-essential dpkg-dev debhelper
+                cd /work/src
+                """);
+        for (String model : MODELS) {
+            script.append("(cd packaging/model/").append(model).append("-torchscript && MODEL_DIR=/work/models/")
+                    .append(model).append(" dpkg-buildpackage -b -us -uc && mkdir -p /work/out && cp ../*.deb ")
+                    .append("/work/out/)\n");
+        }
+        host.script(script.toString());
+        fetchPackages(host, "cd /work/out && ls fcitx5-slm-ime-model*_all.deb");
+        rows.add("check\tpackages\tmodel-deb\tok");
     }
 
     @Override
@@ -265,12 +402,12 @@ public class Release implements AutoCloseable {
                 """;
     }
 
-    private Path download(ReleaseTarget.Asset asset) {
-        Path file = work.resolve("previous").resolve(asset.name());
+    private Path download(String url, ReleaseTarget.Asset asset, String directory) {
+        Path file = work.resolve(directory).resolve(asset.name());
         synchronized (asset.name().intern()) {
             if (!Files.exists(file) || !sha256(file).equals(asset.sha256())) {
                 try (HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()) {
-                    HttpRequest request = HttpRequest.newBuilder(URI.create(PREVIOUS_URL + asset.name())).build();
+                    HttpRequest request = HttpRequest.newBuilder(URI.create(url + asset.name())).build();
                     HttpResponse<Path> response = client.send(request, HttpResponse.BodyHandlers.ofFile(file));
                     if (response.statusCode() != 200 || !sha256(file).equals(asset.sha256())) {
                         throw new IllegalStateException("could not download " + asset.name() + ": status "
@@ -347,13 +484,32 @@ public class Release implements AutoCloseable {
         return found;
     }
 
+    /*
+     * The built files that an installation of a target takes: engine, data, the server of 1.5, the standard model and,
+     * with {@code extended}, the extended model last.
+     */
+    private List<Path> packagesOf(ReleaseTarget target, boolean extended) {
+        boolean deb = target.format() == ReleaseTarget.Format.DEB;
+        String built = "_.*\\." + Pattern.quote(target.suffix()) + "_" + target.arch() + "\\.deb";
+        List<String> patterns = new ArrayList<>(deb
+                ? List.of("fcitx5-slm-ime" + built, "fcitx5-slm-ime-data_.*_all\\.deb")
+                : List.of("fcitx5-slm-ime-[0-9].*\\.rpm", "fcitx5-slm-ime-data-.*\\.rpm"));
+        if (line == ReleaseLine.VERSION_1_5) {
+            patterns.add("slm-ime-server" + built);
+        }
+        for (String model : extended ? MODELS : MODELS.subList(0, 1)) {
+            patterns.add(line.modelPackage(model) + (deb ? "_.*_all\\.deb" : "-[0-9].*\\.rpm"));
+        }
+        return outputs(patterns.toArray(new String[0]));
+    }
+
     /* runs the job of every target at the same time, each in the actor of the target, and reports all failures */
     private void parallel(String step, Consumer<ReleaseTarget> job) {
         ActorSystem system = new ActorSystem("release-" + step, 2);
         try {
             Map<ReleaseTarget, ActorRef<Worker>> workers = new TreeMap<>();
             Map<ReleaseTarget, CompletableFuture<String>> results = new TreeMap<>();
-            for (ReleaseTarget target : ReleaseTarget.values()) {
+            for (ReleaseTarget target : line.targets()) {
                 ActorRef<Worker> worker = system.actorOf(target.id(), new Worker(target));
                 workers.put(target, worker);
                 results.put(target, worker.ask(w -> w.run(job)));
@@ -376,7 +532,7 @@ public class Release implements AutoCloseable {
 
     private void sendModels(BuildHost host) {
         for (String model : MODELS) {
-            for (String file : List.of("model.safetensors", "tokenizer.json")) {
+            for (String file : List.of(line.modelFile(), "tokenizer.json")) {
                 host.send(input(model + "/" + file), "/work/models/" + model + "/" + file);
             }
         }
@@ -385,13 +541,26 @@ public class Release implements AutoCloseable {
     private void sendSource(BuildHost host) {
         host.send(work.resolve("source.tar"), "/work/source.tar");
         host.script("tar -xf /work/source.tar -C /work\n");
+        if (line == ReleaseLine.VERSION_1_5) {
+            host.send(work.resolve("tools.tar"), "/work/tools.tar");
+            host.script("tar -xf /work/tools.tar -C /work/src\n");
+        }
     }
 
     /** Takes the source of the tag and checks that the tag and the package files name one version. */
     public void step1() {
+        boolean server = line == ReleaseLine.VERSION_1_5;
         String version = checkVersions(tag, git("show", tag + ":debian/changelog"),
-                git("show", tag + ":packaging/fedora/fcitx5-slm-ime.spec"));
+                server ? null : git("show", tag + ":packaging/fedora/fcitx5-slm-ime.spec"));
+        checkKnownChecksums(line);
+        inputNames(line).forEach(this::requireInput);
         git("archive", "--prefix=src/", "-o", work.resolve("source.tar").toString(), tag);
+        if (server) {
+            checkSwitchPackages(input("version2.5"));
+            git("archive", "-o", work.resolve("tools.tar").toString(), "HEAD", "packaging/model",
+                    "packaging/debian/build-release.sh", "engine/src/test/cpp/release-typing.cpp");
+            rows.add("packaging\t" + git("rev-parse", "HEAD").strip());
+        }
         try {
             Files.deleteIfExists(work.resolve(REPORT));
             try (Stream<Path> old = Files.list(work.resolve("out"))) {
@@ -419,9 +588,16 @@ public class Release implements AutoCloseable {
         buildEngine(target, image);
     }
 
-    /** Builds the two model packages and the data package, once as deb and once as RPM. */
+    /**
+     * Builds the two model packages, and for 2.5 the data package, once as deb and once as RPM. The data package of
+     * 1.5 comes from step 2.
+     */
     public void step3() {
-        INPUT_SHA256.keySet().forEach(this::requireInput);
+        inputNames(line).forEach(this::requireInput);
+        if (line == ReleaseLine.VERSION_1_5) {
+            buildTorchScriptModelDebs();
+            return;
+        }
         CompletableFuture<Void> debs = CompletableFuture.runAsync(this::buildDataAndModelDebs);
         CompletableFuture<Void> rpms = CompletableFuture.runAsync(this::buildModelRpms);
         CompletableFuture.allOf(debs, rpms).join();
@@ -429,16 +605,7 @@ public class Release implements AutoCloseable {
 
     /** Installs the built files in a new container of every target, starts fcitx5 and types. */
     public void step4() {
-        parallel("step4", target -> {
-            boolean deb = target.format() == ReleaseTarget.Format.DEB;
-            List<Path> packages = deb
-                    ? outputs("fcitx5-slm-ime_.*\\." + Pattern.quote(target.suffix()) + "_"
-                            + (target.id().endsWith("arm64") ? "arm64" : "amd64") + "\\.deb",
-                            "fcitx5-slm-ime-data_.*_all\\.deb", "fcitx5-slm-ime-model_.*_all\\.deb")
-                    : outputs("fcitx5-slm-ime-[0-9].*\\.rpm", "fcitx5-slm-ime-data-.*\\.rpm",
-                            "fcitx5-slm-ime-model-[0-9].*\\.rpm");
-            step4(target, packages);
-        });
+        parallel("step4", target -> step4(target, packagesOf(target, false)));
     }
 
     /** Installs the given package files in a new container of a target and types. */
@@ -451,7 +618,7 @@ public class Release implements AutoCloseable {
         /* the config of the test frontend is in the testing directory of fcitx5, which fcitx5 does not search */
         host.script("tar -xf /work/typing.tar -C /\n"
                 + "cp /usr/share/fcitx5/testing/addon/testfrontend.conf /usr/share/fcitx5/addon/\n");
-        type(host, "standard");
+        type(host, line, "standard");
         rows.add("check\t" + target.id() + "\ttyping\tok");
         installed.put(target, host);
     }
@@ -508,13 +675,27 @@ public class Release implements AutoCloseable {
         }
     }
 
-    private void type(BuildHost host, String model) {
+    /*
+     * Types in a container and checks the model that was used. The engine of 1.5 asks the conversion server, which is
+     * started for the typing and stopped after it.
+     */
+    private void type(BuildHost host, ReleaseLine installedLine, String model) {
+        String server = installedLine != ReleaseLine.VERSION_1_5 ? "" : """
+                slm-ime-server > /work/server.log 2>&1 &
+                server=$!
+                trap 'kill $server 2> /dev/null; wait $server || true' EXIT
+                for i in $(seq 180); do
+                    (exec 3<> /dev/tcp/127.0.0.1/8190) 2> /dev/null && break
+                    kill -0 $server || { cat /work/server.log >&2; exit 1; }
+                    sleep 1
+                done
+                """;
         String output = host.script("""
-                echo "model $(sha256sum /usr/share/slm-ime/model/model.safetensors | cut -c1-64)"
+                echo "model $(sha256sum /usr/share/slm-ime/model/%s | cut -c1-64)"
                 export LANG=C.UTF-8 HOME=$(mktemp -d)
-                timeout 120 /work/typing/release-typing %s
-                """.formatted(READING));
-        String sum = INPUT_SHA256.get(model + "/model.safetensors");
+                %stimeout 120 /work/typing/release-typing %s
+                """.formatted(installedLine.modelFile(), server, READING));
+        String sum = INPUT_SHA256.get(model + "/" + installedLine.modelFile());
         if (output.lines().noneMatch(("model " + sum)::equals)) {
             throw new IllegalStateException("the installed model is not " + model + ":\n" + output);
         }
@@ -528,42 +709,51 @@ public class Release implements AutoCloseable {
         return work.resolve("typing").resolve(target.id() + ".tar");
     }
 
+    /* 1.5 to 2.5: the engine of 2.5 takes the server out and its model package takes the one of 1.5 out */
+    private void switchToVersion25(ReleaseTarget target, BuildHost host) {
+        install(target, host, "/work/version2.5", checkSwitchPackages(input("version2.5")));
+        host.script("""
+                for package in slm-ime-server fcitx5-slm-ime-model-torchscript; do
+                    ! dpkg-query -W -f='${Status}' $package 2> /dev/null | grep -q 'ok installed'
+                done
+                """);
+        type(host, ReleaseLine.VERSION_2_5, "standard");
+        rows.add("check\t" + target.id() + "\t" + ReleaseLine.SWITCH_CHECK + "\tok");
+    }
+
     private void upgradeAndSwap(ReleaseTarget target) {
         BuildHost host = installed.get(target);
         if (host == null) {
             throw new IllegalStateException("step4 has no container for " + target.id());
         }
-        Path engine = download(target.previousEngine());
-        Path model = download(target.previousModel());
+        List<Path> previous = line.previous(target).stream()
+                .map(asset -> download(line.previousUrl(), asset, "previous")).toList();
         boolean deb = target.format() == ReleaseTarget.Format.DEB;
+        String purge = line == ReleaseLine.VERSION_1_5 ? "'fcitx5-slm-ime*' 'slm-ime-*'" : "'fcitx5-slm-ime*'";
         host.script(deb
-                ? "DEBIAN_FRONTEND=noninteractive apt-get purge -y 'fcitx5-slm-ime*'\n"
-                : "dnf remove -y 'fcitx5-slm-ime*'\n");
-        install(target, host, "/work/previous", List.of(engine, model));
-        List<Path> current = outputs(deb
-                ? new String[] {"fcitx5-slm-ime_.*\\." + Pattern.quote(target.suffix()) + "_"
-                        + (target.id().endsWith("arm64") ? "arm64" : "amd64") + "\\.deb",
-                        "fcitx5-slm-ime-data_.*_all\\.deb", "fcitx5-slm-ime-model_.*_all\\.deb",
-                        "fcitx5-slm-ime-model-extended_.*_all\\.deb"}
-                : new String[] {"fcitx5-slm-ime-[0-9].*\\.rpm", "fcitx5-slm-ime-data-.*\\.rpm",
-                        "fcitx5-slm-ime-model-[0-9].*\\.rpm",
-                        "fcitx5-slm-ime-model-extended-.*\\.rpm"});
-        install(target, host, "/work/new", current.subList(0, 3));
+                ? "DEBIAN_FRONTEND=noninteractive apt-get purge -y " + purge + "\n"
+                : "dnf remove -y " + purge + "\n");
+        install(target, host, "/work/previous", previous);
+        List<Path> current = packagesOf(target, true);
+        install(target, host, "/work/new", current.subList(0, current.size() - 1));
         host.script(deb
                 ? "! dpkg-query -W -f='${Status}' slm-ime-model 2>/dev/null | grep -q 'ok installed'\n"
                 : "! rpm -q slm-ime-model\n");
-        type(host, "standard");
+        type(host, line, "standard");
         rows.add("check\t" + target.id() + "\tupgrade\tok");
 
-        String standard = "/work/new/" + current.get(2).getFileName();
-        String extended = "/work/new/" + current.get(3).getFileName();
-        host.send(current.get(3), extended);
+        String standard = "/work/new/" + current.get(current.size() - 2).getFileName();
+        String extended = "/work/new/" + current.get(current.size() - 1).getFileName();
+        host.send(current.get(current.size() - 1), extended);
         host.script(deb ? "dpkg -i '" + extended + "'\n"
-                : "dnf swap -y fcitx5-slm-ime-model '" + extended + "'\n");
-        type(host, "extended");
+                : "dnf swap -y " + line.modelPackage("standard") + " '" + extended + "'\n");
+        type(host, line, "extended");
         host.script(deb ? "DEBIAN_FRONTEND=noninteractive apt-get install -y '" + standard + "'\n"
-                : "dnf swap -y fcitx5-slm-ime-model-extended '" + standard + "'\n");
-        type(host, "standard");
+                : "dnf swap -y " + line.modelPackage("extended") + " '" + standard + "'\n");
+        type(host, line, "standard");
         rows.add("check\t" + target.id() + "\tswap\tok");
+        if (line == ReleaseLine.VERSION_1_5 && target == ReleaseLine.SWITCH_TARGET) {
+            switchToVersion25(target, host);
+        }
     }
 }
