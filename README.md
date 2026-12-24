@@ -20,8 +20,8 @@ https://github.com/user-attachments/assets/8806d070-e978-4a14-920b-7db2cb070582
 Typing a Japanese passage at an ordinary speed: one Space converts each sentence, and a wrong phrasal unit is fixed
 by choosing from the candidate list.
 
-This is version 1.5. It converts the same way as version 2.5 and uses the same model packages; the difference is
-where the model is computed. Version 1.5 computes it with PyTorch in a conversion server of its own, version 2.5 in
+This is version 1.5. It converts the same way as version 2.5, with the same models in another file format; the
+difference is where the model is computed. Version 1.5 computes it with PyTorch in a conversion server of its own, version 2.5 in
 C++ inside the engine.
 
 ## How it works
