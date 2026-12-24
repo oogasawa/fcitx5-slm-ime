@@ -1247,6 +1247,9 @@ private:
         // is undone: candidates of the old readings next to the new ones would double or lose characters.
         if (!reconvertSegment(state, idx) || !reconvertRest(state, idx)) {
             state->segments_ = before;
+        } else {
+            // The bunsetsu are now the user's: Space after the last candidate must not convert the reading again
+            state->llmMode_ = false;
         }
         updateConversionDisplay(ic, state);
     }

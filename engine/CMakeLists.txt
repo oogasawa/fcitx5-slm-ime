@@ -181,7 +181,8 @@ foreach(scenario take-back-then-escape
         take-back-model-conversion
         resize-bunsetsu-fails
         resize-rest-mismatches
-        resize-single-kanji-fails)
+        resize-single-kanji-fails
+        resize-model-conversion)
     add_test(NAME e2e-${scenario} COMMAND engine-e2e-test ${scenario})
     set_tests_properties(e2e-${scenario} PROPERTIES TIMEOUT 60)
 endforeach()
