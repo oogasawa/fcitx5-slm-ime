@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Makes the conversion model from the raw corpora, the way the model of the releases was made: the Japanese Wikipedia
-# and FineWeb-2 are cut into chunks, a large language model writes the reading and the phrasal unit (bunsetsu)
-# boundaries of every sentence, the readings are checked against dictionaries, and the small model is trained on the
-# pairs and exported for the engine.
+# Makes a conversion model from the raw corpora: the Japanese Wikipedia and FineWeb-2 are cut into chunks, a large
+# language model writes the reading and the phrasal unit (bunsetsu) boundaries of every sentence, the readings are
+# checked against dictionaries, and the small model is trained on the pairs and exported for the engine. It does not
+# make the released models, which differ in their training data and learned hints (see README.md).
 #
 # Usage: data-processing/src/main/shell/train_from_scratch.sh [stage...]      (no stage: all of them, in order)
 #   stages: tools corpora chunks pairs dicts clean dataset train export
@@ -11,7 +11,7 @@
 #   WORK        the directory of everything made (default ./train-work)
 #   LLM_URL     the chat completions URL of an OpenAI-compatible server that serves LLM_MODEL, for the stage pairs,
 #               e.g. http://localhost:8000/v1/chat/completions (vLLM). The only stage that needs GPUs.
-#   LLM_MODEL   default google/gemma-4-26B-A4B-it, the model that wrote the pairs of the releases
+#   LLM_MODEL   default google/gemma-4-26B-A4B-it, the model that wrote the pairs of the standard model
 #   WORKERS     how many chunks are sent to the LLM server at a time (default 20)
 #   LLM_BACKGROUND=1  when LLM_URL is a GPU broker (quarkus-gpu-broker) shared with others: the requests are marked
 #               as background work, which the broker serves after interactive requests
@@ -21,8 +21,8 @@
 # CE 25 was used) and Maven, and a GPU for the stage train (it runs on a CPU as well, but the full training would take
 # months there).
 #
-# The result is not the released model bit for bit: train.py does not fix its random seed, the LLM server's answers
-# depend on its build, and the second FineWeb-2 sample of the releases was drawn with a seed that was not recorded.
+# Two runs do not give the same weights bit for bit: train.py does not fix its random seed, and the LLM server's
+# answers depend on its build.
 set -euo pipefail
 
 # The repository root (this script is in data-processing/src/main/shell) and the Python programs
@@ -106,7 +106,7 @@ stage_chunks() {
         fi
         touch "$K/fineweb.done"
     fi
-    # The chunks the LLM reads: for the releases, the Wikipedia chunks whose number ends in 0 or 5 (a tenth of
+    # The chunks the LLM reads: the Wikipedia chunks whose number ends in 0 or 5 (a tenth of
     # them each), and every FineWeb-2 chunk
     if [ "$SMOKE" = 1 ]; then
         { ls "$K"/wiki/wiki_*.tsv | awk 'NR <= 2'; ls "$K"/fineweb/fw_*.tsv | awk 'NR <= 2'; } > "$K/order.txt"

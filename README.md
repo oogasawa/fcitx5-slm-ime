@@ -235,7 +235,7 @@ The checksums of the input files are written in the code; the build stops while 
 of the checkout, because the `1.x` branch has neither.
 
 ```bash
-JAR=data-processing/plan/target/plan-2.5.0-SNAPSHOT-shaded.jar
+JAR=data-processing/plan/target/plan-2.5.0-shaded.jar
 MAIN=com.github.oogasawa.slmime.dataprocessing.plan.release.ReleaseMain
 java -cp $JAR $MAIN build v2.5.0 WORK_DIR    # in the repository
 java -cp $JAR $MAIN publish WORK_DIR         # a draft on GitHub Releases, after the tag is pushed
@@ -262,8 +262,12 @@ reproduce the original sentence from the reading and the text before the cursor.
 reads the files that the part
 before it wrote.
 
-`data-processing/src/main/shell/train_from_scratch.sh` runs all of them, from the download of the corpora to the exported model, with the
-programs, versions and options that made the model of the releases:
+`data-processing/src/main/shell/train_from_scratch.sh` runs all of them, from the download of the corpora to the
+exported model. Gemma 4 writes the pairs of the Wikipedia chunks and of two samples of FineWeb-2, and the model
+trained on them is exported for version 2.5 (`model.safetensors` and `tokenizer.json`). The script does not make either
+of the released models: the standard model was trained on Wikipedia only, the readings of the extended model were
+written by Qwen3.8, and both learned hints (words of a dictionary written in front of the reading), which the script
+does not add. It does not write `model.pt` of version 1.5 either.
 
 ```bash
 pip install -r data-processing/src/main/python/requirements.txt     # and a JDK 25 with Maven, git and curl
@@ -274,9 +278,8 @@ LLM_URL=http://localhost:8000/v1/chat/completions WORK=/data/slm-ime data-proces
 (`google/gemma-4-26B-A4B-it`, Apache License 2.0); making the pairs is the only part that needs GPUs. The script can be
 run again after a failure: a part whose output is there is skipped, and the parts can be named on the command line
 (`data-processing/src/main/shell/train_from_scratch.sh clean dataset`). `SMOKE=1` runs every part on a few chunks and trains a tiny model, to
-check the whole way in about an hour. The result is a model of the same kind and quality, not the released weights bit
-for bit: the training does not fix its random seed, the answers of the language model depend on the server, and the
-seed of the second FineWeb-2 sample of the releases was not recorded. The sections below describe the parts.
+check the whole way in about an hour. Two runs do not give the same weights bit for bit: the training does not fix its
+random seed, and the answers of the language model depend on the server. The sections below describe the parts.
 
 ### Make the pairs from Wikipedia
 
@@ -300,7 +303,7 @@ java --enable-native-access=ALL-UNNAMED -jar PROD_JAR select-pages chunks FINEWE
 ```
 
 Step 1 skips redirects and pages that are not articles, and removes the wiki markup with simple rules, which is
-good enough for training text. The releases used the Wikipedia chunks whose number ends in 0 or 5 and every FineWeb-2
+good enough for training text. The script takes the Wikipedia chunks whose number ends in 0 or 5 and every FineWeb-2
 chunk. Step 3 needs an OpenAI-compatible LLM server; `LLM_URL` is its chat completions URL. For every page of a chunk, the
 model first cuts the sentences into phrasal units (bunsetsu), then writes the reading of every unit. The program
 (`data-processing/pairs/`, on POJO-actor) holds the classes and the prompts of plugin-kana-kanji of Turing-workflow-plugins at the

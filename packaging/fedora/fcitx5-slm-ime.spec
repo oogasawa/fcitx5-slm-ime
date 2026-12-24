@@ -2,7 +2,7 @@
 %global _vpath_srcdir engine
 
 Name:           fcitx5-slm-ime
-Version:        2.5.0~SNAPSHOT
+Version:        2.5.0
 Release:        1%{?dist}
 Summary:        Japanese input method for fcitx5 based on a small Transformer model
 
@@ -90,7 +90,7 @@ install -D -m 644 data-release/hard_words.tsv %{buildroot}%{_datadir}/slm-ime/ha
 %{_datadir}/slm-ime/hard_words.tsv
 
 %changelog
-* Wed Dec 23 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.5.0~SNAPSHOT-1
+* Thu Dec 24 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.5.0-1
 - A user dictionary, read by the model as hints and put in by rule where it cannot copy them
 - The history of the choices of the user is removed
 - Live conversion leaves the last phrasal unit in kana

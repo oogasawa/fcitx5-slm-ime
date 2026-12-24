@@ -104,10 +104,10 @@ public class Release implements AutoCloseable {
     /* the checksums of all inputs; an empty one is of a file that is not made yet, and a build that needs it stops */
     private static final Map<String, String> INPUT_SHA256 = Map.of(
             "hard_words.tsv", "2c73976e1fab76b4e953a8ecce43aa1cdf49d91d3fcd9aa55af369d685e58e44",
-            "standard/model.pt", "",
+            "standard/model.pt", "cb40e5000cf628ca9754179675566f78419662a0b38eaa464f049fb1136fc251",
             "standard/model.safetensors", "a7ad35c0e6ccb9757cddeb8f21bfd1b050929f2e1c111a345c60f864cf822c6f",
             "standard/tokenizer.json", "38456e4c648264aad9e9aa26794dfc2273bb877efe9f38a5771f44e1c62b6981",
-            "extended/model.pt", "",
+            "extended/model.pt", "4dd11190f895aa47766044cb1d8991095a40d8419a22fb8d44f5611b9212ebaf",
             "extended/model.safetensors", "f989bd2c6e85b3ae2a40234b07275b9f27f2f3654c6416950cd5445a5a245cae",
             "extended/tokenizer.json", "d86e3b3786b9732245f582fd67f3d54757751ae94865f7155f6da5729ee6cfaa");
 
@@ -149,7 +149,12 @@ public class Release implements AutoCloseable {
      * @throws IllegalStateException naming the inputs whose checksum is not known yet
      */
     static void checkKnownChecksums(ReleaseLine line) {
-        List<String> unknown = inputNames(line).stream().filter(n -> INPUT_SHA256.getOrDefault(n, "").isEmpty())
+        checkKnownChecksums(line, INPUT_SHA256);
+    }
+
+    /** As {@link #checkKnownChecksums(ReleaseLine)}, with a given table of checksums. */
+    static void checkKnownChecksums(ReleaseLine line, Map<String, String> checksums) {
+        List<String> unknown = inputNames(line).stream().filter(n -> checksums.getOrDefault(n, "").isEmpty())
                 .toList();
         if (!unknown.isEmpty()) {
             throw new IllegalStateException("the sha256 of " + String.join(" and ", unknown)

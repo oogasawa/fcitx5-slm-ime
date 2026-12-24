@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -145,9 +146,11 @@ class ReleaseTest {
 
     @Test
     void stopsWhileTheChecksumOfAModelIsNotKnown() {
-        IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> Release.checkKnownChecksums(ReleaseLine.VERSION_1_5));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> Release
+                .checkKnownChecksums(ReleaseLine.VERSION_1_5, Map.of("hard_words.tsv", "0", "standard/tokenizer.json",
+                        "0", "extended/tokenizer.json", "0", "standard/model.pt", "")));
         assertTrue(e.getMessage().contains("standard/model.pt and extended/model.pt is not known yet"));
+        Release.checkKnownChecksums(ReleaseLine.VERSION_1_5);
         Release.checkKnownChecksums(ReleaseLine.VERSION_2_5);
     }
 

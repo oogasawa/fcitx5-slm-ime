@@ -1,4 +1,4 @@
-fcitx5-slm-ime (2.5.0~SNAPSHOT-1) UNRELEASED; urgency=medium
+fcitx5-slm-ime (2.5.0-1) unstable; urgency=medium
 
   * A user dictionary, edited with slm-ime-dictionary: the model reads the
     words whose readings the typed reading holds, and the words it cannot
