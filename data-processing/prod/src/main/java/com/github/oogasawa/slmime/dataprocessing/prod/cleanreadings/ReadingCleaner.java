@@ -17,7 +17,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Port of {@code prep/clean_readings.py}: the per-chunk cleaning ({@code clean_file}, {@code sudachi_readings}). */
+/**
+ * Port of {@code prep/clean_readings.py}: the per-chunk cleaning ({@code clean_file}, {@code sudachi_readings}).
+ *
+ * <p>For each bunsetsu of a pairs file whose reading {@link Checker} cannot make from its text, the reading that the
+ * {@link Segmenter} gives for the whole sentence is used instead, if that is readable; a row that still has a bad
+ * reading is marked {@code skip}.
+ * {@link com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp} uses it. A cleaner keeps only
+ * its tables and its analyzer, so it can be used by one thread at a time (a Sudachi tokenizer is not thread-safe);
+ * use one cleaner for each thread.
+ *
+ * <p>Example: the row {@code とうきょうに|いく TAB 東京に|行く} with the readings tables that allow {@code とうきょう}
+ * is left as it is; if the first reading were one that the tables cannot make, such as {@code おおさかに}, it is
+ * replaced when Sudachi reads {@code 東京に} as {@code とうきょうに}.
+ */
 public final class ReadingCleaner {
     /** The readings of each kanji code point. */
     private final Map<Integer, Set<Reading>> readings;
@@ -42,6 +55,10 @@ public final class ReadingCleaner {
     /**
      * clean_readings.clean_file: reads {@code path}, writes {@code outPath} (UTF-8, "\n"). A run that stops leaves a
      * partial file there; {@code CleanReadingsOp} gives a temporary name for this reason.
+     *
+     * <p>The header row and rows with fewer than two columns are copied. Every other row is written with four
+     * columns, and with a fifth column {@code skip} when a bad reading could not be replaced. The whole input file is
+     * read into memory.
      *
      * @param path    the pairs file to clean
      * @param outPath the file to write
@@ -132,12 +149,24 @@ public final class ReadingCleaner {
         return counts;
     }
 
-    /** Whether the reading can be made from the text, by the tables of this cleaner. */
+    /**
+     * Tells whether the reading can be made from the text, by the tables of this cleaner.
+     *
+     * @param text the text of a bunsetsu
+     * @param reading the reading of the bunsetsu
+     * @return true if {@link Checker#readable} accepts it
+     */
     private boolean readable(String text, String reading) {
         return Checker.readable(text, reading, readings, words);
     }
 
-    /** Reads the lines of a file as Python's text mode does: strict UTF-8, universal newlines; lines keep "\n". */
+    /**
+     * Reads the lines of a file as Python's text mode does: strict UTF-8, universal newlines; lines keep "\n".
+     *
+     * @param path the file
+     * @return the lines, each with its line feed (absent only on an unterminated last line)
+     * @throws IOException if the file cannot be read or is not valid UTF-8
+     */
     static List<String> readLines(Path path) throws IOException {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
@@ -159,7 +188,13 @@ public final class ReadingCleaner {
         return lines;
     }
 
-    /** Python's {@code str.split(sep)} for a one-character separator. */
+    /**
+     * Python's {@code str.split(sep)} for a one-character separator.
+     *
+     * @param s the text
+     * @param separator the separator
+     * @return the parts, empty parts included; the text itself if it has no separator
+     */
     private static List<String> split(String s, char separator) {
         List<String> parts = new ArrayList<>();
         int from = 0;
@@ -177,6 +212,10 @@ public final class ReadingCleaner {
     /**
      * The reading of every bunsetsu by Sudachi, from the whole sentence; null where a word crosses a border of the
      * bunsetsu or has no reading. Words without kanji are written as they stand.
+     *
+     * @param texts the bunsetsu of a sentence, in order
+     * @return one reading for each bunsetsu, in hiragana, or null where no reading could be made; all null if
+     *     Sudachi cannot analyze the sentence
      */
     List<String> sudachiReadings(List<String> texts) {
         StringBuilder joined = new StringBuilder();
@@ -244,7 +283,16 @@ public final class ReadingCleaner {
         return result;
     }
 
-    /** One replaced reading: chunk, row, bunsetsu, old reading, new reading, kanji. */
+    /**
+     * One replaced reading: chunk, row, bunsetsu, old reading, new reading, kanji.
+     *
+     * @param chunk the name of the chunk
+     * @param row the index of the row in the file, counting the header as 0
+     * @param bunsetsu the index of the bunsetsu in the row, from 0
+     * @param oldReading the reading that was replaced
+     * @param newReading the reading that replaced it
+     * @param text the text of the bunsetsu
+     */
     public record Change(String chunk, int row, int bunsetsu, String oldReading, String newReading, String text) {
         /**
          * Formats the change as one tab-separated line.
@@ -257,7 +305,12 @@ public final class ReadingCleaner {
         }
     }
 
-    /** The outcome of cleaning one file: its counts and the readings that were replaced. */
+    /**
+     * The outcome of cleaning one file: its counts and the readings that were replaced.
+     *
+     * @param counts the counts, with the keys of {@link #newCounts()}
+     * @param changes the readings that were replaced, in order
+     */
     public record Result(Map<String, Long> counts, List<Change> changes) {
     }
 

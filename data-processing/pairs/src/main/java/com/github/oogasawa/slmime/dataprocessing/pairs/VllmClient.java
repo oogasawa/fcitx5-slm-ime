@@ -19,7 +19,6 @@ import java.util.logging.Logger;
  * A plain object that calls a vLLM server through the OpenAI-compatible chat completions API. Running it as an actor is
  * the business of whoever uses it; being an actor is not a property of this class.
  *
- *
  * <p>Provides two-step kana-kanji pair generation:</p>
  * <ol>
  *   <li>{@code segment} - Step 1: merge OCR fragments into bunsetsu-segmented sentences</li>
@@ -31,12 +30,31 @@ import java.util.logging.Logger;
  *   <li>{@code segment} - Step 1: segment OCR text into bunsetsu</li>
  *   <li>{@code toHiragana} - Step 2: convert segmented text to hiragana</li>
  * </ul>
+ *
+ * <p>{@link ChunkMaker} makes one for each chunk. Each call sends HTTP requests and waits for the answer, so a call
+ * takes as long as the model needs. The object keeps only the URL and the model name, so it is safe to use from
+ * several threads. The methods do not throw for a failing server; they return an {@link ActionResult} with
+ * {@code success} false. For example, {@code segment} turns the OCR fragments {@code 巾級数という} and
+ * {@code ものは} into the line {@code 巾級数と|いうものは}, and {@code toHiragana} turns that into
+ * {@code べききゅうすうと|いうものは TAB 巾級数と|いうものは}.
  */
 public class VllmClient {
 
+    /** Logger of this class; it receives every request and the counts of the lines handled. */
     private static final Logger logger = Logger.getLogger(VllmClient.class.getName());
+    /**
+     * The longest time one request to the server may take, from sending to the end of the answer.
+     *
+     * <p>The unit is time. A smaller value makes slow answers of a busy server fail; a larger value makes a hanging
+     * server block a maker for longer. Chosen by hand; no measurement is recorded.
+     */
     private static final Duration TIMEOUT = Duration.ofMinutes(10);
 
+    /**
+     * The prompt of step 1, in Japanese: merge the OCR fragments of a page into sentences and cut them into
+     * bunsetsu with {@code |}. {@code %s} is replaced by the OCR text. The prompt starts with {@code /no_think}
+     * to turn off the thinking of the model.
+     */
     private static final String SEGMENT_PROMPT = """
             /no_think
             以下は専門書の1ページ分のOCRテキストです。視覚的な改行で断片化されています。
@@ -64,6 +82,10 @@ public class VllmClient {
             OCRテキスト:
             %s""";
 
+    /**
+     * The prompt of step 2, in Japanese: write the reading in hiragana of each line of bunsetsu, the same number of
+     * {@code |} on both sides, a tab between the reading and the text. {@code %s} is replaced by the lines.
+     */
     private static final String HIRAGANA_PROMPT = """
             /no_think
             以下は文節で区切られた日本語テキストです（文節の区切りは|）。
@@ -89,13 +111,30 @@ public class VllmClient {
             入力テキスト:
             %s""";
 
+    /**
+     * The number of lines whose readings are asked in one request.
+     *
+     * <p>The unit is lines. A larger value makes fewer requests, but a longer answer in which the model is more
+     * likely to leave a line out or to change one; a smaller value makes more requests. Chosen by hand; no
+     * measurement is recorded.
+     */
     private static final int BATCH_SIZE = 20;
+    /**
+     * The number of times a line whose reading was not acceptable is asked again, one line at a time.
+     *
+     * <p>The unit is requests. A larger value gives more lines a reading at the cost of more requests; a smaller
+     * value drops more lines. Chosen by hand; no measurement is recorded.
+     */
     private static final int MAX_LINE_RETRIES = 2;
 
+    /** The chat completions URL of the server. */
     private final String vllmUrl;
+    /** The name of the model that the server serves. */
     private final String model;
 
     /**
+     * Makes a client for one server.
+     *
      * @param url the chat completions URL of an OpenAI-compatible server
      * @param model the model that server serves; neither has a default, because a server address is the business of
      *              whoever runs the program
@@ -112,6 +151,18 @@ public class VllmClient {
         this.model = model;
     }
 
+    /**
+     * Sends one prompt to the server and returns the answer of the model.
+     *
+     * <p>It sends one HTTP request that waits up to {@link #TIMEOUT}, and writes the URL and the start of the body to
+     * the log. If the system property {@code pairs.background} is true, it adds the headers with which a GPU broker
+     * queues the request behind interactive requests.
+     *
+     * @param prompt the text to send as the user message
+     * @return the content of the first answer, without the white space around it
+     * @throws RuntimeException if the server does not answer with status 200, or the answer has no content
+     * @throws Exception if the request cannot be sent, times out, or is interrupted
+     */
     private String callVllm(String prompt) throws Exception {
         String body = """
                 {
@@ -152,6 +203,12 @@ public class VllmClient {
         return extractContent(response.body());
     }
 
+    /**
+     * Tells whether a text has a hiragana.
+     *
+     * @param text the text
+     * @return true if some character is in U+3041 to U+3096
+     */
     private static boolean containsHiragana(String text) {
         for (char c : text.toCharArray()) {
             if (c >= '\u3041' && c <= '\u3096') return true;
@@ -159,6 +216,12 @@ public class VllmClient {
         return false;
     }
 
+    /**
+     * Tells whether a text has a hiragana, a katakana or a kanji.
+     *
+     * @param text the text
+     * @return true if some character is hiragana, katakana, or a CJK ideograph (basic block or extension A)
+     */
     private static boolean containsJapanese(String text) {
         for (char c : text.toCharArray()) {
             if ((c >= '\u3041' && c <= '\u3096') // hiragana
@@ -230,8 +293,13 @@ public class VllmClient {
     }
 
     /**
-     * Lines that were split into words (a segment of only particles or punctuation) are asked once more,
-     * one line at a time. A line that is still split that way is kept, so the page is not lost.
+     * Asks once more, one line at a time, for the lines that were split into words (a segment of only particles
+     * or punctuation). A line that is still split that way is kept, so the page is not lost.
+     *
+     * <p>It sends one request for each such line; a request that fails leaves the line as it was.
+     *
+     * @param response the lines of step 1, separated by line feeds
+     * @return the lines, with the lines that could be segmented again replaced, joined by line feeds
      */
     private String fixLoneParticles(String response) {
         List<String> fixed = new ArrayList<>();
@@ -257,7 +325,13 @@ public class VllmClient {
         return String.join("\n", fixed);
     }
 
-    /** The value of the four hexadecimal digits of {@code text} at {@code from}, or -1 when they are not. */
+    /**
+     * Reads four hexadecimal digits.
+     *
+     * @param text the text; it must have four characters from {@code from}
+     * @param from the index of the first digit
+     * @return the value of the four digits, or -1 when they are not all hexadecimal digits
+     */
     private static int hex4(String text, int from) {
         int value = 0;
         for (int k = from; k < from + 4; k++) {
@@ -275,6 +349,10 @@ public class VllmClient {
      * Lines with Japanese kanji must have a hiragana reading in the left column, and the right column must be the
      * input line itself (a rewritten line is not accepted); a reply of more than two columns is not accepted either.
      * Purely ASCII/numeric lines are always acceptable.
+     *
+     * @param inputLine the line that was sent to the model
+     * @param responseLine the line the model wrote for it
+     * @return true if the response line can be used as the pair of the input line
      */
     private boolean isAcceptable(String inputLine, String responseLine) {
         if (!containsJapanese(inputLine)) {
@@ -291,7 +369,12 @@ public class VllmClient {
                 && withoutMarks(columns[1]).equals(withoutMarks(inputLine));
     }
 
-    /** The text without white space and without the phrase boundary marks, to tell whether two lines are the same text. */
+    /**
+     * Removes white space and the phrase boundary marks, to tell whether two lines are the same text.
+     *
+     * @param line the line
+     * @return the line without white space and without {@code |}
+     */
     private static String withoutMarks(String line) {
         return line.replaceAll("[\\s|]", "");
     }
@@ -330,6 +413,13 @@ public class VllmClient {
      * Processes a batch of segmented lines: calls LLM only for Japanese lines,
      * passes through non-Japanese lines (formulas, ASCII) as-is, validates
      * output, and retries individual failing Japanese lines.
+     *
+     * <p>It sends one request for the batch, and one or more for each line that is not acceptable.
+     *
+     * @param inputLines the lines of one batch
+     * @return one result for each input line, in order: {@code reading TAB text}, or {@code TAB text} (an empty
+     *     reading) for a line that is not Japanese or that the model did not read acceptably
+     * @throws Exception if a request fails
      */
     private List<String> processBatch(List<String> inputLines) throws Exception {
         // Separate Japanese lines from pass-through lines
@@ -382,8 +472,12 @@ public class VllmClient {
     }
 
     /**
-     * Retries a single input line up to MAX_LINE_RETRIES times.
-     * Returns the best result (or the input line as fallback).
+     * Retries a single input line up to {@link #MAX_LINE_RETRIES} times.
+     *
+     * @param inputLine the line to ask for
+     * @return the first acceptable answer; if none is acceptable, the line itself as a pair with an empty reading
+     *     ({@code TAB line})
+     * @throws Exception if a request fails
      */
     private String retryLine(String inputLine) throws Exception {
         for (int attempt = 1; attempt <= MAX_LINE_RETRIES; attempt++) {
@@ -407,6 +501,12 @@ public class VllmClient {
     /**
      * Step 1: Send OCR text to LLM for bunsetsu segmentation.
      * Returns the segmented kanji text (one sentence per line, bunsetsu separated by |).
+     *
+     * <p>It sends one request for the page, and one more for each line that was split into words.
+     *
+     * @param ocrText the text of one page; null is the same as empty
+     * @return success with the segmented text; failure if the text is blank or a request failed (the reason is in
+     *     the result text)
      */
     public ActionResult segment(String ocrText) {
         String text = ocrText == null ? "" : ocrText;
@@ -432,7 +532,9 @@ public class VllmClient {
      * validation are retried individually (up to {@value #MAX_LINE_RETRIES} times).
      * Purely ASCII/numeric lines require no hiragana and are passed through.</p>
      *
-     * @return tab-separated hiragana-kanji pairs, one per line
+     * @param segmentedText the lines of step 1; null is the same as empty
+     * @return success with the tab-separated hiragana-kanji pairs, one per line; failure if the text is blank or a
+     *     request failed (the reason is in the result text)
      */
     public ActionResult toHiragana(String segmentedText) {
         String text = segmentedText == null ? "" : segmentedText;

@@ -6,22 +6,30 @@ import java.util.*;
 import java.util.logging.Logger;
 
 /**
- * Prototype: greedy longest-match compound decomposer over JMdict kanji headwords.
- * Grammar (greedy approximation):  compound := <JMdict keb> compound | epsilon
- * At each position, match the LONGEST JMdict headword that is a prefix, emit it
- * (with its reading), advance, repeat. Unknown single chars are marked '?'.
+ * Prototype of a greedy longest-match decomposer of compound words over the kanji headwords of JMdict. It is a
+ * command-line tool used by hand; no other class uses it, and it keeps no state.
  *
- * Usage: java -Djdk.xml.entityExpansionLimit=0 -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.Decompose JMdict_e 多細胞動物 受精 ...
+ * <p>The grammar is {@code compound := <JMdict keb> compound | epsilon}, applied greedily: at each position the longest
+ * JMdict headword that is a prefix of the rest is emitted with its first reading, and the position moves past it. A
+ * character that starts no headword is emitted alone with {@code ?}. For example, a compound of two headwords is
+ * printed as {@code word1|word2|} with their readings.
+ *
+ * <p>Usage: {@code java -Djdk.xml.entityExpansionLimit=0 -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.Decompose JMdict_e 多細胞動物 受精 ...}
  */
 public class Decompose {
 
+    /** Logger of this class; it receives the counts at the end of a run. */
     private static final Logger LOG = Logger.getLogger(Decompose.class.getName());
 
     /**
-     * Runs the tool; the class comment says what the arguments are.
+     * Reads the headwords of JMdict and prints the decomposition of each word given on the command line.
      *
-     * @param args the arguments of the tool
-     * @throws Exception if a file cannot be read or written
+     * <p>Headwords longer than 16 characters are not read; the reading of a headword is the first one of the first
+     * entry that has the headword. The program holds the whole table in memory.
+     *
+     * @param args {@code args[0]} is the uncompressed JMdict XML file; every following argument is a word to
+     *             decompose
+     * @throws Exception if {@code args} is empty or the file cannot be read or parsed
      */
     public static void main(String[] args) throws Exception {
         Map<String, List<String>> dict = new HashMap<>();     // keb -> readings

@@ -3,14 +3,21 @@ package com.github.oogasawa.slmime.dataprocessing.corpus;
 import javax.xml.stream.*;
 import java.io.*;
 
-/** Print the first ns=0 article's raw title + wikitext (first N chars) from a bz2 dump.
- *  Usage: java -cp corpus-VERSION-shaded.jar -Djdk.xml...=0 com.github.oogasawa.slmime.dataprocessing.corpus.RawFirstArticle dump.bz2 500 */
+/**
+ * Prints the raw title and the first characters of the wikitext of the first article (namespace 0) of a bz2 Wikipedia
+ * dump, to look at what the dump holds before {@link WikiTextExtractor} strips it. It is a command-line tool used by
+ * hand; no other class uses it, and it keeps no state. Redirects are not skipped.
+ *
+ * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar -Djdk.xml...=0 com.github.oogasawa.slmime.dataprocessing.corpus.RawFirstArticle dump.bz2 500}
+ */
 public class RawFirstArticle {
     /**
-     * Runs the tool; the class comment says what the arguments are.
+     * Writes the title, the namespace and the first characters of the text of the first article to the standard output
+     * as three lines of pseudo-XML, and returns; nothing is written when the dump has no article.
      *
-     * @param args the arguments of the tool
-     * @throws Exception if a file cannot be read or written
+     * @param a {@code a[0]} is the .bz2 dump; the optional {@code a[1]} is the number of characters of the text to
+     *          print, 500 when it is missing (a shorter text is printed whole)
+     * @throws Exception if {@code a} is empty, {@code a[1]} is not a number, or the dump cannot be read or parsed
      */
     public static void main(String[] a) throws Exception {
         int max = a.length > 1 ? Integer.parseInt(a[1]) : 500;

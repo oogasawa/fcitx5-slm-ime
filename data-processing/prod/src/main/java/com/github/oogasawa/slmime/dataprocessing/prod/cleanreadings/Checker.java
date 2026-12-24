@@ -23,28 +23,54 @@ import java.util.zip.GZIPInputStream;
  * Port of {@code Anthy-dicts/tools/bunsetsu_check.py} and of the parts of {@code reading_check.py} it uses:
  * whether the reading of a bunsetsu can be made of the readings of its characters (KANJIDIC2) and words (JMdict).
  * Python indexes str by code point; where an index or a length matters, this class works on code points.
+ *
+ * <p>{@link ReadingCleaner} uses it. It has only static methods and no state, so it can be used from several
+ * threads. For example, {@code readable} answers whether the reading {@code とうきょう} can be cut into a reading of
+ * 東 followed by a reading of 京 (or a reading of the word 東京) taken from the tables.
  */
 public final class Checker {
-    /** The longest word, in code points, that is looked up in the word table. */
+    /**
+     * The longest word, in code points, that is looked up in the word table.
+     *
+     * <p>The unit is code points. A larger value finds longer words but makes {@code readable} slower; a smaller
+     * value misses long words. Chosen by hand; no measurement is recorded.
+     */
     private static final int LONGEST_WORD = 12;
 
+    /** Maps a kana to its voiced form (か to が), which a reading may take inside a bunsetsu. */
     private static final Map<Character, Character> VOICED = zip("かきくけこさしすせそたちつてとはひふへほ",
             "がぎぐげござじずぜぞだぢづでどばびぶべぼ");
+    /** Maps a kana of the は row to its semi-voiced form (は to ぱ), taken after ん or っ. */
     private static final Map<Character, Character> P_SOUND = zip("はひふへほ", "ぱぴぷぺぽ");
+    /** Maps the last kana of a verb's okurigana to its continuative form (く to き). */
     private static final Map<Character, Character> RENYOU = zip("うくぐすつぬぶむる", "いきぎしちにびみり");
+    /** The kana that may follow a small っ. */
     private static final String AFTER_SOKUON = "かきくけこさしすせそたちつてとぱぴぷぺぽ";
+    /** Maps a vowel kana to the kana that replaces it after ん (あ to な), as in 三位 (さんい to さんに). */
     private static final Map<Character, String> LIAISON = Map.of('あ', "な", 'い', "に", 'う', "ぬ", 'え', "ね",
             'お', "の", 'や', "にゃ", 'ゆ', "にゅ", 'よ', "にょ");
 
+    /** Matches the {@code literal} element of KANJIDIC2, the kanji of an entry; group 1 is the kanji. */
     private static final Pattern LITERAL = Pattern.compile("(?s)<literal>(.)</literal>");
+    /** Matches an on or kun reading (group 1 is the type, group 2 the reading) or a nanori (group 3). */
     private static final Pattern READING_OR_NANORI = Pattern.compile(
             "<reading r_type=\"ja_(on|kun)\">([^<]+)</reading>|<nanori>([^<]+)</nanori>");
+    /** Matches a kun reading of KANJIDIC2; group 1 is the reading. */
     private static final Pattern KUN = Pattern.compile("<reading r_type=\"ja_kun\">([^<]+)</reading>");
 
+    /** Not used; the class only has static methods. */
     private Checker() {
     }
 
-    /** The readings a code point of the text may take; the iteration mark 々 repeats the code point before it. */
+    /**
+     * Returns the readings a code point of the text may take; the iteration mark 々 repeats the code point before it.
+     *
+     * @param text the code points of the bunsetsu
+     * @param i the index of the code point
+     * @param readings the readings of each kanji
+     * @return the readings of the kanji; kana stands for itself (in hiragana); {@code ヶ} and {@code ケ} have their
+     *     own readings; any other character stands for itself
+     */
     private static Set<Reading> charOptions(int[] text, int i, Map<Integer, Set<Reading>> readings) {
         int c = text[i];
         if (c == 0x3005 && i > 0) {
@@ -64,7 +90,12 @@ public final class Checker {
         return Set.of(new Reading(new String(Character.toChars(c)), "kana"));
     }
 
-    /** Drops the last code point (Python s[:-1]). */
+    /**
+     * Drops the last code point (Python s[:-1]).
+     *
+     * @param s the text; it must not be empty
+     * @return the text without its last code point
+     */
     private static String dropLast(String s) {
         return s.substring(0, s.offsetByCodePoints(s.length(), -1));
     }
@@ -153,11 +184,25 @@ public final class Checker {
                 || (c >= 0x20000 && c <= 0x3134F);
     }
 
+    /**
+     * Returns the last code point of a text.
+     *
+     * @param s the text; it must not be empty
+     * @return the last code point
+     */
     private static int lastCodePoint(String s) {
         return s.codePointBefore(s.length());
     }
 
-    /** reading_check.load: kanji -> set of (reading, kind), kind on or kun (the name readings count as kun). */
+    /**
+     * reading_check.load: kanji -> set of (reading, kind), kind on or kun (the name readings count as kun).
+     *
+     * <p>For a kun reading with okurigana, it also adds the reading without the final る and the continuative form.
+     *
+     * @param path the gzipped KANJIDIC2 XML file
+     * @return the readings of each kanji code point
+     * @throws IOException if the file cannot be read or is not valid UTF-8
+     */
     private static Map<Integer, Set<Reading>> loadKanjidic(Path path) throws IOException {
         Map<Integer, Set<Reading>> readings = new HashMap<>();
         Integer literal = null;
@@ -270,6 +315,13 @@ public final class Checker {
         return words;
     }
 
+    /**
+     * Opens a gzipped UTF-8 text file.
+     *
+     * @param path the file
+     * @return the reader; the caller closes it. Malformed UTF-8 makes a read fail.
+     * @throws IOException if the file cannot be opened
+     */
     private static BufferedReader openGzip(Path path) throws IOException {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT);
@@ -278,6 +330,9 @@ public final class Checker {
 
     /**
      * Whether the reading is made of a reading of every character (or word) of the bunsetsu text.
+     *
+     * <p>It searches the ways to cut the text into characters and words, with each state visited once; the cost
+     * grows with the length of the text and the number of readings of each character.
      *
      * @param textString    the kanji text of the bunsetsu
      * @param readingString the reading of the bunsetsu
@@ -341,7 +396,12 @@ public final class Checker {
         return false;
     }
 
-    /** Python {@code str.strip("-")}. */
+    /**
+     * Python {@code str.strip("-")}.
+     *
+     * @param s the text
+     * @return the text without hyphens at both ends
+     */
     private static String stripHyphen(String s) {
         int from = 0;
         int to = s.length();
@@ -354,6 +414,13 @@ public final class Checker {
         return s.substring(from, to);
     }
 
+    /**
+     * Makes a map from the characters of one string to those of another at the same index.
+     *
+     * @param keys the keys
+     * @param values the values; at least as many characters as {@code keys}
+     * @return the map
+     */
     private static Map<Character, Character> zip(String keys, String values) {
         Map<Character, Character> map = new HashMap<>();
         for (int i = 0; i < keys.length(); i++) {
@@ -362,11 +429,23 @@ public final class Checker {
         return map;
     }
 
-    /** One reading of a kanji or word and its kind: on, kun, stem, kana or word. */
+    /**
+     * One reading of a kanji or word and its kind: on, kun, stem, kana or word.
+     *
+     * @param text the reading in hiragana
+     * @param kind {@code on}, {@code kun}, {@code stem}, {@code kana} or {@code word}
+     */
     public record Reading(String text, String kind) {
     }
 
-    /** A search state: the text index, the position in the reading, the last form matched and its kind. */
+    /**
+     * A search state: the text index, the position in the reading, the last form matched and its kind.
+     *
+     * @param i the index in the text, in code points
+     * @param position the index in the reading
+     * @param before the last form matched
+     * @param lastKind the kind of the last reading matched
+     */
     private record State(int i, int position, String before, String lastKind) {
     }
 }
