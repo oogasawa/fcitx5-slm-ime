@@ -1557,6 +1557,7 @@ private:
             if (chars < state->liveAskedAt_) {
                 // erased below where it was asked for: asked for again when it grows long again
                 state->liveAskedAt_ = 0;
+                state->liveAskedFor_.clear();
                 state->live_ = {};
             }
             std::string shown = shownReading(state);
