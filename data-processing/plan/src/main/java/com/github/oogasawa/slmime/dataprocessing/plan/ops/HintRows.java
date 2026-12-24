@@ -40,20 +40,33 @@ import java.util.zip.CRC32;
  */
 public final class HintRows {
 
+    /** The log of the numbers of rows that a conversion wrote. */
     private static final Logger logger = Logger.getLogger(HintRows.class.getName());
 
     /** The mark between the parts of a source. */
     public static final char SEP = '\u001f';
 
+    /** The mark between the reading and the word of a hint that comes from the dictionary. */
     private static final char DICTIONARY_MARK = '=';
+    /**
+     * The number of rows that one task of the thread pool converts. A larger number makes fewer tasks and keeps more
+     * rows in memory. Chosen by hand; no measurement is recorded.
+     */
     private static final int BATCH_ROWS = 4096;
 
+    /** The words of the dictionary by reading. */
     private final Map<String, List<String>> words;
+    /** The lengths of the readings of the dictionary that are long enough, in code points, the longest first. */
     private final int[] lengths;
+    /** The most hints in a row. */
     private final int most;
+    /** The longest source, in characters. */
     private final int maxLen;
+    /** The share of the training rows, in percent, that are left without hints. */
     private final int dropPercent;
+    /** Whether the training rows get only the words that their answer has. */
     private final boolean answerAware;
+    /** The share of the hinted training rows, in percent, that are chosen to get a wrong hint. */
     private final int wrongPercent;
 
     /**
@@ -64,11 +77,24 @@ public final class HintRows {
      * @param most           the most hints from the dictionary in a row
      * @param maxLen         the longest source, in characters
      * @param dropPercent    the share of the training rows, in percent, left without hints
+     * @throws IllegalArgumentException if {@code most} is less than 1
      */
     public HintRows(Map<String, List<String>> words, int shortest, int most, int maxLen, int dropPercent) {
         this(words, shortest, most, maxLen, dropPercent, false, 0);
     }
 
+    /**
+     * Makes the converter of the rows, with all the options.
+     *
+     * @param words       the words of the dictionary by reading
+     * @param shortest    the shortest reading of a hint, in kana
+     * @param most        the most hints in a row
+     * @param maxLen      the longest source, in characters
+     * @param dropPercent the share of the training rows, in percent, left without hints
+     * @param answerAware whether the training rows get only the words that their answer has
+     * @param wrongPercent the share of the hinted training rows, in percent, chosen to get a wrong hint
+     * @throws IllegalArgumentException if {@code most} is less than 1
+     */
     private HintRows(Map<String, List<String>> words, int shortest, int most, int maxLen, int dropPercent,
                      boolean answerAware, int wrongPercent) {
         this.words = words;
@@ -95,6 +121,11 @@ public final class HintRows {
      * reading is a stretch of the typed reading, as the engine would offer it, and which the answer does not have. A
      * chosen row without such a word stays as it is. The row, the word and its place are chosen by the checksum of the
      * source, the same ones every time. The row keeps at most {@code most} hints: the last right one makes room.
+     *
+     * @param found   the right hints of the row; the wrong hint is added to this list
+     * @param reading the typed reading, in code points
+     * @param answer  the answer without the {@code |} marks
+     * @param key     the checksum of the source, which chooses the row, the word and its place
      */
     private void addWrongHint(List<Hint> found, int[] reading, String answer, long key) {
         if (key % 100 >= wrongPercent) {
@@ -132,6 +163,15 @@ public final class HintRows {
         return new HintRows(words, shortest, most, maxLen, 0, true, wrongPercent);
     }
 
+    /**
+     * Converts the rows of one batch.
+     *
+     * @param lines    the rows without line ends
+     * @param firstRow the number of the first row in the file, counted from 1, for the messages
+     * @param training true for training or validation data
+     * @return the converted text and the numbers of rows
+     * @throws IllegalArgumentException if a row has no tab; the message has the number of the row
+     */
     private Batch convertBatch(List<String> lines, long firstRow, boolean training) {
         StringBuilder sb = new StringBuilder();
         long hinted = 0;
@@ -166,6 +206,8 @@ public final class HintRows {
      *                 converts the rows
      * @return the numbers of rows
      * @throws IOException if a file cannot be read or written, or a row has no tab
+     * @implNote The rows are read in batches of 4096 and at most {@code 4 * workers} batches wait for their output; the
+     *           number 4 is chosen by hand and no measurement is recorded.
      */
     public Counts convertFile(Path in, Path out, boolean training, int workers) throws IOException {
         ActorSystem system = new ActorSystem("hint-rows", workers);
@@ -234,6 +276,13 @@ public final class HintRows {
         return withHints(source, answerAware ? target.replace("|", "") : null) + "\t" + target + "\n";
     }
 
+    /**
+     * Counts the occurrences of a character.
+     *
+     * @param s the text
+     * @param c the character
+     * @return the number of occurrences
+     */
     private static int count(String s, char c) {
         int n = 0;
         for (int i = 0; i < s.length(); i++) {
@@ -244,12 +293,26 @@ public final class HintRows {
         return n;
     }
 
+    /**
+     * Computes the CRC-32 of the UTF-8 bytes of a text; the checksum chooses rows in the same way every time.
+     *
+     * @param s the text
+     * @return the checksum, from 0 to 2<sup>32</sup> - 1
+     */
     private static long crc32(String s) {
         CRC32 crc = new CRC32();
         crc.update(s.getBytes(StandardCharsets.UTF_8));
         return crc.getValue();
     }
 
+    /**
+     * Finds the hints of a reading: the words whose reading is a stretch of it, the longest stretches first and from the
+     * left within one length, each word once, until {@code most} are found.
+     *
+     * @param reading the typed reading, in code points
+     * @param answer  the answer without the {@code |} marks, or null to take every word
+     * @return the hints, at most {@code most}
+     */
     private List<Hint> hints(int[] reading, String answer) {
         List<Hint> found = new ArrayList<>();
         for (int n : lengths) {
@@ -273,6 +336,12 @@ public final class HintRows {
         return found;
     }
 
+    /**
+     * Counts the characters of a text.
+     *
+     * @param s the text
+     * @return the number of code points
+     */
     private static int len(String s) {
         return s.codePointCount(0, s.length());
     }
@@ -305,10 +374,25 @@ public final class HintRows {
         return words;
     }
 
+    /**
+     * Cuts a part of an array of code points.
+     *
+     * @param cps  the code points
+     * @param from the first index
+     * @param to   the index after the last
+     * @return the part as a string
+     */
     private static String sub(int[] cps, int from, int to) {
         return new String(cps, from, to - from);
     }
 
+    /**
+     * Finds the tab of a row.
+     *
+     * @param line the row
+     * @return the index of the first tab
+     * @throws IllegalArgumentException if the row has no tab
+     */
     private static int tab(String line) {
         int tab = line.indexOf('\t');
         if (tab < 0) {
@@ -317,6 +401,13 @@ public final class HintRows {
         return tab;
     }
 
+    /**
+     * Waits for a batch.
+     *
+     * @param f the batch that is being converted
+     * @return the converted batch
+     * @throws IOException if the thread is interrupted (the interrupt flag is set again) or the conversion failed
+     */
     private static Batch take(Future<Batch> f) throws IOException {
         try {
             return f.get();
@@ -328,7 +419,14 @@ public final class HintRows {
         }
     }
 
-    /** The source with its dictionary hints; with the answer, only those it has, and for some rows a wrong one. */
+    /**
+     * Puts the hints in front of a source. With the answer, only the words that it has are used, and for some rows a
+     * wrong one is added. A source that gets no hint, or that would be longer than {@code maxLen}, is returned as it is.
+     *
+     * @param source the source, {@code text-before-the-cursor SEP reading} or the reading only
+     * @param answer the answer without the {@code |} marks, or null to take every word
+     * @return the source with its hints
+     */
     private String withHints(String source, String answer) {
         int sep = source.lastIndexOf(SEP);
         String context = sep < 0 ? "" : source.substring(0, sep);
@@ -362,6 +460,10 @@ public final class HintRows {
     /**
      * The hints of every word of the dictionary whose reading is a stretch of the typed reading and which the answer
      * does not have, each word once, the longest readings first.
+     *
+     * @param reading the typed reading, in code points
+     * @param answer  the answer without the {@code |} marks
+     * @return the hints
      */
     private List<Hint> wrongCandidates(int[] reading, String answer) {
         Map<String, Hint> wrong = new LinkedHashMap<>();
@@ -387,9 +489,23 @@ public final class HintRows {
     public record Counts(long rows, long hintedRows) {
     }
 
+    /**
+     * The converted rows of one batch.
+     *
+     * @param text   the rows, with line ends
+     * @param rows   the number of rows
+     * @param hinted the number of rows whose source has hints
+     */
     private record Batch(String text, long rows, long hinted) {
     }
 
+    /**
+     * One hint: a word with the reading it is offered for.
+     *
+     * @param reading the stretch of the typed reading
+     * @param word    the word
+     * @param mark    the mark between the reading and the word
+     */
     private record Hint(String reading, String word, char mark) {
     }
 }

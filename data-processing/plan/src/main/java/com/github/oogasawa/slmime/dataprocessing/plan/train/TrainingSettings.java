@@ -31,7 +31,11 @@ public record TrainingSettings(int epochs, int batchSize, String learningRate, i
         int encoderLayers, int decoderLayers, int feedForward, String dropout, int maxLength, String amp,
         int tokenizeWorkers) {
 
-    /** The settings of the models of strategy 1 and strategy 2. */
+    /**
+     * The settings of the models of strategy 1 and strategy 2: the values of the earlier training of {@code u1to10}
+     * that the description of this record gives. Only {@code tokenizeWorkers}, 24, is not from that training; it is
+     * chosen by hand and no measurement is recorded.
+     */
     public static final TrainingSettings SHARED =
             new TrainingSettings(8, 1024, "0.001", 512, 8, 6, 6, 2048, "0.1", 192, "tf32", 24);
 

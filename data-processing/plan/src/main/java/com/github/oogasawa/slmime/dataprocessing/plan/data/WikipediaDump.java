@@ -27,6 +27,7 @@ import java.util.logging.Logger;
  */
 public record WikipediaDump(Path file) {
 
+    /** The log of the download. */
     private static final Logger LOG = Logger.getLogger(WikipediaDump.class.getName());
 
     /** The name of the dump on the download site. */

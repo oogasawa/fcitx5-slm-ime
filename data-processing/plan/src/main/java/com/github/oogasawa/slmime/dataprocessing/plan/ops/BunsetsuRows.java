@@ -22,11 +22,16 @@ import java.util.logging.Logger;
  * Reads and writes files of bunsetsu data: a heading line, then one row per sentence with the columns
  * {@code hiragana}, {@code kanji}, {@code page}, {@code source} and an optional {@code skip}. The sentence of a row
  * is its {@code kanji} column without the bunsetsu marks {@code |}.
+ *
+ * <p>The steps of the strategies call it to join the chunks of one purpose into one file and to check the result
+ * against a published file. It has only static methods and keeps no state.
  */
 public final class BunsetsuRows {
 
+    /** The log of the numbers of rows and of the result of the comparison with a published file. */
     private static final Logger logger = Logger.getLogger(BunsetsuRows.class.getName());
 
+    /** Not instantiable: static helpers only. */
     private BunsetsuRows() {
     }
 
