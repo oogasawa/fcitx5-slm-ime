@@ -116,6 +116,7 @@ public:
         bool llmMode = false;
         std::string fullHiragana;
         std::string textBefore;
+        std::string input;  // the letters typed, the reading that Escape goes back to
         std::chrono::steady_clock::time_point at;  // when it was committed
     };
     // Romaji input buffer (user types ASCII, we convert to hiragana)
@@ -549,7 +550,7 @@ private:
             result += seg.candidates[seg.selectedIndex];
         }
         state->lastCommit_ = {true, result, state->segments_, state->activeSegment_, state->llmMode_,
-                              state->fullHiragana_, state->textBefore_,
+                              state->fullHiragana_, state->textBefore_, state->buffer_.userInput(),
                               std::chrono::steady_clock::now()};
         ic->commitString(result);
 
@@ -1449,6 +1450,8 @@ private:
         state->llmMode_ = last.llmMode;
         state->fullHiragana_ = std::move(last.fullHiragana);
         state->textBefore_ = std::move(last.textBefore);
+        state->buffer_.clear();
+        state->buffer_.type(last.input);
         state->converting_ = true;
         updateConversionDisplay(ic, state);
         return true;

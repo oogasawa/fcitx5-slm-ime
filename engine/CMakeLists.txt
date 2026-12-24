@@ -158,6 +158,31 @@ target_compile_definitions(switch-commit-test PRIVATE TEST_BINARY_DIR="${CMAKE_B
 add_dependencies(switch-commit-test llm-ime)
 add_test(NAME switch-commit-test COMMAND switch-commit-test)
 
+# End-to-end tests of the keys: the engine linked with a converter that answers from the script of the test, in a
+# test addon of its own (e2e-data names it as llm-ime)
+add_library(slm-ime-script SHARED src/test/cpp/conversion-script.cpp)
+target_link_libraries(slm-ime-script PUBLIC nlohmann_json::nlohmann_json)
+add_library(llm-ime-scripted MODULE src/main/cpp/llm-ime-engine.cpp src/test/cpp/scripted-conversion.cpp)
+target_include_directories(llm-ime-scripted PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
+target_link_libraries(llm-ime-scripted PRIVATE Fcitx5::Core slm-ime-script)
+target_compile_definitions(llm-ime-scripted PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime"
+    FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}" SLM_IME_KEYS_PATH="slm-ime-keys"
+    SLM_IME_DICTIONARY_PATH="slm-ime-dictionary")
+set_target_properties(llm-ime-scripted PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+file(READ src/main/cpp/llm-ime-addon.conf E2E_ADDON_CONF)
+string(REPLACE "Library=llm-ime" "Library=llm-ime-scripted" E2E_ADDON_CONF "${E2E_ADDON_CONF}")
+file(WRITE ${CMAKE_BINARY_DIR}/e2e-data/addon/llm-ime.conf "${E2E_ADDON_CONF}")
+configure_file(src/main/cpp/llm-ime.conf ${CMAKE_BINARY_DIR}/e2e-data/inputmethod/llm-ime.conf COPYONLY)
+add_executable(engine-e2e-test src/test/cpp/engine-e2e-test.cpp)
+target_link_libraries(engine-e2e-test PRIVATE Fcitx5::Core Fcitx5::Module::TestFrontend slm-ime-script)
+target_compile_definitions(engine-e2e-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
+add_dependencies(engine-e2e-test llm-ime-scripted)
+foreach(scenario take-back-then-escape
+        take-back-model-conversion)
+    add_test(NAME e2e-${scenario} COMMAND engine-e2e-test ${scenario})
+    set_tests_properties(e2e-${scenario} PROPERTIES TIMEOUT 60)
+endforeach()
+
 # The conversion without the model: readings, the ends put back, Anthy (tests of the Java conversion server of
 # version 1)
 add_executable(conversion-test src/test/cpp/conversion-test.cpp)
