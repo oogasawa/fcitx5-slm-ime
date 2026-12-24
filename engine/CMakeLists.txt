@@ -178,7 +178,10 @@ target_link_libraries(engine-e2e-test PRIVATE Fcitx5::Core Fcitx5::Module::TestF
 target_compile_definitions(engine-e2e-test PRIVATE TEST_BINARY_DIR="${CMAKE_BINARY_DIR}")
 add_dependencies(engine-e2e-test llm-ime-scripted)
 foreach(scenario take-back-then-escape
-        take-back-model-conversion)
+        take-back-model-conversion
+        resize-bunsetsu-fails
+        resize-rest-mismatches
+        resize-single-kanji-fails)
     add_test(NAME e2e-${scenario} COMMAND engine-e2e-test ${scenario})
     set_tests_properties(e2e-${scenario} PROPERTIES TIMEOUT 60)
 endforeach()

@@ -998,8 +998,9 @@ private:
     // conversion started with plus what was chosen up to and including segment 'idx'. After a border was moved
     // the segments behind it begin where the user put the border, often inside a word, and the model converts
     // them better as one stretch of reading, which it cuts into bunsetsu itself, than one segment at a time.
-    void reconvertRest(LlmImeState *state, int idx) {
-        if (idx + 1 >= (int)state->segments_.size()) return;
+    // False when the request fails or the answer is not of this reading: the segments are then left as they were.
+    bool reconvertRest(LlmImeState *state, int idx) {
+        if (idx + 1 >= (int)state->segments_.size()) return true;
         std::string rest;
         for (int i = idx + 1; i < (int)state->segments_.size(); i++) {
             rest += state->segments_[i].reading;
@@ -1016,7 +1017,7 @@ private:
                 req["context"] = context;
             }
             json resp = ask(state, "/api/segment-convert", req);
-            if (!resp.contains("segments")) return;
+            if (!resp.contains("segments")) return false;
 
             std::vector<Segment> fresh;
             std::string joined;
@@ -1028,7 +1029,7 @@ private:
                         s.candidates.push_back(c.get<std::string>());
                     }
                 }
-                if (s.reading.empty()) return;
+                if (s.reading.empty()) return false;
                 if (s.candidates.empty()) {
                     s.candidates.push_back(s.reading);
                 }
@@ -1036,20 +1037,21 @@ private:
                 fresh.push_back(std::move(s));
             }
             // Use the answer only if its segments are exactly the reading that was asked for
-            if (fresh.empty() || joined != rest) return;
+            if (fresh.empty() || joined != rest) return false;
 
             state->segments_.erase(state->segments_.begin() + idx + 1, state->segments_.end());
             for (auto &s : fresh) {
                 state->segments_.push_back(std::move(s));
             }
+            return true;
         } catch (const std::exception &) {
-            // Keep the segments as they are
+            return false;
         }
     }
 
-    // Re-fetch candidates for a segment after its reading changed
-    void reconvertSegment(LlmImeState *state, int segIdx) {
-        if (segIdx < 0 || segIdx >= (int)state->segments_.size()) return;
+    // Re-fetch candidates for a segment after its reading changed. False when the request fails or has no candidates.
+    bool reconvertSegment(LlmImeState *state, int segIdx) {
+        if (segIdx < 0 || segIdx >= (int)state->segments_.size()) return false;
         auto &seg = state->segments_[segIdx];
 
         try {
@@ -1063,11 +1065,12 @@ private:
             json req = {{"input", seg.reading}, {"context", context}, {"n", 5}};
             json resp = ask(state, "/api/segment-candidates", req);
 
-            if (resp.contains("candidates")) {
-                seg.candidates.clear();
-                for (auto &c : resp["candidates"]) {
-                    seg.candidates.push_back(c.get<std::string>());
-                }
+            if (!resp.contains("candidates")) {
+                return false;
+            }
+            seg.candidates.clear();
+            for (auto &c : resp["candidates"]) {
+                seg.candidates.push_back(c.get<std::string>());
             }
             if (seg.candidates.empty()) {
                 seg.candidates.push_back(seg.reading);
@@ -1075,11 +1078,9 @@ private:
             seg.selectedIndex = 0;
             seg.llmFetched = true;   // the model's candidates after the text before it: the list can be shown
             seg.singleKanji = false;
+            return true;
         } catch (const std::exception &) {
-            // Keep reading as sole candidate on error
-            seg.candidates.clear();
-            seg.candidates.push_back(seg.reading);
-            seg.selectedIndex = 0;
+            return false;
         }
     }
 
@@ -1202,6 +1203,7 @@ private:
         int idx = state->activeSegment_;
         if (idx >= (int)state->segments_.size()) return;
 
+        const std::vector<Segment> before = state->segments_;
         auto &cur = state->segments_[idx];
         size_t curLen = utf8CharCount(cur.reading);
 
@@ -1241,9 +1243,11 @@ private:
             }
         }
 
-        // Re-convert the active segment with its new reading, then everything after it
-        reconvertSegment(state, idx);
-        reconvertRest(state, idx);
+        // Re-convert the active segment with its new reading, then everything after it. When either fails, the resize
+        // is undone: candidates of the old readings next to the new ones would double or lose characters.
+        if (!reconvertSegment(state, idx) || !reconvertRest(state, idx)) {
+            state->segments_ = before;
+        }
         updateConversionDisplay(ic, state);
     }
 
