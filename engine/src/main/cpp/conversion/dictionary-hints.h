@@ -21,13 +21,13 @@ namespace llmime::conversion {
 
 /**
  * The two conditions a word of the user dictionary has to meet to be given to the model as a hint, the limits that the
- * engine of version 2.5 applies (the model of version 2.5 was trained with a reading of at least 5 kana). They are
- * counted in characters (code points: the strings are {@code std::u32string}), not in bytes. The engine
- * ({@code DictionaryHints}) and the window of slm-ime-dictionary both take them from here, so a change is made in this
- * one place.
+ * engine of version 2.5 applies. They are counted in characters (code points: the strings are {@code std::u32string}),
+ * not in bytes. The engine ({@code DictionaryHints}) and the window of slm-ime-dictionary both take them from here, so
+ * a change is made in this one place.
  *
- * The reading of a hint is at least this many kana long. A smaller value gives hints for shorter readings, which the
- * model was not trained with.
+ * The reading of a hint is at least this many kana long. The standard model was trained with hints of 5 kana or more,
+ * the extended model with hints of 6 kana or more. A smaller value gives hints for shorter readings, which neither
+ * model was trained with.
  */
 inline constexpr size_t kShortestReading = 5;
 /**
