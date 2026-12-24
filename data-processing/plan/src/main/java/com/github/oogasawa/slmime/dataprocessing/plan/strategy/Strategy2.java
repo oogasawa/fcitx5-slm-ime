@@ -62,13 +62,39 @@ import java.util.stream.Stream;
  * <p>All data is placed by {@link Strategy2DataLayout}; this class asks it and nothing else.</p>
  *
  * <p>The first model of strategy 2 is version 2: it learns the context data, without dictionary hints.</p>
+ *
+ * <h2>Step 10: comparison with Zenzai v3.2-small</h2>
+ *
+ * <p>Step 10, comparison with Zenzai v3.2-small (the plan of step 10 of strategy 2,
+ * Strategy2ZenzaiComparisonPlan_261221_oo01). This code is the one source of truth of how Zenzai is built, run
+ * and scored; the manual recipe of the earlier experiment (zenzai_RECIPE.txt on 5.13) is only its reference.</p>
+ *
+ * <p>Purpose: show how far strategy2-v2 is above Zenzai v3.2-small on the same rows and with the same scoring
+ * program as Mozc, Anthy and strategy2-v2. The earlier experiment (u123456e8, about 45M training rows, 2,500
+ * FineWeb-2 sentences) found strategy 2's model slightly above Zenzai v3.2-small.</p>
+ *
+ * <p>Not measured: the time per row of Zenzai (it runs on a different machine from the other systems, so the times
+ * cannot be compared; ms_per_row is left empty).</p>
+ *
+ * <p>Step 10 also measures "zenz v3.2-small alone" (section G of the plan). Zenzai only returns strings that are
+ * made of dictionary words and match the typed reading. Zenz alone has no dictionary: the model writes the
+ * characters freely, which is the same form as the model of SLM-IME. Measured on the same rows with the same
+ * scoring, it shows (1) the difference between the two models (strategy2-v2 and zenz alone) and (2) the effect
+ * of tying the answer to a dictionary (zenz alone and Zenzai), which indicates how far SLM-IME could rise with a
+ * check of the reading.</p>
  */
 public final class Strategy2 {
 
-    /** The seed of {@code sample-by-length} that made test-B. */
+    /**
+     * The seed of {@code sample-by-length} that made test-B, which is also the default of {@code sample-by-length}.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final long TEST_B_SEED = 20261216L;
 
-    /** The least rows of each length band of test-B. */
+    /**
+     * The fewest rows test-B may have: {@code sample-by-length} writes nothing when the bands can give fewer in all.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final long TEST_B_MIN_ROWS = 10_000L;
 
     /** The revision of FineWeb-2 on Hugging Face that every sample was taken from; it has been {@code main} since 2025-10-27. */
@@ -102,13 +128,19 @@ public final class Strategy2 {
     public static final B200TrainingJob HINT_TRAINING_JOB =
             new B200TrainingJob(HINT_RUN_NAME, 4, "1750G", "3-00:00:00", TrainingSettings.SHARED);
 
-    /** The shortest reading of a hint, in kana: the limit of {@code DictionaryHints} of the engine of version 4. */
+    /**
+     * The shortest reading of a hint, in kana: the limit of {@code DictionaryHints} of the engine of version 4 when the
+     * hint data was made. The engine uses 5 since commit 953e832 of 2026-12-22.
+     */
     public static final int HINT_SHORTEST = 6;
 
     /** The fewest characters of a hinted word: the limit of the engine of version 4. */
     public static final int HINT_FEWEST_CHARS = 3;
 
-    /** The most hints from the dictionary in a row: the limit of the engine of version 4. */
+    /**
+     * The most hints from the dictionary in a row: the limit of the engine of version 4 when the hint data was made.
+     * The engine uses 10 since commit 51961b3 of 2026-12-22.
+     */
     public static final int HINT_MOST = 4;
 
     /** The longest source, in characters; the same as the {@code max-len} of {@link TrainingSettings#SHARED}. */
@@ -140,26 +172,6 @@ public final class Strategy2 {
     /** The logger of strategy 2. */
     private static final Logger logger = Logger.getLogger(Strategy2.class.getName());
 
-    // ------------------------------------------------------------------------------------------------------------
-    // Step 10, comparison with Zenzai v3.2-small (the plan of step 10 of strategy 2,
-    // Strategy2ZenzaiComparisonPlan_261221_oo01). This code is the one source of truth of how Zenzai is built, run
-    // and scored; the manual recipe of the earlier experiment (zenzai_RECIPE.txt on 5.13) is only its reference.
-    //
-    // Purpose: show how far strategy2-v2 is above Zenzai v3.2-small on the same rows and with the same scoring
-    // program as Mozc, Anthy and strategy2-v2. The earlier experiment (u123456e8, about 45M training rows, 2,500
-    // FineWeb-2 sentences) found strategy 2's model slightly above Zenzai v3.2-small.
-    //
-    // Not measured: the time per row of Zenzai (it runs on a different machine from the other systems, so the times
-    // cannot be compared; ms_per_row is left empty).
-    //
-    // Step 10 also measures "zenz v3.2-small alone" (section G of the plan). Zenzai only returns strings that are
-    // made of dictionary words and match the typed reading. Zenz alone has no dictionary: the model writes the
-    // characters freely, which is the same form as the model of SLM-IME. Measured on the same rows with the same
-    // scoring, it shows (1) the difference between the two models (strategy2-v2 and zenz alone) and (2) the effect
-    // of tying the answer to a dictionary (zenz alone and Zenzai), which indicates how far SLM-IME could rise with a
-    // check of the reading.
-    // ------------------------------------------------------------------------------------------------------------
-
     /** The repository of AzooKeyKanaKanjiConverter, which contains Zenzai and its command line tool. */
     public static final String ZENZAI_REPOSITORY = "https://github.com/azooKey/AzooKeyKanaKanjiConverter";
 
@@ -187,13 +199,22 @@ public final class Strategy2 {
     /** The sha256 of the model file. */
     public static final String ZENZAI_MODEL_SHA256 = "29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673";
 
-    /** The inference limit of Zenzai ({@code --config_zenzai_inference_limit}). */
+    /**
+     * The inference limit of Zenzai ({@code --config_zenzai_inference_limit}).
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int ZENZAI_INFERENCE_LIMIT = 10;
 
-    /** The number of rows in one input file of {@code CliTool evaluate}. */
+    /**
+     * The number of rows in one input file of {@code CliTool evaluate}.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int ZENZAI_FILE_ROWS = 100;
 
-    /** The number of parallel jobs of {@code swift build}. */
+    /**
+     * The number of parallel jobs of {@code swift build}.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int ZENZAI_BUILD_JOBS = 8;
 
     /** The systems of the table with Zenzai, in the order of the table. */
@@ -213,16 +234,25 @@ public final class Strategy2 {
     /** The mark that starts the output in the prompt of zenz v3 (U+EE01). */
     public static final String ZENZ_OUTPUT_MARK = "\uEE01";
 
-    /** The number of characters at the end of the context that the prompt keeps. */
+    /**
+     * The number of characters at the end of the context that the prompt keeps.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int ZENZ_CONTEXT_CHARS = 40;
 
     /** The context length of the model (n_ctx_train of the gguf, which is also the {@code -c} of the server). */
     public static final int ZENZ_CONTEXT_LENGTH = 1024;
 
-    /** The threads of one {@code llama-server}. */
+    /**
+     * The threads of one {@code llama-server}.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int ZENZ_THREADS = 4;
 
-    /** The tokens that the answer may have beyond the number of characters of the reading. */
+    /**
+     * The tokens that the answer may have beyond the number of characters of the reading.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int ZENZ_EXTRA_TOKENS = 32;
 
     /** The characters of the Unicode block hiragana that become katakana: U+3041 to U+3096. */
@@ -473,6 +503,13 @@ public final class Strategy2 {
     /**
      * Scores the hypotheses of one system on one benchmark with {@link ScoreConversionsOp} (strict and loose, every
      * band, without the boundary column, without times).
+     *
+     * @param system     the name of the system, the {@code system} column of the table
+     * @param benchmark  the benchmark name
+     * @param selected   the reference rows that are scored
+     * @param hypotheses the outputs of the system for those rows
+     * @param metrics    the metrics table to write
+     * @throws IOException if a file cannot be read or written, or the scoring fails
      */
     private static void scoreHypotheses(String system, String benchmark, Path selected, Path hypotheses,
             Path metrics) throws IOException {
@@ -926,6 +963,7 @@ public final class Strategy2 {
      * @param report          where {@code sample-by-length} prints its report
      * @return {@code out}
      * @throws IOException if a file cannot be read or written
+     * @throws IllegalStateException if {@code sample-by-length} ends with a status other than 0
      */
     public static Path writeTestB(Path fixedTestChunks, Path testA, Path out, PrintStream report) throws IOException {
         int status = new SampleByLengthOp().run(new String[] {testA.toString(), fixedTestChunks.toString(),
@@ -1023,6 +1061,9 @@ public final class Strategy2 {
      * {@code crashes.tsv} (benchmark, row number, length of the reading in code points), next to {@code outDir}.
      * The output of {@code CliTool} of every file is turned into the output of the benchmark
      * ({@link #zenzaiConvertOutput}) and written to {@code outDir}.
+     *
+     * <p>The outputs are first copied to the directory {@code outDir-raw} next to {@code outDir}; a host may require
+     * that it does not exist yet.</p>
      *
      * @param host   where Zenzai was run
      * @param inDir  the local directory of the input files
@@ -1130,8 +1171,9 @@ public final class Strategy2 {
      * One item of the input of {@code CliTool evaluate}: {@code query} (the reading in katakana), {@code answer}
      * (the reference without bunsetsu marks) and {@code left_context} (the context of the source). The recipe of the
      * earlier experiment does not record how its input was made from its item file ({@code fw_items.json}); this
-     * mapping is a reconstruction, which the check of {@link #zenzaiCheck(Path, Path, int)} confirms. The field
-     * {@code index} is not read by {@code CliTool}; it keeps the number of the row in the benchmark in the file.
+     * mapping is a reconstruction, which the check of {@link #zenzaiCheck(ZenzaiHost, Path, Path, int)} confirms.
+     * The field {@code index} is not read by {@code CliTool}; it keeps the number of the row in the benchmark in the
+     * file.
      *
      * @param index   the number of the row in the benchmark
      * @param context the context
@@ -1535,6 +1577,7 @@ public final class Strategy2 {
          * @param name    the name of the file
          * @param content the content
          * @throws IOException if the file cannot be written
+         * @throws InterruptedException if the call is interrupted
          */
         void write(String name, String content) throws IOException, InterruptedException;
 
@@ -1544,6 +1587,7 @@ public final class Strategy2 {
          * @param name the name of the file
          * @return the content
          * @throws IOException if the file cannot be read
+         * @throws InterruptedException if the call is interrupted
          */
         String read(String name) throws IOException, InterruptedException;
 
@@ -1553,6 +1597,7 @@ public final class Strategy2 {
          * @param command the command
          * @return the exit status and the output of the command
          * @throws IOException if the command cannot be started
+         * @throws InterruptedException if the call is interrupted
          */
         ZenzaiResult run(String command) throws IOException, InterruptedException;
 
@@ -1561,6 +1606,7 @@ public final class Strategy2 {
          *
          * @param target the directory to create
          * @throws IOException if the copy fails
+         * @throws InterruptedException if the call is interrupted
          */
         void copyOutputs(Path target) throws IOException, InterruptedException;
     }

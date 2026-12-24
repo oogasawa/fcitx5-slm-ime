@@ -65,7 +65,10 @@ public final class Strategy3 {
     /** The number of threads of {@code clean-readings}, few enough not to take all the cores of the computer. */
     public static final int CLEAN_READINGS_WORKERS = 8;
 
-    /** The characters of context in the context data; the weight file of the model carries it to the engine. */
+    /**
+     * The characters of context in the context data; the weight file of the model carries it to the engine.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int CONTEXT_CHARS = 100;
 
     /** The number of {@code conversion-dump} processes of step 8, few enough not to take all the cores. */
@@ -121,6 +124,13 @@ public final class Strategy3 {
         return chunksIn(wiki.bunsetsu.dir);
     }
 
+    /**
+     * Returns the number in the name of a chunk of strategy 3.
+     *
+     * @param chunk a file of the form that {@code CHUNK_NAME} matches
+     * @return the number of the chunk
+     * @throws IllegalArgumentException if the file name has another form
+     */
     private static int chunkNumber(Path chunk) {
         Matcher matcher = CHUNK_NAME.matcher(chunk.getFileName().toString());
         if (!matcher.matches()) {

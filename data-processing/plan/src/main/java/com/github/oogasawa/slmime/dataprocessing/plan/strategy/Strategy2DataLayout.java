@@ -295,10 +295,23 @@ public final class Strategy2DataLayout {
         return dir.resolve("6-hint").resolve("strategy2-test-B.tsv");
     }
 
+    /**
+     * Tells whether a matched chunk name is of Wikipedia.
+     *
+     * @param m a successful match of a chunk name whose group 1 is the origin
+     * @return whether the origin is {@code wiki}
+     */
     private static boolean isWikipedia(Matcher m) {
         return m.group(1).equals("wiki");
     }
 
+    /**
+     * Returns the files of a directory that are named as bunsetsu data of a chunk.
+     *
+     * @param dir the directory
+     * @return the files, in no particular order; empty if there is no such directory
+     * @throws IOException if the directory cannot be read
+     */
     private static List<Path> list(Path dir) throws IOException {
         if (!Files.isDirectory(dir)) {
             return List.of();
@@ -308,6 +321,14 @@ public final class Strategy2DataLayout {
         }
     }
 
+    /**
+     * Matches the name of a file.
+     *
+     * @param pattern the pattern of chunk names
+     * @param file    the file
+     * @return the successful match
+     * @throws IllegalArgumentException if the name does not match
+     */
     private static Matcher match(Pattern pattern, Path file) {
         Matcher m = pattern.matcher(file.getFileName().toString());
         if (!m.matches()) {
@@ -316,6 +337,14 @@ public final class Strategy2DataLayout {
         return m;
     }
 
+    /**
+     * Returns the place of a file of strategy 2 that holds the data of both origins.
+     *
+     * @param form    the directory of the form of the data, under the directory of strategy 2
+     * @param purpose training or training-loss
+     * @return {@code FORM/strategy2-PURPOSE.tsv}
+     * @throws IllegalArgumentException if the purpose is another one
+     */
     private Path merged(String form, Purpose purpose) {
         if (purpose != Purpose.TRAIN && purpose != Purpose.VALID) {
             throw new IllegalArgumentException("Strategy 2 has no data of both origins for " + purpose
