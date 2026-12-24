@@ -19,8 +19,9 @@ java=/usr/lib/slm-ime-server/runtime/bin/java
 # On aarch64 the cores are of two kinds, and PyTorch with a thread on every core is slower than with a few:
 # 0.85 s per conversion with 20 threads and 0.13 s with 8 threads on a machine with 20 cores.
 if [ "$(uname -m)" = aarch64 ]; then
-    # DJL publishes PyTorch for Linux on aarch64 only as the precxx11 build.
-    export PYTORCH_PRECXX11=true
+    # DJL publishes PyTorch for Linux on aarch64 only as the precxx11 build, and does not add the suffix to a
+    # flavor that is given to it.
+    export PYTORCH_FLAVOR=cpu-precxx11
     export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 fi
 # shellcheck disable=SC2086

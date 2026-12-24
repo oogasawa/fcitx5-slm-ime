@@ -132,6 +132,7 @@ Put the model, `model.pt` and `tokenizer.json` taken out of a model package (`dp
 into a directory, and start the server with it. DJL downloads PyTorch at the first start.
 
 ```bash
+# On aarch64, use PYTORCH_FLAVOR=cpu-precxx11 instead.
 PYTORCH_FLAVOR=cpu java --enable-native-access=ALL-UNNAMED -Dmodel.dir=MODEL_DIR \
     -jar engine/target/slm-ime-server-*-shaded.jar --server 8190
 ```
