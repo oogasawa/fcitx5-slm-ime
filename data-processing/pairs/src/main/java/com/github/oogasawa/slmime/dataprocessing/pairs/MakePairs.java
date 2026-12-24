@@ -22,7 +22,7 @@ import java.util.logging.Logger;
  * <p>Usage: {@code java -jar pairs-VERSION-shaded.jar URL MODEL WORKERS ORDER_FILE OUT_DIR}. URL is the chat completions URL
  * of an OpenAI-compatible server; ORDER_FILE has one chunk file per line, written by WikiToChunks (module corpus) or
  * fineweb/make_chunks.py; OUT_DIR gets CHUNK_pairs.tsv for every chunk. A chunk whose pairs are there is skipped, so
- * the program can be run again after a failure.</p>
+ * the program can be run again after a failure. The exit code is 1 when some chunk failed, and 2 for wrong arguments.</p>
  */
 public final class MakePairs {
 
@@ -38,30 +38,45 @@ public final class MakePairs {
      * @throws IOException if the order file cannot be read or the output directory cannot be made
      */
     public static void main(String[] args) throws IOException {
+        int code = run(args);
+        if (code != 0) {
+            System.exit(code);
+        }
+    }
+
+    /**
+     * Runs the program of {@link #main}.
+     *
+     * @param args the arguments of the program
+     * @return the exit code of the program: 0 when it ran
+     * @throws IOException if the order file cannot be read or the output directory cannot be made
+     */
+    static int run(String[] args) throws IOException {
         if (args.length == 3) {
             List<Endpoint> endpoints = Arrays.stream(args[0].split(",")).map(Endpoint::parse).toList();
             List<Path> order = Files.readAllLines(Path.of(args[1])).stream()
                     .filter(line -> !line.isBlank()).map(Path::of).toList();
             Path dir = Path.of(args[2]);
             Files.createDirectories(dir);
-            make(endpoints, order, chunk -> pairsOf(chunk, dir));
-            return;
+            return makeCounting(endpoints, order, chunk -> pairsOf(chunk, dir)).failed() > 0 ? 1 : 0;
         }
         if (args.length != 5) {
             LOG.severe("usage: MakePairs URL MODEL WORKERS ORDER_FILE OUT_DIR  or  MakePairs URL=MODEL=WORKERS[,URL=MODEL=WORKERS...] ORDER_FILE OUT_DIR");
-            System.exit(2);
+            return 2;
         }
         String url = args[0];
         String model = args[1];
         if (url.isBlank() || model.isBlank()) {
             LOG.severe("MakePairs: URL and MODEL must not be empty");
-            System.exit(2);
+            return 2;
         }
         int workers = Integer.parseInt(args[2]);
         List<Path> chunks = Files.readAllLines(Path.of(args[3])).stream()
                 .filter(line -> !line.isBlank()).map(Path::of).toList();
         Path outDir = Path.of(args[4]);
-        make(url, model, workers, chunks, outDir);
+        Files.createDirectories(outDir);
+        Function<Path, Path> pairsOf = chunk -> pairsOf(chunk, outDir);
+        return makeCounting(List.of(new Endpoint(url, model, workers)), chunks, pairsOf).failed() > 0 ? 1 : 0;
     }
 
     /**
@@ -93,11 +108,17 @@ public final class MakePairs {
      * @return the number of chunks made
      */
     public static int make(List<Endpoint> endpoints, List<Path> chunks, Function<Path, Path> pairsOf) {
+        return makeCounting(endpoints, chunks, pairsOf).made();
+    }
+
+    /** Makes the pairs like {@link #make(List, List, Function)}, and counts the chunks that failed as well. */
+    private static Outcome makeCounting(List<Endpoint> endpoints, List<Path> chunks, Function<Path, Path> pairsOf) {
         int total = endpoints.stream().mapToInt(Endpoint::workers).sum();
         ActorSystem system = new ActorSystem("pairs", total);
         try {
             ActorRef<ChunkList> list = system.actorOf("chunks", new ChunkList(chunks, pairsOf));
-            LOG.log(Level.INFO, "chunks to make: {0} of {1}", new Object[] {list.ask(ChunkList::size).join(), chunks.size()});
+            int toMake = list.ask(ChunkList::size).join();
+            LOG.log(Level.INFO, "chunks to make: {0} of {1}", new Object[] {toMake, chunks.size()});
             List<CompletableFuture<Integer>> makers = new ArrayList<>();
             int number = 0;
             for (Endpoint endpoint : endpoints) {
@@ -109,11 +130,21 @@ public final class MakePairs {
                 }
             }
             int made = makers.stream().mapToInt(CompletableFuture::join).sum();
-            System.out.println("chunks made: " + made + ", left: " + list.ask(ChunkList::size).join());
-            return made;
+            int left = list.ask(ChunkList::size).join();
+            // A chunk that failed was taken from the list, so it is not in 'left'; it is the chunks not made.
+            int failed = toMake - made - left;
+            System.out.println("chunks made: " + made + ", left: " + left + ", failed: " + failed);
+            if (failed > 0) {
+                LOG.log(Level.SEVERE, "{0} chunks failed; they are made again when the program is run again", failed);
+            }
+            return new Outcome(made, failed);
         } finally {
             system.terminate();
         }
+    }
+
+    /** The result of a run: the chunks made, and the chunks that were taken and failed. */
+    private record Outcome(int made, int failed) {
     }
 
     /** The file of the pairs of a chunk. */
