@@ -350,6 +350,10 @@ public:
                 });
             });
             return false;
+        } catch (...) {
+            // Any other failure goes on to the caller; the next request is not one made while handling a key
+            handlingKey_ = false;
+            throw;
         }
     }
     // The model never runs on this thread, which handles the keys of every application: a key that needs an answer
