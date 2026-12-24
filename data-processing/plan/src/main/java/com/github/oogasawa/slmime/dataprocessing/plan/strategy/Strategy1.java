@@ -194,8 +194,10 @@ public final class Strategy1 {
         Path testB = new Strategy2DataLayout(root).contextTestB();
         if (!Files.isRegularFile(testB)) {
             throw new IOException("The context data of test-B is missing: " + testB
-                    + ". Build it first with step 7 of strategy 2 (command strategy2-data ROOT TEST_A TEST_B"
-                    + " or Strategy2.step7); strategy 1 uses it in step 10.");
+                    + ". Step 10 uses it, and only step 7 of strategy 2 makes it, from the chunks of step 2 of"
+                    + " strategy 1."
+                    + " Copy it from a root where strategy 2 was run, or call steps 1 to 9 one by one, then strategy 2"
+                    + " to its step 7, then step 10.");
         }
     }
 

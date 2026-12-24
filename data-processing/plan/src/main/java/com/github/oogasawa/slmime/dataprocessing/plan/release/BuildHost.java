@@ -157,6 +157,9 @@ public abstract class BuildHost implements AutoCloseable {
 
     private static final int TAIL = 6000;
 
+    /** How long a command that timed out may take to end after it is killed, in seconds. */
+    private static final int KILL_SECONDS = 5;
+
     private final String name;
 
     private final Path log;
@@ -222,10 +225,12 @@ public abstract class BuildHost implements AutoCloseable {
                 writer.start();
                 boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
                 if (!finished) {
-                    process.destroyForcibly();
-                    process.waitFor();
+                    /* neither wait is endless: sudo cannot be killed, and a child of the command may keep the pipe */
+                    process.destroyForcibly().waitFor(KILL_SECONDS, TimeUnit.SECONDS);
+                    writer.join(Duration.ofSeconds(KILL_SECONDS));
+                } else {
+                    writer.join();
                 }
-                writer.join();
                 String text = new String(Files.readAllBytes(target != null ? errors : output),
                         StandardCharsets.UTF_8);
                 Files.writeString(log, text, StandardOpenOption.CREATE, StandardOpenOption.APPEND);

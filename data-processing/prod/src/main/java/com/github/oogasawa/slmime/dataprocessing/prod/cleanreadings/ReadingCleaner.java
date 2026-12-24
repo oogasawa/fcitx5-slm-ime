@@ -11,7 +11,6 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,9 +40,8 @@ public final class ReadingCleaner {
     }
 
     /**
-     * clean_readings.clean_file: reads {@code path}, writes {@code outPath} (UTF-8, "\n"). The rows are written to
-     * {@code outPath} with {@code .tmp} added, which is moved to {@code outPath} when the whole file is written, so
-     * that an interrupted run never leaves a partial file under the final name.
+     * clean_readings.clean_file: reads {@code path}, writes {@code outPath} (UTF-8, "\n"). A run that stops leaves a
+     * partial file there; {@code CleanReadingsOp} gives a temporary name for this reason.
      *
      * @param path    the pairs file to clean
      * @param outPath the file to write
@@ -55,9 +53,8 @@ public final class ReadingCleaner {
         Map<String, Long> counts = newCounts();
         List<Change> changes = new ArrayList<>();
         List<String> lines = readLines(path);
-        Path partial = outPath.resolveSibling(outPath.getFileName() + ".tmp");
         try (BufferedWriter out = new BufferedWriter(
-                new OutputStreamWriter(Files.newOutputStream(partial), StandardCharsets.UTF_8))) {
+                new OutputStreamWriter(Files.newOutputStream(outPath), StandardCharsets.UTF_8))) {
             for (int row = 0; row < lines.size(); row++) {
                 String line = lines.get(row);
                 String stripped = line.endsWith("\n") ? line.substring(0, line.length() - 1) : line;
@@ -118,11 +115,7 @@ public final class ReadingCleaner {
                 }
                 out.write(String.join("\t", out4) + "\n");
             }
-        } catch (IOException | RuntimeException e) {
-            Files.deleteIfExists(partial);
-            throw e;
         }
-        Files.move(partial, outPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         return new Result(counts, changes);
     }
 

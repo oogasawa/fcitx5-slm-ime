@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -51,17 +52,27 @@ class CleanReadingsRerunTest {
     }
 
     @Test
-    void aFailedRunLeavesNoFileUnderTheFinalName(@TempDir Path tmp) throws Exception {
-        Path in = tmp.resolve("wiki_0000001_pairs.tsv");
-        Files.writeString(in, "hiragana\tkanji\tpage\tsource\nかいさ\t会社\t1\twiki_a\n");
-        Path out = tmp.resolve("wiki_0000001_fixed.tsv");
-        ReadingCleaner cleaner = new ReadingCleaner(
-                Checker.loadReadings(CheckerTest.resource("kanjidic2-mini.xml.gz")),
-                Checker.loadWords(CheckerTest.resource("jmdict-mini.tsv")), sentence -> {
-                    throw new IllegalArgumentException("the process stops here");
-                });
-        assertThrows(IllegalArgumentException.class, () -> cleaner.cleanFile(in, out, in.getFileName().toString()));
-        assertFalse(Files.exists(out), "a partial file is under the final name");
+    void aStoppedRunKeepsTheChangesOfItsFinishedChunksAndLeavesNoPartialChunk(@TempDir Path tmp) throws Exception {
+        Path first = CheckerTest.resource("pairs-in").resolve("wiki_0000001_pairs.tsv");
+        // This chunk stops the run after its first row was written.
+        Path second = tmp.resolve("wiki_0000002_pairs.tsv");
+        Files.writeString(second, "hiragana\tkanji\tpage\tsource\nかいさ\t会社\t1\twiki_a\n");
+        Path out = tmp.resolve("out");
+        Path changes = tmp.resolve("changes.tsv");
+        assertThrows(ExecutionException.class, () -> CleanReadingsOp.execute(List.of(first, second), out, changes,
+                CheckerTest.resource("kanjidic2-mini.xml.gz"), CheckerTest.resource("jmdict-mini.tsv"), 1, 0, () -> {
+                    Segmenter stub = CleanReadingsOpTest.stub();
+                    return sentence -> {
+                        if (sentence.equals("会社")) {
+                            throw new IllegalArgumentException("the run stops here");
+                        }
+                        return stub.tokenize(sentence);
+                    };
+                }, new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8)));
+        assertTrue(Files.exists(out.resolve("wiki_0000001_pairs.tsv")), "the first chunk is finished");
+        assertFalse(Files.exists(out.resolve("wiki_0000002_pairs.tsv")), "a partial file is under the final name");
+        assertTrue(Files.readString(changes).contains("wiki_0000001_pairs.tsv\t"),
+                "a rerun does not clean the first chunk again, so its changes must be in the log already");
     }
 
     @Test

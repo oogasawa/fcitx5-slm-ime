@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -71,19 +72,17 @@ public final class CleanReadingsOp implements Operation {
         Map<String, Set<String>> words = Checker.loadWords(jmdict);
 
         // The log of the earlier runs is kept, except for the chunks cleaned now, which are logged again below.
-        // It is written to a temporary file that replaces the log when this run has finished.
         Set<String> names = new HashSet<>();
         for (Path in : files) {
             names.add(in.getFileName().toString());
         }
         List<String> kept = keptChanges(changes, names);
-        Path partialLog = changes.resolveSibling(changes.getFileName() + ".tmp");
+        Path keptLog = temporary(changes);
+        Files.write(keptLog, kept, StandardCharsets.UTF_8);
+        replace(keptLog, changes);
         Map<String, Long> total = new LinkedHashMap<>();
         try (BufferedWriter log = new BufferedWriter(new OutputStreamWriter(
-                Files.newOutputStream(partialLog), StandardCharsets.UTF_8))) {
-            for (String line : kept) {
-                log.write(line + "\n");
-            }
+                Files.newOutputStream(changes, StandardOpenOption.APPEND), StandardCharsets.UTF_8))) {
             ThreadLocal<ReadingCleaner> cleaners = ThreadLocal
                     .withInitial(() -> new ReadingCleaner(readings, words, segmenters.get()));
             ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, workers));
@@ -92,7 +91,7 @@ public final class CleanReadingsOp implements Operation {
                 for (Path in : files) {
                     String n = in.getFileName().toString();
                     Path out = outDir.resolve(n);
-                    futures.add(pool.submit(() -> cleaners.get().cleanFile(in, out, n)));
+                    futures.add(pool.submit(() -> cleaners.get().cleanFile(in, temporary(out), n)));
                 }
                 int done = 0;
                 for (Future<ReadingCleaner.Result> f : futures) {
@@ -104,6 +103,11 @@ public final class CleanReadingsOp implements Operation {
                     for (ReadingCleaner.Change c : result.changes()) {
                         log.write(c.line());
                     }
+                    // The changes are in the log before the chunk gets its final name: a rerun after a stop cleans
+                    // (and logs) again every chunk without its final name, so no change of the others is missing.
+                    log.flush();
+                    Path out = outDir.resolve(files.get(done - 1).getFileName());
+                    replace(temporary(out), out);
                     if (done % 200 == 0) {
                         stdout.print(done + " of " + futures.size() + " chunks\n");
                         stdout.flush();
@@ -113,7 +117,6 @@ public final class CleanReadingsOp implements Operation {
                 pool.shutdownNow();
             }
         }
-        Files.move(partialLog, changes, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         List<String> pairs = new ArrayList<>();
         for (Map.Entry<String, Long> e : total.entrySet()) {
             pairs.add(e.getKey() + "=" + e.getValue());
@@ -177,6 +180,11 @@ public final class CleanReadingsOp implements Operation {
         }
     }
 
+    /** Moves a finished file to its final name, over an earlier one. */
+    private static void replace(Path finished, Path to) throws IOException {
+        Files.move(finished, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
     @Override
     public int run(String[] args) throws Exception {
         List<String> positional = new ArrayList<>();
@@ -229,6 +237,11 @@ public final class CleanReadingsOp implements Operation {
                     limit, dictionary::newSegmenter, stdout);
         }
         return 0;
+    }
+
+    /** The name a file has until it is finished. */
+    private static Path temporary(Path file) {
+        return file.resolveSibling(file.getFileName() + ".tmp");
     }
 
     @Override
