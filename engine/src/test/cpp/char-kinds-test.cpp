@@ -35,7 +35,8 @@ int main() {
     check("romaji katakana", kanaToRomaji("テスト"), "tesuto");
     check("romaji keeps others", kanaToRomaji("漢か"), "漢ka");
     // typing the letters again gives the same kana
-    for (const char *kana : {"かんじ", "きんえん", "こんやく", "がっこう", "ちゅうごく", "でぃすく", "ふぁいる"}) {
+    for (const char *kana : {"かんじ", "きんえん", "こんやく", "がっこう", "ちゅうごく", "でぃすく", "ふぁいる",
+                             "っっか", "っっっか", "っっちゃ", "っっあ", "っっ", "っっん"}) {
         check(kana, romajiToHiragana(kanaToRomaji(kana)), kana);
     }
 

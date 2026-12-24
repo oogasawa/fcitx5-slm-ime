@@ -80,6 +80,7 @@ static void smallKana() {
     check("a small kana after a kanji is stray", hasStraySmallKana(U"気死ゃ") && hasStraySmallKana(U"ゃ"));
     check("a small kana after a kana is not", !hasStraySmallKana(U"記者") && !hasStraySmallKana(U"きしゃ") &&
                                                   !hasStraySmallKana(U"ジャズ") && !hasStraySmallKana(U"言った"));
+    check("the middle dot carries no small kana", hasStraySmallKana(U"ア・ァ"));
 }
 
 static void anthy() {
@@ -109,7 +110,38 @@ static void anthy() {
     check("no candidate keeps a small kana its kanji cut off", noStray && !kisha.empty() && kisha[0] == U"記者");
 }
 
+// A typed "|" is a character of the reading, not a division between bunsetsu
+static void typedBars() {
+    // A model that answers with the reading itself
+    auto same = [](const std::u32string &reading, const std::u32string &) { return reading; };
+    for (const char32_t *reading : {U"あい|うえ", U"|あい", U"あい||", U"|"}) {
+        std::u32string all;
+        for (auto &s : modelSegments(reading, translateKeepingBars(reading, U"", same))) all += s;
+        check("the typed sign stays in the conversion", toU8(all), toU8(reading));
+    }
+    auto segments = modelSegments(U"あい|うえ", translateKeepingBars(U"あい|うえ", U"", same));
+    check("the typed sign keeps its own reading", joined(alignReadings(U"あい|うえ", segments)), "あい|||うえ");
+}
+
+// A bunsetsu without a reading could not be edited or converted again: it is joined to its neighbour
+static void noEmptyReading() {
+    const std::u32string reading = U"あいうえおかきく";
+    for (const std::vector<std::u32string> &texts : {std::vector<std::u32string>{U"A", U"BCDEFGHIJKLMNOPQRSTU"},
+                                                    std::vector<std::u32string>{U"BCDEFGHIJKLMNOPQRSTU", U"A"}}) {
+        std::u32string readings, joinedTexts;
+        for (const ReadText &part : readTexts(reading, texts)) {
+            check("each bunsetsu has a reading", !part.reading.empty());
+            readings += part.reading;
+            joinedTexts += part.text;
+        }
+        check("the readings are the typed text", toU8(readings), toU8(reading));
+        check("the texts are those of the answer", toU8(joinedTexts), toU8(texts[0] + texts[1]));
+    }
+}
+
 int main() {
+    noEmptyReading();
+    typedBars();
     readingAligner();
     coveredEnds();
     smallKana();

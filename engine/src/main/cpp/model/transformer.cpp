@@ -6,10 +6,12 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdlib>
+#include <exception>
 #include <functional>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 
 namespace llmime::model {
 
@@ -21,8 +23,21 @@ using ConstRow = Eigen::Map<const Eigen::RowVectorXf>;
 
 constexpr float kLayerNormEps = 1e-5f;
 
+} // namespace
+
+size_t threadCount(const char *asked, unsigned processors) {
+    size_t n = std::min<size_t>(4, std::max(1u, processors));
+    if (asked != nullptr) {
+        // No more than the processors: a thread beyond them does no work, and too many cannot be created at all
+        n = std::min<size_t>(std::max(1, std::atoi(asked)), std::max(1u, processors));
+    }
+    return n;
+}
+
+namespace {
+
 // A few threads that share the columns of the large products. They sleep while there is nothing to do. The number is
-// SLM_IME_THREADS, or the number of processors up to 4: more threads only fight for the memory bandwidth (8 were
+// SLM_IME_THREADS (up to the number of processors), or the number of processors up to 4: more threads only fight for the memory bandwidth (8 were
 // slower than 4 on a 16-core machine).
 class Pool {
     std::vector<std::thread> workers_;
@@ -36,10 +51,7 @@ class Pool {
     unsigned long generation_ = 0;
     bool stopping_ = false;
     Pool() {
-        size_t n = std::min<size_t>(4, std::max(1u, std::thread::hardware_concurrency()));
-        if (const char *env = std::getenv("SLM_IME_THREADS")) {
-            n = std::max(1, std::atoi(env));
-        }
+        const size_t n = threadCount(std::getenv("SLM_IME_THREADS"), std::thread::hardware_concurrency());
         for (size_t i = 1; i < n; i++) {
             workers_.emplace_back([this] { loop(); });
         }
@@ -62,7 +74,8 @@ public:
         return pool;
     }
 
-    // Calls task(i) for i in [0, count), on the workers and on the calling thread, and returns when all are done.
+    // Calls task(i) for i in [0, count), on the workers and on the calling thread, and returns when all are done. An
+    // exception of a part, on whichever thread, is thrown here after the other parts have ended (the first one).
     void run(size_t count, const std::function<void(size_t)> &task) {
         if (count <= 1 || workers_.empty()) {
             for (size_t i = 0; i < count; i++) {
@@ -84,6 +97,11 @@ public:
         std::unique_lock<std::mutex> lock(mutex_);
         done_.wait(lock, [this] { return pending_ == 0; });
         task_ = nullptr;
+        if (error_) {
+            std::exception_ptr error = std::exchange(error_, nullptr);
+            lock.unlock();
+            std::rethrow_exception(error);
+        }
     }
 
     size_t size() const { return workers_.size() + 1; }
@@ -104,6 +122,7 @@ private:
         }
     }
     const std::function<void(size_t)> *task_ = nullptr;
+    std::exception_ptr error_; // of the first part that failed, guarded by mutex_
 
     // Takes the parts one by one until none is left.
     void work() {
@@ -118,8 +137,16 @@ private:
                 i = next_++;
                 task = task_;
             }
-            (*task)(i);
+            std::exception_ptr error;
+            try {
+                (*task)(i);
+            } catch (...) {
+                error = std::current_exception();
+            }
             std::lock_guard<std::mutex> lock(mutex_);
+            if (error && !error_) {
+                error_ = error;
+            }
             if (--pending_ == 0) {
                 done_.notify_one();
             }

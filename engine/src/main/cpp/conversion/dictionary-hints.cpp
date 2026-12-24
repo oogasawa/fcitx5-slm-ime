@@ -12,11 +12,28 @@ namespace llmime::conversion {
 
 namespace {
 
+// "reading=word reading=word ..." and SEP, in front of the source.
+std::u32string headOf(const std::vector<Hint> &hints) {
+    std::u32string head;
+    for (const auto &h : hints) {
+        head += (head.empty() ? U"" : U" ") + h.reading + U'=' + h.word;
+    }
+    head += U'\x1f';
+    return head;
+}
+
 // The last `room` characters of `text` (all of it when it is not longer).
 std::u32string lastChars(const std::u32string &text, size_t room) {
     return text.size() > room ? text.substr(text.size() - room) : text;
 }
 } // namespace
+
+std::vector<Hint> hintsRead(const std::u32string &reading, std::vector<Hint> hints, size_t maxLen) {
+    if (!hints.empty() && headOf(hints).size() + 1 + reading.size() > maxLen) {
+        hints.clear();
+    }
+    return hints;
+}
 
 std::u32string hintedSource(const std::u32string &context, const std::u32string &reading, size_t contextChars,
                             const std::vector<Hint> &hints, size_t maxLen) {
@@ -28,17 +45,10 @@ std::u32string hintedSource(const std::u32string &context, const std::u32string 
         size_t room = maxLen > reading.size() + 1 ? maxLen - reading.size() - 1 : 0;
         return lastChars(before, room) + sep + reading;
     };
-    if (hints.empty()) {
+    if (hintsRead(reading, hints, maxLen).empty()) {
         return plain();
     }
-    std::u32string head;
-    for (const auto &h : hints) {
-        head += (head.empty() ? U"" : U" ") + h.reading + U'=' + h.word;
-    }
-    head += sep;
-    if (head.size() + 1 + reading.size() > maxLen) {
-        return plain();
-    }
+    const std::u32string head = headOf(hints);
     return head + lastChars(before, maxLen - head.size() - 1 - reading.size()) + sep + reading;
 }
 
@@ -54,9 +64,14 @@ DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
+        // A TAB before a "#" marks a word whose reading starts with "#", which the window writes so
+        const bool marked = line.compare(0, 2, "\t#") == 0;
+        if (marked) {
+            line.erase(0, 1);
+        }
         size_t tab = line.find('\t');
         // A "#" line is a comment, as the window of slm-ime-dictionary reads the file
-        if (tab == std::string::npos || line[0] == '#') {
+        if (tab == std::string::npos || (line[0] == '#' && !marked)) {
             continue;
         }
         size_t end = line.find('\t', tab + 1);

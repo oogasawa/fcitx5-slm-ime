@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <fcntl.h>
 #include <set>
 #include <stdexcept>
 #include <unistd.h>
@@ -22,8 +23,10 @@ std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path, s
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
+        // A TAB before a "#" marks a word whose reading starts with "#" (writeDictionary), which is no comment
+        const bool marked = line.compare(0, 2, "\t#") == 0;
         std::vector<std::string> cols(1);
-        for (char c : line) {
+        for (char c : line.substr(marked ? 1 : 0)) {
             if (c == '\t') cols.emplace_back(); else cols.back() += c;
         }
         if (line[0] == '#' || cols.size() < 2 || cols[0].empty() || cols[1].empty()) {
@@ -42,6 +45,28 @@ namespace {
 std::string oneCell(std::string text) {
     std::replace_if(text.begin(), text.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
     return text;
+}
+
+// Has what was written to a file or a directory reach the disk; false when it cannot.
+bool synced(const std::filesystem::path &path) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    const bool done = ::fsync(fd) == 0;
+    ::close(fd);
+    return done;
+}
+
+// The file a path stands for: the end of its chain of symbolic links (which need not exist), or the path itself.
+// Throws std::runtime_error when the chain does not end.
+std::filesystem::path linkedFile(std::filesystem::path path) {
+    std::error_code ec;
+    for (int links = 0; links < 40; links++) {
+        if (!std::filesystem::is_symlink(path, ec)) return path;
+        const std::filesystem::path to = std::filesystem::read_symlink(path, ec);
+        if (ec) break;
+        path = to.is_absolute() ? to : path.parent_path() / to;
+    }
+    throw std::runtime_error("cannot follow the link " + path.string());
 }
 }  // namespace
 
@@ -97,7 +122,9 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
     if (path.has_parent_path() && fs::create_directories(path.parent_path(), ec)) {
         fs::permissions(path.parent_path(), fs::perms::owner_all, ec);
     }
-    std::filesystem::path tmp = path;
+    // A link stays: the file it points to is the one replaced
+    const std::filesystem::path file = linkedFile(path);
+    std::filesystem::path tmp = file;
     tmp += ".tmp" + std::to_string(::getpid());
     {
         std::ofstream out(tmp, std::ios::trunc);
@@ -105,6 +132,7 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
         fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);
         for (const std::string &line : others) out << line << '\n';
         for (const DictionaryEntry &e : entries) {
+            if (!e.reading.empty() && e.reading[0] == '#') out << '\t';
             out << oneCell(e.reading) << '\t' << oneCell(e.word);
             if (!e.kind.empty() || !e.field.empty()) out << '\t' << oneCell(e.kind);
             if (!e.field.empty()) out << '\t' << oneCell(e.field);
@@ -113,10 +141,17 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
         out.flush();
         if (!out) throw std::runtime_error("cannot write " + tmp.string());
     }
-    std::filesystem::rename(tmp, path, ec);
+    // The words are on the disk before the file takes the old one's place, so that a power cut leaves one of the two
+    if (!synced(tmp)) {
+        std::filesystem::remove(tmp, ec);
+        throw std::runtime_error("cannot write " + tmp.string());
+    }
+    std::filesystem::rename(tmp, file, ec);
     if (ec) {
         std::filesystem::remove(tmp, ec);
         throw std::runtime_error("cannot replace " + path.string());
     }
+    // The new name too; the file is replaced already, so a directory that cannot be synced is no failure to save
+    synced(file.has_parent_path() ? file.parent_path() : std::filesystem::path("."));
 }
 }  // namespace llmime

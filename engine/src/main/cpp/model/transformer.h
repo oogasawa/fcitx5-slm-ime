@@ -12,6 +12,10 @@
 
 namespace llmime::model {
 
+// How many threads share the large products: `asked` (the value of SLM_IME_THREADS; null when not set) up to the
+// number of processors, or else the number of processors up to 4.
+size_t threadCount(const char *asked, unsigned processors);
+
 // The model: loads the weights once, encodes a source and decodes greedily or scores given texts. Not copyable.
 class Transformer {
 public:

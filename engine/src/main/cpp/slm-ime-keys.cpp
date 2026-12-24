@@ -29,14 +29,7 @@ int main(int argc, char **argv) {
 
     SlmImeConfig config;
     fcitx::readAsIni(config, "conf/llm-ime.conf");
-    std::vector<std::vector<std::string>> inEffect;
-    for (size_t i = 0; i < actionInfos().size(); i++) {
-        std::vector<std::string> keys;
-        for (const auto &key : configKeys(config, i)) {
-            keys.push_back(key.toString());
-        }
-        inEffect.push_back(keys);
-    }
+    const std::vector<std::vector<std::string>> inEffect = keysInEffect(config);
 
     KeyTableText text;
     text.title = _("Key bindings of SLM IME");
@@ -71,11 +64,17 @@ int main(int argc, char **argv) {
     }
     std::string path = dir + "/slm-ime-keys.html";
     int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0 || write(fd, html.data(), html.size()) != static_cast<ssize_t>(html.size())) {
+    bool written = fd >= 0 && write(fd, html.data(), html.size()) == static_cast<ssize_t>(html.size());
+    if (fd >= 0 && close(fd) != 0) {
+        written = false;
+    }
+    if (!written) {
+        if (fd >= 0) {
+            unlink(path.c_str());  // no half a page is left behind
+        }
         std::fprintf(stderr, "slm-ime-keys: cannot write %s\n", path.c_str());
         return 1;
     }
-    close(fd);
     execlp("xdg-open", "xdg-open", path.c_str(), static_cast<char *>(nullptr));
     std::fprintf(stderr, "slm-ime-keys: cannot start xdg-open: %s\n", std::strerror(errno));
     return 1;

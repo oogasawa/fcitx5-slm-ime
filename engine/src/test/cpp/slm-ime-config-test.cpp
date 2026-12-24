@@ -43,6 +43,21 @@ int main() {
     loaded.load(raw);
     check("the keys come back after a save and a load", configHasKeysOf(loaded, KeyProfile::ATOK));
 
+    // A file that names a profile and keeps the keys of another (or none): the engine takes the keys of the profile
+    SlmImeConfig named;
+    named.profile.setValue(KeyProfile::MSIME);
+    SlmImeConfig msime;
+    msime.profile.setValue(KeyProfile::MSIME);
+    configTakeKeysOf(msime, KeyProfile::MSIME);
+    check("the keys in effect are those of the named profile", keysInEffect(named) == keysInEffect(msime));
+    SlmImeConfig custom;
+    custom.profile.setValue(KeyProfile::Custom);
+    configTakeKeysOf(custom, KeyProfile::ATOK);
+    SlmImeConfig atok;
+    atok.profile.setValue(KeyProfile::ATOK);
+    configTakeKeysOf(atok, KeyProfile::ATOK);
+    check("the keys of a custom profile are those of the file", keysInEffect(custom) == keysInEffect(atok));
+
     if (failures == 0) {
         std::printf("slm-ime-config-test: all passed\n");
     }

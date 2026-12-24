@@ -116,6 +116,7 @@ public:
         bool llmMode = false;
         std::string fullHiragana;
         std::string textBefore;
+        std::string input;  // the letters typed, the reading that Escape goes back to
         std::chrono::steady_clock::time_point at;  // when it was committed
     };
     // Romaji input buffer (user types ASCII, we convert to hiragana)
@@ -156,6 +157,7 @@ public:
     bool waiting_ = false;
     unsigned waitId_ = 0;  // counts the waits, so that an answer for a wait given up (reset) is dropped
     std::deque<Key> queued_;
+    std::set<KeySym> passed_;  // the keys whose press the application got: it gets their release too
     std::map<std::string, std::optional<nlohmann::json>> answers_;
 };
 
@@ -348,6 +350,10 @@ public:
                 });
             });
             return false;
+        } catch (...) {
+            // Any other failure goes on to the caller; the next request is not one made while handling a key
+            handlingKey_ = false;
+            throw;
         }
     }
     // The model never runs on this thread, which handles the keys of every application: a key that needs an answer
@@ -355,8 +361,14 @@ public:
     void keyEvent(const InputMethodEntry & /*entry*/, KeyEvent &event) override {
         auto *ic = event.inputContext();
         auto *state = ic->propertyFor(&factory_);
+        const KeySym sym = event.rawKey().sym();
         if (state->waiting_ || !state->queued_.empty()) {
-            if (!event.isRelease()) {
+            if (event.isRelease()) {
+                if (state->passed_.erase(sym) != 0) {
+                    return;
+                }
+            } else {
+                state->passed_.erase(sym);
                 state->queued_.push_back(event.key());
             }
             event.filterAndAccept();
@@ -365,6 +377,11 @@ public:
         if (!handleOrWait(ic, state, event)) {
             state->queued_.push_back(event.key());
             event.filterAndAccept();
+        }
+        if (event.isRelease() || event.filtered()) {
+            state->passed_.erase(sym);
+        } else {
+            state->passed_.insert(sym);
         }
     }
 
@@ -548,9 +565,13 @@ private:
         for (auto &seg : state->segments_) {
             result += seg.candidates[seg.selectedIndex];
         }
-        state->lastCommit_ = {true, result, state->segments_, state->activeSegment_, state->llmMode_,
-                              state->fullHiragana_, state->textBefore_,
-                              std::chrono::steady_clock::now()};
+        // What was committed in a private field is not kept, and so cannot be taken back
+        state->lastCommit_ = {};
+        if (!isPrivate(ic)) {
+            state->lastCommit_ = {true, result, state->segments_, state->activeSegment_, state->llmMode_,
+                                  state->fullHiragana_, state->textBefore_, state->buffer_.userInput(),
+                                  std::chrono::steady_clock::now()};
+        }
         ic->commitString(result);
 
         rememberCommitted(ic, state, result);
@@ -811,9 +832,11 @@ private:
 
 
         if (state->buffer_.size() == 0) {
-            // Without a reading the operations below do nothing and their keys go to the application; a letter
-            // starts the reading
-            typeLetter(ic, state, key, event);
+            // Without a reading the operations below do nothing and their keys go to the application, as Space
+            // does; a letter starts the reading
+            if (!key.check(Key(FcitxKey_space))) {
+                typeLetter(ic, state, key, event);
+            }
             return;
         }
 
@@ -868,7 +891,7 @@ private:
                 state->buffer_.setCursor(input.size());
             } else if (is(key, Action::Delete)) {
                 if (cursor < input.size()) {
-                    state->buffer_.erase(cursor, movedByOneKana(input, cursor, +1));
+                    state->buffer_.erase(kanaStart(input, cursor), movedByOneKana(input, cursor, +1));
                 }
             } else {
                 handled = false;
@@ -882,7 +905,12 @@ private:
 
         // Delete the kana before the cursor
         if (is(key, Action::Backspace)) {
-            state->buffer_.backspace();
+            const size_t cursor = state->buffer_.cursor();
+            // The kana before the place where the cursor is shown: a kana that holds the cursor stays
+            const size_t start = kanaStart(state->buffer_.userInput(), cursor);
+            if (start > 0) {
+                state->buffer_.erase(movedByOneKana(state->buffer_.userInput(), start, -1), start);
+            }
             updatePreedit(ic, state);
             event.filterAndAccept();
             return;
@@ -974,7 +1002,9 @@ private:
                 auto *ic = ref.get();
                 if (ic && resp) {
                     auto *state = ic->propertyFor(&factory_);
-                    if (state->conversionId_ == id && idx < (int)state->segments_.size()) {
+                    // A key waiting for the model was pressed without a list on the screen: the list must not
+                    // appear before that key is handled again, which would then choose from it
+                    if (!state->waiting_ && state->conversionId_ == id && idx < (int)state->segments_.size()) {
                         auto &seg = state->segments_[idx];
                         if (!seg.llmFetched && seg.reading == reading) {
                             takeCandidates(seg, *resp);
@@ -997,8 +1027,9 @@ private:
     // conversion started with plus what was chosen up to and including segment 'idx'. After a border was moved
     // the segments behind it begin where the user put the border, often inside a word, and the model converts
     // them better as one stretch of reading, which it cuts into bunsetsu itself, than one segment at a time.
-    void reconvertRest(LlmImeState *state, int idx) {
-        if (idx + 1 >= (int)state->segments_.size()) return;
+    // False when the request fails or the answer is not of this reading: the segments are then left as they were.
+    bool reconvertRest(LlmImeState *state, int idx) {
+        if (idx + 1 >= (int)state->segments_.size()) return true;
         std::string rest;
         for (int i = idx + 1; i < (int)state->segments_.size(); i++) {
             rest += state->segments_[i].reading;
@@ -1015,7 +1046,7 @@ private:
                 req["context"] = context;
             }
             json resp = ask(state, "/api/segment-convert", req);
-            if (!resp.contains("segments")) return;
+            if (!resp.contains("segments")) return false;
 
             std::vector<Segment> fresh;
             std::string joined;
@@ -1027,7 +1058,7 @@ private:
                         s.candidates.push_back(c.get<std::string>());
                     }
                 }
-                if (s.reading.empty()) return;
+                if (s.reading.empty()) return false;
                 if (s.candidates.empty()) {
                     s.candidates.push_back(s.reading);
                 }
@@ -1035,20 +1066,21 @@ private:
                 fresh.push_back(std::move(s));
             }
             // Use the answer only if its segments are exactly the reading that was asked for
-            if (fresh.empty() || joined != rest) return;
+            if (fresh.empty() || joined != rest) return false;
 
             state->segments_.erase(state->segments_.begin() + idx + 1, state->segments_.end());
             for (auto &s : fresh) {
                 state->segments_.push_back(std::move(s));
             }
+            return true;
         } catch (const std::exception &) {
-            // Keep the segments as they are
+            return false;
         }
     }
 
-    // Re-fetch candidates for a segment after its reading changed
-    void reconvertSegment(LlmImeState *state, int segIdx) {
-        if (segIdx < 0 || segIdx >= (int)state->segments_.size()) return;
+    // Re-fetch candidates for a segment after its reading changed. False when the request fails or has no candidates.
+    bool reconvertSegment(LlmImeState *state, int segIdx) {
+        if (segIdx < 0 || segIdx >= (int)state->segments_.size()) return false;
         auto &seg = state->segments_[segIdx];
 
         try {
@@ -1062,11 +1094,12 @@ private:
             json req = {{"input", seg.reading}, {"context", context}, {"n", 5}};
             json resp = ask(state, "/api/segment-candidates", req);
 
-            if (resp.contains("candidates")) {
-                seg.candidates.clear();
-                for (auto &c : resp["candidates"]) {
-                    seg.candidates.push_back(c.get<std::string>());
-                }
+            if (!resp.contains("candidates")) {
+                return false;
+            }
+            seg.candidates.clear();
+            for (auto &c : resp["candidates"]) {
+                seg.candidates.push_back(c.get<std::string>());
             }
             if (seg.candidates.empty()) {
                 seg.candidates.push_back(seg.reading);
@@ -1074,11 +1107,9 @@ private:
             seg.selectedIndex = 0;
             seg.llmFetched = true;   // the model's candidates after the text before it: the list can be shown
             seg.singleKanji = false;
+            return true;
         } catch (const std::exception &) {
-            // Keep reading as sole candidate on error
-            seg.candidates.clear();
-            seg.candidates.push_back(seg.reading);
-            seg.selectedIndex = 0;
+            return false;
         }
     }
 
@@ -1201,6 +1232,7 @@ private:
         int idx = state->activeSegment_;
         if (idx >= (int)state->segments_.size()) return;
 
+        const std::vector<Segment> before = state->segments_;
         auto &cur = state->segments_[idx];
         size_t curLen = utf8CharCount(cur.reading);
 
@@ -1240,9 +1272,14 @@ private:
             }
         }
 
-        // Re-convert the active segment with its new reading, then everything after it
-        reconvertSegment(state, idx);
-        reconvertRest(state, idx);
+        // Re-convert the active segment with its new reading, then everything after it. When either fails, the resize
+        // is undone: candidates of the old readings next to the new ones would double or lose characters.
+        if (!reconvertSegment(state, idx) || !reconvertRest(state, idx)) {
+            state->segments_ = before;
+        } else {
+            // The bunsetsu are now the user's: Space after the last candidate must not convert the reading again
+            state->llmMode_ = false;
+        }
         updateConversionDisplay(ic, state);
     }
 
@@ -1390,6 +1427,7 @@ private:
             state->segments_.clear();
             state->activeSegment_ = 0;
             state->converting_ = true;
+            state->conversionId_++;
             state->llmMode_ = true;
 
             Segment s;
@@ -1449,6 +1487,8 @@ private:
         state->llmMode_ = last.llmMode;
         state->fullHiragana_ = std::move(last.fullHiragana);
         state->textBefore_ = std::move(last.textBefore);
+        state->buffer_.clear();
+        state->buffer_.type(last.input);
         state->converting_ = true;
         updateConversionDisplay(ic, state);
         return true;
@@ -1544,6 +1584,7 @@ private:
             if (chars < state->liveAskedAt_) {
                 // erased below where it was asked for: asked for again when it grows long again
                 state->liveAskedAt_ = 0;
+                state->liveAskedFor_.clear();
                 state->live_ = {};
             }
             std::string shown = shownReading(state);

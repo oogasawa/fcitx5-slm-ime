@@ -51,7 +51,8 @@ public:
     // Reads a table of "reading TAB word [TAB kind [TAB field]]" lines
     // (data-processing/src/main/python/prep/hard_words.py), keeping the words of at least `fewestChars` characters in
     // the order of the file; the words of a reading shorter than `shortest` are not kept, as they can never be found.
-    // A CR before the line end is ignored, and so is a line that starts with "#". `most` 0 gives no hints at all.
+    // A CR before the line end is ignored, and so is a line that starts with "#" (a TAB before the "#" makes the line
+    // a word whose reading starts with "#"). `most` 0 gives no hints at all.
     // Throws std::runtime_error when it cannot be read (it is no file that can be opened). The defaults are the
     // limits of the constants above.
     explicit DictionaryHints(const std::string &path, size_t shortest = kShortestReading,
@@ -93,6 +94,10 @@ private:
     // The table read from the file now (without words when there is no file).
     std::shared_ptr<const DictionaryHints> read() const;
 };
+
+// The hints that hintedSource writes into the source for this reading: all of `hints`, or none when they and the
+// reading alone are longer than `maxLen`.
+std::vector<Hint> hintsRead(const std::u32string &reading, std::vector<Hint> hints, size_t maxLen);
 
 // The source of a model trained with hints, as text, with U+001F where the tokenizer is to put SEP:
 // "reading=word ... SEP <text before the cursor> SEP <reading>", the text before the cursor cut to its last
