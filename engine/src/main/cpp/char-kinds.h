@@ -82,12 +82,17 @@ inline std::string kanaToRomaji(const std::string &hiragana) {
     size_t i = 0;
     while (i < s.size()) {
         size_t length;
-        if (s[i] == U'っ' && i + 1 < s.size()) {
-            std::string next = spelled(i + 1, &length);
+        if (s[i] == U'っ') {
+            // A run of っ takes the first letter of what follows the whole run, once for each っ
+            size_t end = i;
+            while (end < s.size() && s[end] == U'っ') {
+                end++;
+            }
+            std::string next = end < s.size() ? spelled(end, &length) : std::string();
             char first = next.empty() ? '\0' : next[0];
             if (first >= 'a' && first <= 'z' && std::string("aiueon").find(first) == std::string::npos) {
-                out += first;
-                i++;
+                out.append(end - i, first);
+                i = end;
                 continue;
             }
         }
