@@ -28,8 +28,8 @@ import java.util.Set;
  * use one cleaner for each thread.
  *
  * <p>Example: the row {@code とうきょうに|いく TAB 東京に|行く} with the readings tables that allow {@code とうきょう}
- * is left as it is; if the first reading were {@code ひがしきょうに}, it is replaced when Sudachi reads {@code 東京に}
- * as {@code とうきょうに}.
+ * is left as it is; if the first reading were one that the tables cannot make, such as {@code おおさかに}, it is
+ * replaced when Sudachi reads {@code 東京に} as {@code とうきょうに}.
  */
 public final class ReadingCleaner {
     /** The readings of each kanji code point. */
