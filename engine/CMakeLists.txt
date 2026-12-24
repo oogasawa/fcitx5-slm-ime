@@ -184,7 +184,8 @@ foreach(scenario take-back-then-escape
         resize-single-kanji-fails
         resize-model-conversion
         number-before-list
-        next-page-before-list)
+        next-page-before-list
+        late-prefetch)
     add_test(NAME e2e-${scenario} COMMAND engine-e2e-test ${scenario})
     set_tests_properties(e2e-${scenario} PROPERTIES TIMEOUT 60)
 endforeach()

@@ -1400,6 +1400,7 @@ private:
             state->segments_.clear();
             state->activeSegment_ = 0;
             state->converting_ = true;
+            state->conversionId_++;
             state->llmMode_ = true;
 
             Segment s;
