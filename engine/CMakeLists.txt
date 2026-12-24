@@ -198,6 +198,13 @@ foreach(scenario take-back-then-escape
     set_tests_properties(e2e-${scenario} PROPERTIES TIMEOUT 60)
 endforeach()
 
+# The same keys when the system gives no more threads: the engine converts all the same and can end
+add_library(no-threads MODULE src/test/cpp/no-threads.cpp)
+foreach(scenario take-back-model-conversion resize-model-conversion)
+    add_test(NAME no-threads-${scenario} COMMAND engine-e2e-test ${scenario})
+    set_tests_properties(no-threads-${scenario} PROPERTIES TIMEOUT 20 ENVIRONMENT LD_PRELOAD=$<TARGET_FILE:no-threads>)
+endforeach()
+
 # The conversion without the model: readings, the ends put back, Anthy (tests of the Java conversion server of
 # version 1)
 add_executable(conversion-test src/test/cpp/conversion-test.cpp)

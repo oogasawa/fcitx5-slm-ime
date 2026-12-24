@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.Spliterator;
 import java.util.Spliterators;
@@ -74,7 +75,7 @@ public class WikiTextExtractor {
     private static boolean isMediaOrCat(String inner) {
         int c = inner.indexOf(':');
         if (c < 0) return false;
-        String p = inner.substring(0, c).trim().toLowerCase();
+        String p = inner.substring(0, c).trim().toLowerCase(Locale.ROOT);
         return p.equals("file") || p.equals("image") || p.equals("media") || p.equals("category")
             || p.equals("ファイル") || p.equals("画像") || p.equals("カテゴリ") || p.equals("メディア");
     }

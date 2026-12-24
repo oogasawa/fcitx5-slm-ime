@@ -85,6 +85,12 @@ nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::js
             FCITX_WARN() << "slm-ime: the user dictionary could not be read, the old one stays: " << e.what();
         }
     }
-    return converter->post(path, body);
+    try {
+        return converter->post(path, body);
+    } catch (const std::exception &e) {
+        // The callers go on without the answer, so this is the only record. The typed text is not written.
+        FCITX_WARN() << "slm-ime: " << path << " failed: " << e.what();
+        throw;
+    }
 }
 } // namespace llm_ime

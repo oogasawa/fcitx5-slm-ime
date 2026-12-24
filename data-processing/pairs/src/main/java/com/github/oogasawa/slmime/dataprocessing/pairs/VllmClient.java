@@ -94,7 +94,6 @@ public class VllmClient {
 
     private final String vllmUrl;
     private final String model;
-    private String lastResponse = "";
 
     /**
      * @param url the chat completions URL of an OpenAI-compatible server
@@ -417,7 +416,6 @@ public class VllmClient {
         String prompt = SEGMENT_PROMPT.formatted(text);
         try {
             String response = fixLoneParticles(callVllm(prompt));
-            this.lastResponse = response;
             logger.info("Step1 segmentation: " + response.lines().count() + " lines");
             return new ActionResult(true, response);
         } catch (Exception e) {

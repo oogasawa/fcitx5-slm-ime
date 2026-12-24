@@ -35,6 +35,7 @@ public:
     // Releases the Anthy context.
     ~AnthyCandidates() override;
     // Anthy's candidates for `reading`, as described for the class; at most `limit`, without duplicates.
+    // None for a reading with nine or more digits in a row, which Anthy would take seconds to hours for.
     std::vector<std::u32string> candidates(const std::u32string &reading, size_t limit) override;
 };
 } // namespace llmime::conversion

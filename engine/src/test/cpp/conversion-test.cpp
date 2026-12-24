@@ -103,6 +103,10 @@ static void anthy() {
     bool allLong = true;
     for (auto &c : source->candidates(U"きかいがくしゅうのあるごりずむ", 5)) allLong = allLong && c.size() >= 5;
     check("a long reading stays one bunsetsu", allLong);
+    check("a date of eight digits has candidates", !source->candidates(U"20261225", 5).empty());
+    // Anthy itself does not come back from these within 40 s
+    check("a long run of digits is not given to Anthy", source->candidates(U"4111111111111111", 5).empty());
+    check("nor one of full-width digits in a sentence", source->candidates(U"ばんごうは１２３４５６７８９０１２３です", 5).empty());
     check("an empty reading gives nothing", source->candidates(U"", 5).empty());
     auto kisha = source->candidates(U"きしゃ", 60);
     bool noStray = true;

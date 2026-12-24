@@ -29,6 +29,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -219,7 +220,7 @@ public:
     // configuration
     LlmImeEngine(Instance *instance)
         : instance_(instance),
-          factory_([this](InputContext &ic) {
+          factory_([](InputContext & /*ic*/) {
               return new LlmImeState();
           }) {
         instance->inputContextManager().registerProperty("llmImeState",
@@ -335,7 +336,7 @@ public:
                 } catch (const std::exception &) {
                     // answered as failed: the key then does what it does when the conversion fails
                 }
-                dispatcher_.schedule([this, ref, id, name, answer = std::move(answer)]() {
+                dispatcher_.schedule([this, ref, id, name, answer = std::move(answer)]() mutable {
                     auto *ic = ref.get();
                     if (ic == nullptr) {
                         return;
@@ -1283,19 +1284,26 @@ private:
         updateConversionDisplay(ic, state);
     }
 
-    // Runs `work` on another thread. The engine counts such work and waits for it when it is destroyed.
+    // Runs `work` on another thread. The engine counts such work and waits for it when it is destroyed. When the
+    // system gives no more threads, `work` runs here before this returns: the keys wait, but no answer is lost.
     void runInBackground(std::function<void()> work) {
         {
             std::lock_guard<std::mutex> lock(backgroundMutex_);
             backgroundRunning_++;
         }
-        std::thread([this, work = std::move(work)]() {
+        auto counted = [this, work = std::move(work)]() {
             work();
             std::lock_guard<std::mutex> lock(backgroundMutex_);
             if (--backgroundRunning_ == 0) {
                 backgroundDone_.notify_all();
             }
-        }).detach();
+        };
+        try {
+            std::thread(counted).detach();
+        } catch (const std::system_error &e) {
+            FCITX_WARN() << "slm-ime: no thread for the conversion, it runs on the thread of the keys: " << e.what();
+            counted();
+        }
     }
 
     // What the reading is shown as: with the live conversion of its start when the cursor is at its end (a cursor

@@ -45,9 +45,15 @@ public final class Anthy implements AutoCloseable {
                     FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
             getSegment = down(linker, lib, "anthy_get_segment", FunctionDescriptor.of(ValueLayout.JAVA_INT,
                     ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-            int rc = (int) init.invokeExact();
+            requireSuccess("anthy_init", (int) init.invokeExact());
             ctx = (MemorySegment) create.invokeExact();
-            rc = (int) setEncoding.invokeExact(ctx, ANTHY_UTF8_ENCODING);
+            if (ctx.equals(MemorySegment.NULL)) {
+                throw new IllegalStateException("anthy_create_context failed");
+            }
+            int encoding = (int) setEncoding.invokeExact(ctx, ANTHY_UTF8_ENCODING);
+            if (encoding != ANTHY_UTF8_ENCODING) {
+                throw new IllegalStateException("anthy_context_set_encoding left the encoding " + encoding);
+            }
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {
@@ -61,24 +67,26 @@ public final class Anthy implements AutoCloseable {
         // Nothing to release.
     }
 
-    /** Converts a kana string with Anthy: the first candidate of every segment, joined. */
+    /**
+     * Converts a kana string with Anthy: the first candidate of every segment, joined.
+     *
+     * @throws IllegalStateException if a function of Anthy reports a failure
+     */
     public String convert(String kana) {
         try (Arena a = Arena.ofConfined()) {
             byte[] utf8 = kana.getBytes(StandardCharsets.UTF_8);
             MemorySegment in = a.allocate(utf8.length + 1L);
             MemorySegment.copy(utf8, 0, in, ValueLayout.JAVA_BYTE, 0, utf8.length);
-            int rc = (int) setString.invokeExact(ctx, in);
+            requireSuccess("anthy_set_string", (int) setString.invokeExact(ctx, in));
 
             MemorySegment stat = a.allocate(ValueLayout.JAVA_INT);
-            rc = (int) getStat.invokeExact(ctx, stat);
+            requireSuccess("anthy_get_stat", (int) getStat.invokeExact(ctx, stat));
             int nrSegment = stat.get(ValueLayout.JAVA_INT, 0);
 
             StringBuilder result = new StringBuilder();
-            // One buffer for the whole call, as in Python: a failed call leaves the previous text in it.
             MemorySegment buf = a.allocate(BUFFER_SIZE);
-            buf.fill((byte) 0);
             for (int i = 0; i < nrSegment; i++) {
-                rc = (int) getSegment.invokeExact(ctx, i, 0, buf, BUFFER_SIZE);
+                requireSuccess("anthy_get_segment", (int) getSegment.invokeExact(ctx, i, 0, buf, BUFFER_SIZE));
                 result.append(cString(buf));
             }
             return result.toString();
@@ -101,6 +109,19 @@ public final class Anthy implements AutoCloseable {
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(all, 0, n)).toString();
         } catch (CharacterCodingException e) {
             throw new IllegalArgumentException("UnicodeDecodeError: " + e, e);
+        }
+    }
+
+    /**
+     * Refuses the result of a function of Anthy that failed, which would otherwise count as an answer of Anthy.
+     *
+     * @param function the name of the function, for the message
+     * @param rc what the function returned; negative when it failed
+     * @throws IllegalStateException if {@code rc} is negative
+     */
+    static void requireSuccess(String function, int rc) {
+        if (rc < 0) {
+            throw new IllegalStateException(function + " failed: " + rc);
         }
     }
 

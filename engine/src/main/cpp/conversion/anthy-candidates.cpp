@@ -13,7 +13,24 @@ namespace {
 
 constexpr int kBufferBytes = 4096;
 
+// The longest run of digits given to Anthy. libanthy 0.4 tries every way to cut a run of digits, and the time grows
+// about tenfold with each digit: up to 0.5 s for 8 digits, 1 to 19 s for 11, over 40 s for most runs of 13. Eight
+// digits are kept because a date is written with them (20261225).
+constexpr size_t kMaxDigitRun = 8;
+
 anthy_context_t ctx(void *p) { return static_cast<anthy_context_t>(p); }
+
+// The length of the longest run of digits, full-width or not, in `text`.
+size_t longestDigitRun(const std::u32string &text) {
+    size_t longest = 0;
+    size_t run = 0;
+    for (char32_t c : text) {
+        const char32_t folded = foldWidth(c);
+        run = folded >= U'0' && folded <= U'9' ? run + 1 : 0;
+        longest = std::max(longest, run);
+    }
+    return longest;
+}
 
 int segmentCount(anthy_context_t context) {
     struct anthy_conv_stat stat {};
@@ -47,7 +64,7 @@ AnthyCandidates::~AnthyCandidates() {
 }
 
 std::vector<std::u32string> AnthyCandidates::candidates(const std::u32string &reading, size_t limit) {
-    if (reading.empty() || limit == 0) {
+    if (reading.empty() || limit == 0 || longestDigitRun(reading) > kMaxDigitRun) {
         return {};
     }
     std::lock_guard<std::mutex> lock(mutex_);
