@@ -828,9 +828,11 @@ private:
 
 
         if (state->buffer_.size() == 0) {
-            // Without a reading the operations below do nothing and their keys go to the application; a letter
-            // starts the reading
-            typeLetter(ic, state, key, event);
+            // Without a reading the operations below do nothing and their keys go to the application, as Space
+            // does; a letter starts the reading
+            if (!key.check(Key(FcitxKey_space))) {
+                typeLetter(ic, state, key, event);
+            }
             return;
         }
 

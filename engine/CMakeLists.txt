@@ -188,7 +188,8 @@ foreach(scenario take-back-then-escape
         late-prefetch
         retype-same-reading
         take-back-in-private-field
-        release-while-waiting)
+        release-while-waiting
+        space-without-reading)
     add_test(NAME e2e-${scenario} COMMAND engine-e2e-test ${scenario})
     set_tests_properties(e2e-${scenario} PROPERTIES TIMEOUT 60)
 endforeach()
