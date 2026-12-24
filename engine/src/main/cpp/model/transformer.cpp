@@ -37,8 +37,8 @@ size_t threadCount(const char *asked, unsigned processors) {
 namespace {
 
 // A few threads that share the columns of the large products. They sleep while there is nothing to do. The number is
-// SLM_IME_THREADS (up to the number of processors), or the number of processors up to 4: more threads only fight for the memory bandwidth (8 were
-// slower than 4 on a 16-core machine).
+// SLM_IME_THREADS (up to the number of processors), or the number of processors up to 4: more threads only fight for the
+// memory bandwidth (8 were slower than 4 on a 16-core machine).
 class Pool {
     std::vector<std::thread> workers_;
     std::mutex runMutex_;
