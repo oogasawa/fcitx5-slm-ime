@@ -14,6 +14,10 @@ import java.util.Map;
 /**
  * Client for mozc_server (port of {@code MozcClient} in eval_mozc.py): one fresh connection per command, the
  * request is raw protobuf followed by a write shutdown, the response is read until the server closes.
+ *
+ * <p>The {@code eval-mozc} command and {@link Comparison} create one client, take a session with
+ * {@link #createSession} and send the keys of each sample on it. It uses {@link Libc} and {@link Pb}. The client keeps
+ * no state except the socket path, but one session must not be used by two threads at once.
  */
 public final class MozcClient {
     /** Mozc command type: create a session. */
@@ -32,12 +36,22 @@ public final class MozcClient {
     /** Socket path of the server; a leading NUL means the Linux abstract namespace. */
     private final String socketPath;
 
-    /** Creates a client for the mozc_server listening on the given socket path. */
+    /**
+     * Creates a client for the mozc_server listening on the given socket path.
+     *
+     * @param socketPath the path of the socket; a leading NUL means the Linux abstract namespace
+     */
     public MozcClient(String socketPath) {
         this.socketPath = socketPath;
     }
 
-    /** Sends one command on a fresh connection and returns the raw response. */
+    /**
+     * Sends one command on a fresh connection and returns the raw response.
+     *
+     * @param command the encoded command
+     * @return the response, empty if the server sent nothing
+     * @throws IOException if the connection or the transfer fails
+     */
     byte[] call(byte[] command) throws IOException {
         int fd = Libc.socket();
         try {
@@ -50,6 +64,12 @@ public final class MozcClient {
         }
     }
 
+    /**
+     * Joins byte arrays.
+     *
+     * @param parts the arrays
+     * @return a new array with all the bytes in order
+     */
     private static byte[] concat(byte[]... parts) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         for (byte[] p : parts) {
@@ -61,6 +81,12 @@ public final class MozcClient {
     /**
      * Port of {@code convert_kana}: types the kana, presses space and returns the committed result, else the joined
      * preedit segments, else the input kana unchanged.
+     *
+     * @param sessionId the id of a session from {@link #createSession}
+     * @param kana      the kana to type
+     * @return the converted text
+     * @throws IOException if the server cannot be reached
+     * @throws IllegalArgumentException if the server gives text that is not valid UTF-8
      */
     public String convertKana(long sessionId, String kana) throws IOException {
         for (int cp : Py.cps(kana)) {
@@ -93,19 +119,39 @@ public final class MozcClient {
         return kana;
     }
 
-    /** Creates a Mozc session and returns its id (0 if the response has none). */
+    /**
+     * Creates a Mozc session.
+     *
+     * @return its id; 0 if the response has none
+     * @throws IOException if the server cannot be reached
+     */
     public long createSession() throws IOException {
         byte[] resp = call(Pb.varint(1, CREATE_SESSION));
         Object id = Pb.first(Pb.decodeFields(resp), 1);
         return id == null ? 0 : (Long) id;
     }
 
-    /** Deletes the given Mozc session. */
+    /**
+     * Deletes the given Mozc session.
+     *
+     * @param sessionId the id of the session
+     * @throws IOException if the server cannot be reached
+     */
     public void deleteSession(long sessionId) throws IOException {
         call(concat(Pb.varint(1, DELETE_SESSION), Pb.varint(2, sessionId)));
     }
 
-    /** Port of {@code _find_socket}: the abstract socket of a running mozc_server, found in /proc/net/unix. */
+    /**
+     * Port of {@code _find_socket}: finds the abstract socket of a running mozc_server in /proc/net/unix. It looks
+     * again every 200 milliseconds until the time is up; a failure to read the file counts as not found. The 200
+     * milliseconds are chosen by hand; no measurement is recorded.
+     *
+     * @param timeoutSeconds how long to look, in seconds
+     * @return the path of the socket with a leading NUL
+     * @throws IOException declared by the signature; the read errors are caught inside
+     * @throws InterruptedException if the thread is interrupted while it waits
+     * @throws IllegalStateException if no socket is found in time
+     */
     public static String findSocket(double timeoutSeconds) throws IOException, InterruptedException {
         long deadline = System.nanoTime() + (long) (timeoutSeconds * 1e9);
         while (System.nanoTime() < deadline) {
@@ -128,13 +174,26 @@ public final class MozcClient {
         throw new IllegalStateException("mozc_server socket not found. Is mozc_server running?");
     }
 
-    /** Port of {@code reset_session}: sends the session command that clears the session's state. */
+    /**
+     * Port of {@code reset_session}: sends the session command that clears the session's state.
+     *
+     * @param sessionId the id of the session
+     * @throws IOException if the server cannot be reached
+     */
     public void resetSession(long sessionId) throws IOException {
         byte[] sessionCmd = Pb.varint(1, 1);
         call(concat(Pb.varint(1, SEND_COMMAND), Pb.varint(2, sessionId), Pb.submsg(4, sessionCmd)));
     }
 
-    /** Port of {@code send_key}: sends a key (and/or special key) and returns the decoded output fields. */
+    /**
+     * Port of {@code send_key}: sends a key (and/or special key) and returns the decoded output fields.
+     *
+     * @param sessionId  the id of the session
+     * @param keyCode    the code point of the key, or 0 for none
+     * @param specialKey the special key code such as {@link #SPACE}, or 0 for none
+     * @return the fields of the output message
+     * @throws IOException if the server cannot be reached
+     */
     Map<Integer, List<Object>> sendKey(long sessionId, int keyCode, int specialKey) throws IOException {
         byte[] keyEvent = new byte[0];
         if (keyCode != 0) {
@@ -147,12 +206,24 @@ public final class MozcClient {
         return Pb.decodeFields(call(input));
     }
 
-    /** Python truthiness of a decoded field value: not null, not empty bytes, not zero. */
+    /**
+     * Tells the Python truthiness of a decoded field value.
+     *
+     * @param o a value from {@link Pb}, or null
+     * @return true if it is not null, not empty bytes and not zero
+     */
     private static boolean truthy(Object o) {
         return o != null && !(o instanceof byte[] b && b.length == 0) && !(o instanceof Long l && l == 0);
     }
 
-    /** Strictly decodes a length-delimited field value as UTF-8. */
+    /**
+     * Strictly decodes a length-delimited field value as UTF-8.
+     *
+     * @param value the field value, a {@code byte[]}
+     * @return the text
+     * @throws IllegalArgumentException if the bytes are not valid UTF-8, with the text of Python's
+     *                                  {@code UnicodeDecodeError}
+     */
     private static String utf8(Object value) {
         try {
             return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)

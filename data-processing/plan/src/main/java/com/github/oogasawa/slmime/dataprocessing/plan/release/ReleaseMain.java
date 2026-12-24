@@ -20,15 +20,26 @@ import java.util.logging.Logger;
  * ReleaseMain build TAG WORK_DIR    make and check the packages of a tag (run in the repository)
  * ReleaseMain publish WORK_DIR      create a draft on GitHub Releases from a successful build
  * </pre>
+ *
+ * <p>It runs on one thread. {@code build} uses {@link Release}; {@code publish} uses {@link ReleaseLine} and the
+ * {@code gh} command.</p>
  */
 public final class ReleaseMain {
 
+    /** The log of the commands. */
     private static final Logger LOG = Logger.getLogger(ReleaseMain.class.getName());
 
+    /** Not instantiated; the class only has static members. */
     private ReleaseMain() {
     }
 
-    /** Runs the six steps and deletes the containers, whatever the result. */
+    /**
+     * Runs the six steps of {@link Release} and deletes the containers, whatever the result.
+     *
+     * @param repo the repository that the tag is in
+     * @param tag  the tag to build
+     * @param work the work directory; the report and the packages are written below it
+     */
     static void build(Path repo, String tag, Path work) {
         try (Release release = new Release(repo, tag, work)) {
             release.step1();
@@ -41,6 +52,11 @@ public final class ReleaseMain {
         LOG.info(() -> "report: " + work.toAbsolutePath().resolve(Release.REPORT));
     }
 
+    /**
+     * Runs a command; ends the process with status 2 if the arguments are none of the two forms.
+     *
+     * @param args {@code build TAG WORK_DIR} or {@code publish WORK_DIR}
+     */
     public static void main(String[] args) {
         if (args.length == 3 && args[0].equals("build")) {
             build(Path.of(""), args[1], Path.of(args[2]));
@@ -128,7 +144,13 @@ public final class ReleaseMain {
         runner.accept(command);
     }
 
-    /* The commit that a tag names on the remote "origin"; the peeled one for an annotated tag. */
+    /**
+     * Returns the commit that a tag names on the remote {@code origin}; the peeled one for an annotated tag.
+     *
+     * @param tag the tag
+     * @return the commit, or {@code none} if the remote has no such tag
+     * @throws IllegalStateException if {@code git ls-remote} fails
+     */
     private static String remoteCommit(String tag) {
         try {
             Process process = new ProcessBuilder("git", "ls-remote", "origin", "refs/tags/" + tag,
@@ -154,6 +176,12 @@ public final class ReleaseMain {
         }
     }
 
+    /**
+     * Runs a command with the output of this process and waits for it.
+     *
+     * @param command the command and its arguments
+     * @throws IllegalStateException if it exits with a status other than 0
+     */
     private static void run(List<String> command) {
         try {
             if (new ProcessBuilder(command).inheritIO().start().waitFor() != 0) {

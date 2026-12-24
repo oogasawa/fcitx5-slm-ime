@@ -7,27 +7,46 @@ import java.util.List;
 /**
  * A line of releases, chosen by the tag: 1.5 (a conversion server in Java computes a TorchScript model) or 2.5 (the
  * engine computes a safetensors model). What differs between the lines is decided here.
+ *
+ * <p>{@link Release} and {@link ReleaseMain} ask it for the files and the checks of a release. The constants are
+ * fixed and the methods keep no state, so any thread may use it.</p>
  */
 public enum ReleaseLine {
 
+    /** The tags {@code v1.*}: a conversion server in Java computes a TorchScript model. */
     VERSION_1_5("v1.", "v1.3.0", "model.pt", "-torchscript"),
+    /** The tags {@code v2.*}: the engine computes a safetensors model itself. */
     VERSION_2_5("v2.", "v2.1.0", "model.safetensors", "");
 
     /** The check of 1.5 that an installation moves to 2.5 with its model; on {@link #SWITCH_TARGET} only. */
     static final String SWITCH_CHECK = "to-2.5";
 
+    /** The only target on which {@link #SWITCH_CHECK} is run. Chosen by hand; no measurement is recorded. */
     static final ReleaseTarget SWITCH_TARGET = ReleaseTarget.DEBIAN13_AMD64;
 
+    /** The address of the downloads of the releases; the tag and the file name follow. */
     private static final String RELEASES = "https://github.com/oogasawa/fcitx5-slm-ime/releases/download/";
 
+    /** The beginning of the tags of this line. */
     private final String tagPrefix;
 
+    /** The tag of the release that an installation is upgraded from. */
     private final String previousTag;
 
+    /** The name of the weights file that a model package installs. */
     private final String modelFile;
 
+    /** The end of the name of a model package. */
     private final String modelSuffix;
 
+    /**
+     * Defines a line.
+     *
+     * @param tagPrefix   the beginning of the tags of the line
+     * @param previousTag the tag of the release that an installation is upgraded from
+     * @param modelFile   the name of the weights file that a model package installs
+     * @param modelSuffix the end of the name of a model package
+     */
     ReleaseLine(String tagPrefix, String previousTag, String modelFile, String modelSuffix) {
         this.tagPrefix = tagPrefix;
         this.previousTag = previousTag;
@@ -38,6 +57,8 @@ public enum ReleaseLine {
     /**
      * Returns the line of a tag.
      *
+     * @param tag the tag, such as {@code v2.5.0}
+     * @return the line whose prefix the tag has
      * @throws IllegalStateException if the tag belongs to no line
      */
     static ReleaseLine of(String tag) {
@@ -49,26 +70,41 @@ public enum ReleaseLine {
     /**
      * The number of files of a release: the packages of every target and the data and model packages, which are the
      * same for all targets of a format.
+     *
+     * @return the number of files
      */
     int expectedFiles() {
-        /*
-         * 1.5: engine and server per target, data, two models; 2.5: engine per target, data and two models twice, and
-         * the tar of the data that Source1 of the Fedora spec points to
-         */
+        // 1.5: engine and server per target, data, two models; 2.5: engine per target, data and two models twice, and
+        // the tar of the data that Source1 of the Fedora spec points to
         return this == VERSION_1_5 ? targets().size() * 2 + 3 : targets().size() + 7;
     }
 
-    /** The file with the weights that a model package installs. */
+    /**
+     * Returns the name of the weights file that a model package installs.
+     *
+     * @return the file name
+     */
     String modelFile() {
         return modelFile;
     }
 
-    /** The package name of a model ({@code standard} or {@code extended}). */
+    /**
+     * Returns the package name of a model.
+     *
+     * @param model {@code standard} or {@code extended}
+     * @return the package name
+     */
     String modelPackage(String model) {
         return "fcitx5-slm-ime-model" + (model.equals("standard") ? "" : "-" + model) + modelSuffix;
     }
 
-    /** The published files that an installation of a target is upgraded from. */
+    /**
+     * Returns the published files that an installation of a target is upgraded from.
+     *
+     * @param target the target
+     * @return for 2.5 the engine and the model of the target; for 1.5 the engine, the server and the model of the
+     *         release 1.3.0, with their SHA-256
+     */
     List<ReleaseTarget.Asset> previous(ReleaseTarget target) {
         if (this == VERSION_2_5) {
             return List.of(target.previousEngine(), target.previousModel());
@@ -87,11 +123,20 @@ public enum ReleaseLine {
                         "bd360caa35c84c7a00fa5805e4811e6b8d4c0b183200ec9892bb31b638815597"));
     }
 
+    /**
+     * Returns the address of the files of the release that an installation is upgraded from.
+     *
+     * @return the address, ending with a slash
+     */
     String previousUrl() {
         return RELEASES + previousTag + "/";
     }
 
-    /** The checks that a build of this line has to have passed before it is published. */
+    /**
+     * Returns the checks that a build of this line has to have passed before it is published.
+     *
+     * @return the checks, each as the target or package name, a space and the check name
+     */
     List<String> requiredChecks() {
         List<String> checks = new ArrayList<>(List.of("packages model-deb"));
         if (this == VERSION_2_5) {
@@ -108,7 +153,11 @@ public enum ReleaseLine {
         return checks;
     }
 
-    /** 1.5 has Debian packages only. */
+    /**
+     * Returns the targets of this line; 1.5 has Debian packages only.
+     *
+     * @return the targets
+     */
     List<ReleaseTarget> targets() {
         return Arrays.stream(ReleaseTarget.values())
                 .filter(t -> this == VERSION_2_5 || t.format() == ReleaseTarget.Format.DEB)

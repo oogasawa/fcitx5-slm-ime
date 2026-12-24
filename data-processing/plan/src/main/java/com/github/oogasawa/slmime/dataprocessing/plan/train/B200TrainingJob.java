@@ -31,13 +31,16 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
     /** The directory of {@code train.py}, its virtual environment and its checkpoints, on at022vm02. */
     public static final Path TRAIN_HOME = Path.of(System.getProperty("user.home"), "slm-ime-train");
 
-    /** The Slurm partition and account of the B200 nodes. */
+    /** The Slurm partition and account of the B200 nodes; both have this name. */
     public static final String PARTITION = "b200";
 
     /** The B200 node that the earlier trainings used. */
     public static final String NODE = "b200-04";
 
-    /** The CPUs of the job, shared by the processes that tokenize the rows. */
+    /**
+     * The CPUs of the job, shared by the processes that tokenize the rows. A larger number lets more processes
+     * tokenize at once and takes more of the node. Chosen by hand; no measurement is recorded.
+     */
     public static final int CPUS = 32;
 
     /** The logger of the training jobs. */

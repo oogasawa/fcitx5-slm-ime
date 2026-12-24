@@ -6,12 +6,17 @@ public enum Strategy {
     STRATEGY1("strategy1"),
     /** Strategy 2: the model learns from the whole Japanese Wikipedia and a sample of FineWeb-2. */
     STRATEGY2("strategy2"),
-    /** Strategy 3: the chunks of Wikipedia are made again with a large language model. */
+    /** Strategy 3: the model learns from the whole Japanese Wikipedia, with all chunks written again by Gemma-4. */
     STRATEGY3("strategy3");
 
     /** The beginning of the names of the files of this strategy. */
     public final String fileName;
 
+    /**
+     * Defines a strategy.
+     *
+     * @param fileName the beginning of the names of the files of the strategy
+     */
     Strategy(String fileName) {
         this.fileName = fileName;
     }

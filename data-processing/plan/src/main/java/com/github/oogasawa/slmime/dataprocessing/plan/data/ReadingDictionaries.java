@@ -37,6 +37,7 @@ import java.util.zip.ZipInputStream;
  */
 public record ReadingDictionaries(Path kanjidic, Path jmdict, Path sudachiDict) {
 
+    /** The log of the downloads. */
     private static final Logger LOG = Logger.getLogger(ReadingDictionaries.class.getName());
 
     /** Where KANJIDIC2 is downloaded from. */

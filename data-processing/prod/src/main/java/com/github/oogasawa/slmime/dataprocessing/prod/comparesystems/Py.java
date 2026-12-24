@@ -12,11 +12,25 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Small helpers that reproduce the behaviour of the Python built-ins the compared programs use. */
+/**
+ * Small helpers that reproduce the behaviour of the Python built-ins the compared programs use.
+ *
+ * <p>{@link Comparison}, {@link EvalTsv} and the clients of the other systems use it so that the numbers and the text
+ * they print are the same as those of the Python programs. All methods are static and keep no state, so any thread
+ * may call them.
+ */
 public final class Py {
+    /** Not instantiable: static helpers only. */
     private Py() {}
 
-    /** The {@code cer} of eval_mozc.py / eval_anthy.py (character error rate by edit distance, per code point). */
+    /**
+     * Computes the {@code cer} of eval_mozc.py / eval_anthy.py: the character error rate, the edit distance per code
+     * point divided by the length of the reference.
+     *
+     * @param hypothesis the converted text
+     * @param reference  the correct text
+     * @return the rate, 0 or more; 0.0 if both are empty, 1.0 if only the reference is empty
+     */
     static double cer(String hypothesis, String reference) {
         int[] h = cps(hypothesis);
         int[] r = cps(reference);
@@ -39,12 +53,24 @@ public final class Py {
         return (double) dp[n] / (double) n;
     }
 
-    /** The code points of the string. */
+    /**
+     * Returns the code points of a string.
+     *
+     * @param s the string
+     * @return the code points in order
+     */
     static int[] cps(String s) {
         return s.codePoints().toArray();
     }
 
-    /** Python's {@code a / b} on ints. */
+    /**
+     * Divides as Python's {@code a / b} on ints does.
+     *
+     * @param a the dividend
+     * @param b the divisor
+     * @return the quotient as a double
+     * @throws ArithmeticException if {@code b} is 0, with the text of Python's {@code ZeroDivisionError}
+     */
     static double div(long a, long b) {
         if (b == 0) {
             throw new ArithmeticException("ZeroDivisionError: division by zero");
@@ -52,7 +78,14 @@ public final class Py {
         return (double) a / (double) b;
     }
 
-    /** The {@code edit_distance} of compare_systems.py: Levenshtein distance over code points. */
+    /**
+     * Computes the {@code edit_distance} of compare_systems.py: the Levenshtein distance over code points, where an
+     * insertion, a deletion and a replacement each cost 1.
+     *
+     * @param a the first string
+     * @param b the second string
+     * @return the distance, 0 for equal strings
+     */
     public static int editDistance(String a, String b) {
         int[] x = cps(a);
         int[] y = cps(b);
@@ -72,24 +105,47 @@ public final class Py {
         return previous[y.length];
     }
 
-    /** Python's {@code f"{v:.Nf}"}: exact binary value, ties to even. */
+    /**
+     * Formats a number as Python's {@code f"{v:.Nf}"} does: the exact binary value of the double, rounded with ties to
+     * even.
+     *
+     * @param v      the number; it must be finite
+     * @param digits the number of digits after the decimal point, 0 or more
+     * @return the text, without an exponent
+     */
     static String fixed(double v, int digits) {
         return new BigDecimal(v).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
     }
 
-    /** True for the characters Python's {@code str.isspace()} accepts. */
+    /**
+     * Tells whether a character is whitespace as Python's {@code str.isspace()} does.
+     *
+     * @param c the character as a code point
+     * @return true for whitespace
+     */
     static boolean isSpace(int c) {
         return (c >= 0x09 && c <= 0x0D) || (c >= 0x1C && c <= 0x20) || c == 0x85 || c == 0xA0 || c == 0x1680
                 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F
                 || c == 0x3000;
     }
 
-    /** Python's {@code len(s)}: the number of code points. */
+    /**
+     * Counts the characters as Python's {@code len(s)} does.
+     *
+     * @param s the string
+     * @return the number of code points
+     */
     static int len(String s) {
         return s.codePointCount(0, s.length());
     }
 
-    /** Python's {@code f"{s:N}"} for a string: left-aligned, padded with spaces to N code points. */
+    /**
+     * Pads a string as Python's {@code f"{s:N}"} does: left-aligned, padded with spaces to N code points.
+     *
+     * @param s     the string
+     * @param width the number of code points to reach; a longer string is not cut
+     * @return the padded string
+     */
     static String padRight(String s, int width) {
         StringBuilder b = new StringBuilder(s);
         for (int i = len(s); i < width; i++) {
@@ -101,6 +157,11 @@ public final class Py {
     /**
      * Reads a text file like Python's {@code open(path, encoding="utf-8")} and iterates it with the trailing
      * newline removed: strict UTF-8, and "\r\n" and a lone "\r" count as line ends (universal newlines).
+     *
+     * @param path the file
+     * @return the lines without line ends; empty for an empty file
+     * @throws IOException if the file cannot be read, or is not valid UTF-8 (the message starts with
+     *                     {@code UnicodeDecodeError})
      */
     static List<String> readLines(String path) throws IOException {
         byte[] bytes = Files.readAllBytes(Path.of(path));
@@ -128,7 +189,15 @@ public final class Py {
         return lines;
     }
 
-    /** Python's {@code str.split(sep, 1)}; throws unless it gives two parts (as the unpacking {@code a, b = ...}). */
+    /**
+     * Splits at the first separator as Python's {@code str.split(sep, 1)} does; it throws unless the result has two
+     * parts, as the unpacking {@code a, b = ...} does.
+     *
+     * @param line the text
+     * @param sep  the separator, not empty
+     * @return the part before and the part after the first separator
+     * @throws IllegalArgumentException if the text has no separator, with the text of Python's {@code ValueError}
+     */
     static String[] split2(String line, String sep) {
         int i = line.indexOf(sep);
         if (i < 0) {
@@ -137,7 +206,12 @@ public final class Py {
         return new String[] {line.substring(0, i), line.substring(i + sep.length())};
     }
 
-    /** Python's {@code str.strip()}. */
+    /**
+     * Removes the whitespace at both ends as Python's {@code str.strip()} does.
+     *
+     * @param s the string
+     * @return the string without leading and trailing whitespace
+     */
     public static String strip(String s) {
         int b = 0;
         int e = s.length();

@@ -17,11 +17,20 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** A public data set on Hugging Face, read by HTTP: the commit, the file list and byte ranges of the files. */
+/**
+ * A public data set on Hugging Face, read by HTTP: the commit, the file list and byte ranges of the files.
+ *
+ * <p>No login is used, so only a public data set can be read. {@link #parquetFiles} must be called before
+ * {@link #open}, because it records the sizes of the files. The instance is not thread-safe.
+ */
 public final class HfDatasetSource implements DatasetSource {
     /** The base URL of Hugging Face. */
     private static final String DEFAULT_HOST = "https://huggingface.co";
-    /** The maximum number of tries of one HTTP request. */
+    /**
+     * The maximum number of tries of one HTTP request; the wait before the next try is 2, 4, 8 and 16 seconds. A
+     * larger value survives a longer outage of the server and makes a permanent failure take longer to report. Chosen
+     * by hand; no measurement is recorded.
+     */
     private static final int ATTEMPTS = 5;
     /** The JSON parser for the API replies. */
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -43,7 +52,8 @@ public final class HfDatasetSource implements DatasetSource {
     private final Map<String, Long> sizes = new HashMap<>();
 
     /**
-     * Reads the data set from the public Hugging Face server.
+     * Reads the data set from the public Hugging Face server (https://huggingface.co); the connection times out after
+     * 30 seconds and each request after 5 minutes (chosen by hand; no measurement is recorded).
      *
      * @param repo    the data set name, such as {@code owner/name}
      * @param dataDir the directory of the Parquet files in the repository
@@ -52,7 +62,14 @@ public final class HfDatasetSource implements DatasetSource {
         this(DEFAULT_HOST, repo, dataDir, Thread::sleep);
     }
 
-    /** As the public constructor, but with the server and the waiting given; a test uses it. */
+    /**
+     * As the public constructor, but with the server and the waiting given; a test uses it.
+     *
+     * @param host    the base URL of the server, without a trailing slash
+     * @param repo    the data set name, such as {@code owner/name}
+     * @param dataDir the directory of the Parquet files in the repository
+     * @param sleeper waits between two attempts of a request
+     */
     HfDatasetSource(String host, String repo, String dataDir, Sleeper sleeper) {
         this.host = host;
         this.repo = repo;
@@ -60,7 +77,11 @@ public final class HfDatasetSource implements DatasetSource {
         this.sleeper = sleeper;
     }
 
-    /** Asks the API for the commit hash of the revision. */
+    /**
+     * Asks the API for the commit hash of the revision.
+     *
+     * @throws IOException if the request fails after its attempts, is interrupted, or the reply has no {@code sha}
+     */
     @Override
     public String commitOf(String revision) throws IOException {
         String url = host + "/api/datasets/" + repo + "/revision/" + enc(revision);
@@ -68,6 +89,12 @@ public final class HfDatasetSource implements DatasetSource {
         return n.get("sha").asText();
     }
 
+    /**
+     * Encodes a text for use in a URL path.
+     *
+     * @param s the text, for example a revision name
+     * @return the text in percent-encoding, a space as {@code %20}
+     */
     private static String enc(String s) {
         return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
     }
@@ -78,6 +105,9 @@ public final class HfDatasetSource implements DatasetSource {
      *
      * @param url   the URL
      * @param range the value of the {@code Range} header, or null for none
+     * @return the reply; its body is read completely
+     * @throws IOException if the status is not 200, 206, 429 or 5xx, if every attempt failed (the last failure is
+     *                     thrown), or if the thread is interrupted while it waits (the interrupt flag is set again)
      */
     private HttpResponse<byte[]> get(String url, String range) throws IOException {
         IOException last = null;
@@ -117,7 +147,13 @@ public final class HfDatasetSource implements DatasetSource {
         throw last;
     }
 
-    /** Returns a source that reads the file by HTTP range requests; {@code parquetFiles} must have listed it first. */
+    /**
+     * Returns a source that reads the file by HTTP range requests; {@code parquetFiles} must have listed it first.
+     *
+     * <p>Nothing is sent until the first read. Each read is one request for exactly the bytes asked for.
+     *
+     * @throws NullPointerException if {@code parquetFiles} did not list the file
+     */
     @Override
     public RangeSource open(String commit, String name) {
         long size = sizes.get(name);
@@ -139,7 +175,11 @@ public final class HfDatasetSource implements DatasetSource {
         };
     }
 
-    /** Lists the Parquet files of the data directory, following the paged reply, and records their sizes. */
+    /**
+     * Lists the Parquet files of the data directory, following the paged reply, and records their sizes.
+     *
+     * @throws IOException if a request fails after its attempts, or the reply cannot be read
+     */
     @Override
     public List<String> parquetFiles(String commit) throws IOException {
         List<String> names = new ArrayList<>();
@@ -165,6 +205,7 @@ public final class HfDatasetSource implements DatasetSource {
 
     /** A failure that another attempt cannot cure: a status other than 200, 206, 429 and 5xx. */
     private static final class Final extends IOException {
+        /** The version of the serialized form; the exception is never serialized. */
         private static final long serialVersionUID = 1L;
 
         /**

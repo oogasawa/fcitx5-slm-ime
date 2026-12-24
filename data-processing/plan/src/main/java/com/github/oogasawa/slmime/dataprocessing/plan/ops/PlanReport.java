@@ -8,6 +8,7 @@ import java.io.IOException;
 /** Entry point that gives the whole picture: runs strategies 1, 2 and 3 in order. */
 public final class PlanReport {
 
+    /** Not instantiable: it is run by its {@code main}. */
     private PlanReport() {
     }
 

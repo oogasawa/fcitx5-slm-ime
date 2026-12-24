@@ -1,6 +1,11 @@
 #pragma once
-// Romaji to hiragana conversion, UTF-8 helpers, and the cursor of the reading while the user is still typing.
-// Kept apart from the engine so that they can be tested without fcitx5 (src/test/cpp/romaji-test.cpp).
+/**
+ * @file
+ * Romaji to hiragana conversion, UTF-8 helpers, and the cursor of the reading while the user is still typing.
+ * Kept apart from the engine so that they can be tested without fcitx5 (src/test/cpp/romaji-test.cpp).
+ *
+ * Every function is pure and may be called from any thread. The UTF-8 helpers take valid UTF-8 only.
+ */
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -8,8 +13,13 @@
 
 namespace llmime {
 
-// The romaji to hiragana conversion table. The order of the entries does not matter: romajiToHiragana() looks for
-// the longest spelling first, by exact equality.
+/**
+ * The romaji to hiragana conversion table: a spelling of at most 4 letters and the kana it gives.
+ *
+ * The order of the entries does not matter: {@link llmime::romajiToHiragana} looks for the longest spelling first, by
+ * exact equality. Several spellings may give the same kana (si, shi). The small kana can be typed with the x- and l-
+ * prefixes, as in MS-IME.
+ */
 inline const std::vector<std::pair<std::string, std::string>> romajiTable = {
     // Consonant plus y or h (kya, sha, ...), j and z spellings, and the first of two letters
     {"kya", "きゃ"}, {"kyi", "きぃ"}, {"kyu", "きゅ"}, {"kye", "きぇ"}, {"kyo", "きょ"},
@@ -74,12 +84,28 @@ inline const std::vector<std::pair<std::string, std::string>> romajiTable = {
     {"(", "（"}, {")", "）"},
 };
 
-// Whether a letter, typed twice in a row, makes a small っ: a consonant letter other than n.
+/**
+ * Tells whether a letter, typed twice in a row, makes a small っ: a consonant letter other than n.
+ *
+ * @param c the letter as a byte
+ * @return true for a lower case ASCII letter other than a, i, u, e, o and n; false for everything else, including
+ *         upper case letters and symbols
+ */
 inline bool isDoubledConsonant(char c) {
     return c >= 'a' && c <= 'z' && c != 'a' && c != 'i' && c != 'u' && c != 'e' && c != 'o' && c != 'n';
 }
 
-// Convert romaji string to hiragana
+/**
+ * Converts a romaji string to hiragana.
+ *
+ * The same consonant letter twice gives っ for the first of them ("kka" gives っか). An n before a letter that is not a
+ * vowel or y, or at the end of the input, gives ん. A character that is no part of a spelling in
+ * {@link llmime::romajiTable} (upper case letters, digits, symbols not in the table) is copied as it is.
+ *
+ * @param input the typed letters, in ASCII
+ * @return the hiragana in UTF-8; an empty string for an empty input. A letter that still waits for the rest of
+ *         its kana stays as the letter: "ak" gives あk.
+ */
 inline std::string romajiToHiragana(const std::string &input) {
     std::string result;
     size_t i = 0;
@@ -126,10 +152,18 @@ inline std::string romajiToHiragana(const std::string &input) {
     return result;
 }
 
-// The bytes of the shown text that lie before the romaji position i, when i is on the border of a kana: what the
-// first i letters show is the beginning of what the whole input shows. In "kaki" the positions 0, 2 and 4 are
-// borders; 1 (k|aki) and 3 are not. The first of two equal consonant letters is a っ, which ends at its own border:
-// in "kka" the positions 0, 1 and 3 are borders, and 2 (k|a) is not. -1 where i is not on the border of a kana.
+/**
+ * Gives the bytes of the shown text that lie before a romaji position, when that position is on the border of a kana.
+ *
+ * What the first i letters show is the beginning of what the whole input shows. In "kaki" the positions 0, 2 and 4
+ * are borders; 1 (k|aki) and 3 are not. The first of two equal consonant letters is a っ, which ends at its own
+ * border: in "kka" the positions 0, 1 and 3 are borders, and 2 (k|a) is not.
+ *
+ * @param input the typed letters
+ * @param whole the hiragana of the whole input, as {@link llmime::romajiToHiragana} gives it
+ * @param i the position in {@code input}, from 0 to its length; a larger one is taken as the end
+ * @return the number of bytes of {@code whole} before the position; -1 where {@code i} is not on the border of a kana
+ */
 inline int kanaBorderBytes(const std::string &input, const std::string &whole, size_t i) {
     if (i == 0) {
         return 0;
@@ -150,13 +184,27 @@ inline int kanaBorderBytes(const std::string &input, const std::string &whole, s
     return -1;
 }
 
-// Whether the cursor at romaji position i is on the border of a kana (see kanaBorderBytes).
+/**
+ * Tells whether the cursor at a romaji position is on the border of a kana.
+ *
+ * @param input the typed letters
+ * @param whole the hiragana of the whole input
+ * @param i the position of the cursor in {@code input}
+ * @return true if {@link llmime::kanaBorderBytes} gives a number for the position
+ */
 inline bool isKanaBoundary(const std::string &input, const std::string &whole, size_t i) {
     return kanaBorderBytes(input, whole, i) >= 0;
 }
 
-// The bytes of the shown text that lie before each position of the romaji input; -1 where the position is not on
-// the border of a kana. (In "nn" the positions 1 and 2 both lie behind the one shown ん.)
+/**
+ * Gives the bytes of the shown text that lie before each position of the romaji input.
+ *
+ * In "nn" the positions 1 and 2 both lie behind the one shown ん.
+ *
+ * @param input the typed letters
+ * @return one number per position from 0 to the length of {@code input} (so one more than its length), as
+ *         {@link llmime::kanaBorderBytes} gives it; -1 where the position is not on the border of a kana
+ */
 inline std::vector<int> shownBytesAt(const std::string &input) {
     const std::string whole = romajiToHiragana(input);
     std::vector<int> bytes(input.size() + 1, -1);
@@ -166,8 +214,14 @@ inline std::vector<int> shownBytesAt(const std::string &input) {
     return bytes;
 }
 
-// The start of the kana that holds the cursor: the cursor itself when it is on the border of a kana, else the
-// border before it.
+/**
+ * Gives the start of the kana that holds the cursor: the cursor itself when it is on the border of a kana, else the
+ * border before it.
+ *
+ * @param input the typed letters
+ * @param cursor the position of the cursor in {@code input}; a position past the end is taken as the end
+ * @return a position in {@code input}, never after the cursor
+ */
 inline size_t kanaStart(const std::string &input, size_t cursor) {
     const std::vector<int> bytes = shownBytesAt(input);
     size_t start = cursor > input.size() ? input.size() : cursor;
@@ -177,9 +231,18 @@ inline size_t kanaStart(const std::string &input, size_t cursor) {
     return start;
 }
 
-// The cursor moved by one kana. direction is -1 (left) or +1 (right); the result is a position in the romaji input.
-// Of the positions that lie at the same shown place, the one farthest to the right is taken. To the left of a cursor
-// inside a kana means to the left of where it is shown, the start of that kana.
+/**
+ * Moves the cursor by one kana.
+ *
+ * Of the positions that lie at the same shown place, the one farthest to the right is taken. To the left of a cursor
+ * inside a kana means to the left of where it is shown, the start of that kana.
+ *
+ * @param input the typed letters
+ * @param cursor the position of the cursor in {@code input}
+ * @param direction -1 to move left; any other value moves right
+ * @return the new position in the romaji input; 0 when there is no kana to the left, the length of {@code input} when
+ *         there is none to the right
+ */
 inline size_t movedByOneKana(const std::string &input, size_t cursor, int direction) {
     const std::vector<int> bytes = shownBytesAt(input);
     if (direction < 0) {
@@ -216,8 +279,15 @@ inline size_t movedByOneKana(const std::string &input, size_t cursor, int direct
     return result;
 }
 
-// Where the cursor is shown (a byte offset in the hiragana of the whole input). A cursor that is not on the
-// border of a kana (the k of k|a) is shown at the border before it.
+/**
+ * Gives where the cursor is shown, as a byte offset in the hiragana of the whole input.
+ *
+ * A cursor that is not on the border of a kana (the k of k|a) is shown at the border before it.
+ *
+ * @param input the typed letters
+ * @param cursor the position of the cursor in {@code input}; a position past the end is taken as the end
+ * @return the byte offset in {@link llmime::romajiToHiragana} of {@code input}
+ */
 inline int shownCursorBytes(const std::string &input, size_t cursor) {
     const std::vector<int> bytes = shownBytesAt(input);
     if (cursor > input.size()) {
@@ -231,7 +301,15 @@ inline int shownCursorBytes(const std::string &input, size_t cursor) {
     return 0;
 }
 
-// Count the number of UTF-8 characters in a string
+/**
+ * Counts the characters of a UTF-8 string.
+ *
+ * The length of each character is taken from its first byte; the bytes are not checked, so a string that is not valid
+ * UTF-8 gives a count that means little. The time is proportional to the length of the string.
+ *
+ * @param s the string, in valid UTF-8
+ * @return the number of characters (code points), not bytes
+ */
 inline size_t utf8CharCount(const std::string &s) {
     size_t count = 0;
     for (size_t i = 0; i < s.size(); ) {
@@ -245,7 +323,15 @@ inline size_t utf8CharCount(const std::string &s) {
     return count;
 }
 
-// The `count` UTF-8 characters of a string from the character index `start` (fewer when the string ends first)
+/**
+ * Cuts characters from a UTF-8 string by character position.
+ *
+ * @param s the string, in valid UTF-8
+ * @param start the index of the first character to take, in characters, not bytes; at or past the end gives an empty
+ *        string
+ * @param count the number of characters to take; fewer are taken when the string ends first
+ * @return the characters, as a new string
+ */
 inline std::string utf8Substr(const std::string &s, size_t start, size_t count) {
     size_t charIdx = 0;
     size_t byteStart = 0;

@@ -5,8 +5,10 @@ package com.github.oogasawa.slmime.dataprocessing.testb;
  */
 public final class TestB {
 
+    /** The text that the program prints. */
     static final String MESSAGE = "TestB is not implemented yet.";
 
+    /** Not instantiated; the class only has a static method. */
     private TestB() {
     }
 

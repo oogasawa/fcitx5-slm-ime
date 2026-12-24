@@ -14,16 +14,30 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Ports of compare_systems.py and compare_cut.py (the engines are passed in as converters). */
+/**
+ * Ports of compare_systems.py and compare_cut.py (the engines are passed in as converters).
+ *
+ * <p>The {@code compare-systems} and {@code compare-cut} commands call {@link #systems} and {@link #cut} with
+ * converters made from {@link MozcClient} and {@link Anthy}. The numbers are computed and formatted with {@link Py}.
+ * Each call runs on the calling thread and keeps no state between calls.
+ */
 public final class Comparison {
     /** Matches a run of kana and kana punctuation. */
     static final Pattern KANA_RUN = Pattern.compile("[ぁ-ゖー、。・「」『』（）！？…゛゜]+");
     /** Separator between context and reading inside a with-context source. */
     static final String SEP_CHAR = "\u001f";
 
+    /** Not instantiable: static helpers only. */
     private Comparison() {}
 
-    /** Converts only the kana runs with the converter and keeps the other text as it is. */
+    /**
+     * Converts only the kana runs with the converter and keeps the other text as it is.
+     *
+     * @param source       the text
+     * @param convertKana  converts one run of kana
+     * @return the text with each kana run replaced by its conversion
+     * @throws IOException if the converter throws it
+     */
     static String convertByRuns(String source, Converter convertKana) throws IOException {
         StringBuilder b = new StringBuilder();
         for (Run r : runs(source)) {
@@ -32,7 +46,24 @@ public final class Comparison {
         return b.toString();
     }
 
-    /** compare_cut.py main: args are with_context.tsv, the output file and the name=file specs. */
+    /**
+     * Runs compare_cut.py main: compares the models, Mozc and Anthy on a with-context test file. A row for which a
+     * model has no output is left out of every column, so that all columns have the same rows. It prints a summary,
+     * and writes the per-row results to the output file. A progress line goes to {@code err} every 500 rows (the
+     * interval is chosen by hand; no measurement is recorded).
+     *
+     * @param args  the test file {@code with_context.tsv}, the output file, and the specs {@code name=file}, each
+     *              as {@link #loadHypotheses} reads it
+     * @param mozc  converts kana with Mozc
+     * @param anthy converts kana with Anthy
+     * @param out   receives the summary
+     * @param err   receives the progress lines
+     * @return 0
+     * @throws IOException if a file cannot be read or written, or a converter throws it
+     * @throws IllegalArgumentException if a model name is used twice or is {@code Mozc} or {@code Anthy}, or a line of
+     *                                  a file does not have the expected columns
+     * @throws ArithmeticException if a summary column has no row, as Python's {@code ZeroDivisionError}
+     */
     public static int cut(String[] args, Converter mozc, Converter anthy, PrintStream out, PrintStream err)
             throws IOException {
         String testPath = args[0];
@@ -122,7 +153,12 @@ public final class Comparison {
         return 0;
     }
 
-    /** NFKC-normalises the text and folds the quote, comma, period and tilde variants to one form. */
+    /**
+     * NFKC-normalises the text and folds the quote, comma, period and tilde variants to one form.
+     *
+     * @param text the text
+     * @return the folded text
+     */
     static String fold(String text) {
         String n = Normalizer.normalize(text, Normalizer.Form.NFKC);
         StringBuilder b = new StringBuilder(n.length());
@@ -140,7 +176,15 @@ public final class Comparison {
         return b.toString();
     }
 
-    /** Loads {@code name=file[:reading|:empty]}; the suffix selects the key kind (default: whole source). */
+    /**
+     * Loads {@code name=file[:reading|:empty]}; the suffix selects the key kind (default: whole source). Every line
+     * of the file is a source, a tab and the output of the model; the {@code |} marks of the output are removed.
+     *
+     * @param spec the specification
+     * @return the table of the model
+     * @throws IOException if the file cannot be read
+     * @throws IllegalArgumentException if the specification has no {@code =}, or a line has no tab
+     */
     static Hypotheses loadHypotheses(String spec) throws IOException {
         String[] nr = Py.split2(spec, "=");
         String name = nr[0];
@@ -160,6 +204,13 @@ public final class Comparison {
         return new Hypotheses(name, kind, table);
     }
 
+    /**
+     * Prints a progress line every 500 rows. The interval is chosen by hand; no measurement is recorded.
+     *
+     * @param err   receives the line
+     * @param index the number of rows handled, counting from 1
+     * @param total the number of rows
+     */
     private static void progress(PrintStream err, int index, int total) {
         if (index % 500 == 0) {
             err.print("  " + index + "/" + total + "\n");
@@ -167,7 +218,12 @@ public final class Comparison {
         }
     }
 
-    /** Splits the source into alternating kana and non-kana runs. */
+    /**
+     * Splits the source into alternating kana and non-kana runs.
+     *
+     * @param source the text
+     * @return the runs in order; empty for an empty text
+     */
     static List<Run> runs(String source) {
         List<Run> out = new ArrayList<>();
         int position = 0;
@@ -185,7 +241,15 @@ public final class Comparison {
         return out;
     }
 
-    /** One summary line: CER and exact-match rate for all, kana-only and other rows. */
+    /**
+     * Makes one summary line: CER and exact-match rate for all, kana-only and other rows.
+     *
+     * @param name      the name of the system
+     * @param rows      the compared sentences of the system
+     * @param normalise whether the texts are folded with {@link #fold} first
+     * @return the line without a line end
+     * @throws ArithmeticException if a group of rows is empty or its references have no character
+     */
     static String summarise(String name, List<Row> rows, boolean normalise) {
         String[] labels = {"all", "kana only", "with other chars"};
         RowFilter[] keeps = {r -> true, Row::pure, r -> !r.pure()};
@@ -223,7 +287,22 @@ public final class Comparison {
         return Py.padRight(name, 6) + " " + String.join(" | ", parts);
     }
 
-    /** compare_systems.py main: args are test.tsv, model-hypotheses.tsv and an optional per-sentence output. */
+    /**
+     * Runs compare_systems.py main: compares the model, Mozc and Anthy on a test file and prints the summary. A
+     * sentence that the model did not convert counts as an empty output. A progress line goes to {@code err} every
+     * 500 sentences.
+     *
+     * @param args  the test file {@code test.tsv}, the file of the model outputs, and optionally the file for the
+     *              results of each sentence
+     * @param mozc  converts kana with Mozc
+     * @param anthy converts kana with Anthy
+     * @param out   receives the summary
+     * @param err   receives the progress lines
+     * @return 0
+     * @throws IOException if a file cannot be read or written, or a converter throws it
+     * @throws IllegalArgumentException if a line of a file has no tab
+     * @throws ArithmeticException if a summary column has no row, as Python's {@code ZeroDivisionError}
+     */
     public static int systems(String[] args, Converter mozc, Converter anthy, PrintStream out, PrintStream err)
             throws IOException {
         String testPath = args[0];
@@ -281,6 +360,13 @@ public final class Comparison {
         return 0;
     }
 
+    /**
+     * Writes a file in UTF-8, replacing it.
+     *
+     * @param path    the file
+     * @param content the text
+     * @throws IOException if the file cannot be written
+     */
     private static void writeFile(String path, StringBuilder content) throws IOException {
         Files.write(Path.of(path), content.toString().getBytes(StandardCharsets.UTF_8));
     }
@@ -288,20 +374,50 @@ public final class Comparison {
     /** Converts a string of kana (one engine). */
     @FunctionalInterface
     public interface Converter {
+        /**
+         * Converts a string of kana.
+         *
+         * @param kana the kana
+         * @return the converted text
+         * @throws IOException if the engine cannot be reached
+         */
         String convert(String kana) throws IOException;
     }
 
-    /** One piece of a source: kana or other. */
+    /**
+     * One piece of a source: kana or other.
+     *
+     * @param kana true for a run of kana
+     * @param text the text of the run
+     */
     record Run(boolean kana, String text) {}
 
-    /** One compared sentence: is the source pure kana, the reference and the system output. */
+    /**
+     * One compared sentence: is the source pure kana, the reference and the system output.
+     *
+     * @param pure      whether the source is kana only
+     * @param reference the correct text
+     * @param output    the text the system gave
+     */
     record Row(boolean pure, String reference, String output) {}
 
     /** Selects the rows that go into one summary column. */
     interface RowFilter {
+        /**
+         * Tells whether a row goes into the column.
+         *
+         * @param r the row
+         * @return true to keep it
+         */
         boolean keep(Row r);
     }
 
-    /** One hypotheses table of compare_cut.py: the lookup key is the source, the reading or SEP_CHAR + reading. */
+    /**
+     * One hypotheses table of compare_cut.py: the lookup key is the source, the reading or SEP_CHAR + reading.
+     *
+     * @param name  the name of the model
+     * @param kind  what the key is: {@code source}, {@code reading} or {@code empty}
+     * @param table the output of the model for each key
+     */
     record Hypotheses(String name, String kind, Map<String, String> table) {}
 }

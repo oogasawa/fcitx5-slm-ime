@@ -24,34 +24,53 @@ import java.util.stream.Stream;
  * {@code metrics-official.tsv} (Japanese Wikipedia only) and {@code metrics-internal.tsv} (with FineWeb-2) into
  * {@code WORK_DIR/out}, build and test the chart programs in a new pod of W206, draw, take the pictures into
  * {@code WORK_DIR/out} and delete the pod. It stops at the first failure.
+ *
+ * <p>It is run by hand on one thread. It uses {@link FigureTable} for the tables and {@link BuildHost.Pod} for the
+ * pod.
  */
 public final class FiguresMain {
 
+    /** The log of the progress messages. */
     private static final Logger LOG = Logger.getLogger(FiguresMain.class.getName());
 
-    /* in the order of their dependencies */
+    /** The chart programs, each after the ones it depends on; they are built in this order. */
     private static final List<String> PROJECTS = List.of("openusd-javacpp", "usd-chart-vocabulary",
             "usd-slide-editor");
 
+    /** The pictures that one drawing gives. */
     private static final List<String> PICTURES = List.of("figure1_bands.png", "figure1_bands.svg",
             "figure2_systems.png", "figure2_systems.svg");
 
+    /** The directory name of the OpenUSD installation under {@code ~/.local}. */
     private static final String OPENUSD = "openusd-26.08";
 
+    /** The shell lines that set up Java, Maven and OpenUSD in the pod. */
     private static final String ENVIRONMENT = """
             export JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:/opt/apache-maven-3.9.11/bin:$PATH
             export PXR_PLUGINPATH_NAME=/root/.local/%s/lib/usd
             """.formatted(OPENUSD);
 
+    /** Not instantiable: it is run by its {@code main}. */
     private FiguresMain() {
     }
 
+    /**
+     * Sends the chart programs at their last commit, OpenUSD and the JDK to the pod, then builds and tests them.
+     *
+     * @param pod      the pod, started
+     * @param projects the directory of the git repositories of the chart programs
+     * @param work     the work directory, where the transfer file is made and removed
+     * @throws IOException          if a file cannot be written or a command fails to start or the pod fails
+     * @throws InterruptedException if the thread is interrupted while a command runs
+     * @throws IllegalStateException if a command exits with a status other than 0, for example when a repository
+     *                               has changes that are not committed
+     */
     private static void build(BuildHost pod, Path projects, Path work) throws IOException, InterruptedException {
         Path tar = work.resolve("transfer.tar");
         try {
             for (String project : PROJECTS) {
                 Path directory = projects.resolve(project);
-                /* the pictures must be repeatable from a commit */
+                // the pictures must be repeatable from a commit, so a repository with changes stops the run
                 local(List.of("git", "-C", directory.toString(), "diff", "--quiet", "HEAD"), null);
                 local(List.of("git", "-C", directory.toString(), "archive", "HEAD"), tar);
                 pod.send(tar, "/build/" + project + ".tar");
@@ -84,6 +103,16 @@ public final class FiguresMain {
         }
     }
 
+    /**
+     * Draws the pictures of one table in the pod and takes them into the output directory.
+     *
+     * @param pod the pod, with the chart programs built
+     * @param out the output directory, where {@code metrics-SET.tsv} is
+     * @param set {@code official} or {@code internal}
+     * @throws IOException if a file cannot be sent, fetched or written
+     * @throws IllegalStateException if the chart program reports that a bar does not agree with the table, or an
+     *                               official picture shows a name that must not be published
+     */
     private static void draw(BuildHost pod, Path out, String set) throws IOException {
         pod.send(out.resolve("metrics-" + set + ".tsv"), "/build/in/metrics-" + set + ".tsv");
         String log = pod.script(ENVIRONMENT + """
@@ -91,11 +120,11 @@ public final class FiguresMain {
                     -jar $(ls /build/usd-slide-editor/chart-render-cli/target/chart-render-cli-*.jar | grep -v original) \
                     /build/in/metrics-%1$s.tsv /build/out "" %1$s_
                 """.formatted(set));
-        /* the chart program reports these and goes on */
+        // the chart program only reports these and goes on, so they are checked here
         if (log.contains("MISMATCH") || log.contains("bar not found") || !log.contains("from points")) {
             throw new IllegalStateException(set + ": the bars do not agree with the table:\n" + log);
         }
-        /* the pictures are checked before they are put in "out" */
+        // the pictures are checked before they are put in "out", so a refused picture never reaches it
         Path staging = Files.createTempDirectory(out.getParent(), "pictures-");
         try {
             for (String picture : PICTURES) {
@@ -123,7 +152,15 @@ public final class FiguresMain {
         }
     }
 
-    /* Runs a command of this machine; the output goes to "target", or to this program's when it is null. */
+    /**
+     * Runs a command on this machine and waits for it.
+     *
+     * @param command the command and its arguments
+     * @param target  the file that gets the output, or null to send it to the output of this program
+     * @throws IOException           if the command cannot be started or the target cannot be written
+     * @throws InterruptedException  if the thread is interrupted while it waits
+     * @throws IllegalStateException if the command exits with a status other than 0
+     */
     private static void local(List<String> command, Path target) throws IOException, InterruptedException {
         ProcessBuilder builder = new ProcessBuilder(command).inheritIO();
         if (target != null) {
@@ -135,6 +172,14 @@ public final class FiguresMain {
         }
     }
 
+    /**
+     * Draws the figures.
+     *
+     * @param args the configuration file, the directory of the chart program repositories and the work directory;
+     *             any other number of arguments prints the usage and ends the program with status 2
+     * @throws IOException          if a file or a command fails
+     * @throws InterruptedException if the thread is interrupted while a command runs
+     */
     public static void main(String[] args) throws IOException, InterruptedException {
         if (args.length != 3) {
             LOG.severe("usage: FiguresMain CONFIG PROJECTS_DIR WORK_DIR");
@@ -143,6 +188,15 @@ public final class FiguresMain {
         run(Path.of(args[0]), Path.of(args[1]), Path.of(args[2]).toAbsolutePath());
     }
 
+    /**
+     * Makes the tables, builds the chart programs in a new pod, draws both sets and deletes the pod.
+     *
+     * @param config   the configuration file
+     * @param projects the directory of the chart program repositories
+     * @param work     the work directory, as an absolute path; {@code out} under it gets the results
+     * @throws IOException          if a file or a command fails
+     * @throws InterruptedException if the thread is interrupted while a command runs
+     */
     private static void run(Path config, Path projects, Path work) throws IOException, InterruptedException {
         Path out = Files.createDirectories(work.resolve("out"));
         writeTables(FigureTable.sources(Files.readAllLines(config)), work, out);
@@ -156,6 +210,17 @@ public final class FiguresMain {
         LOG.info(() -> "the figures are in " + out);
     }
 
+    /**
+     * Reads each metrics table once through ssh and writes {@code metrics-official.tsv} and
+     * {@code metrics-internal.tsv}.
+     *
+     * @param sources the systems and the places of their tables
+     * @param work    the work directory, where the copies of the tables are put
+     * @param out     the output directory
+     * @throws IOException           if a file cannot be read or written
+     * @throws InterruptedException  if the thread is interrupted while ssh runs
+     * @throws IllegalStateException if a table is incomplete or the official table has a row of another benchmark
+     */
     private static void writeTables(List<FigureTable.Source> sources, Path work, Path out)
             throws IOException, InterruptedException {
         Map<String, List<String>> tables = new LinkedHashMap<>();

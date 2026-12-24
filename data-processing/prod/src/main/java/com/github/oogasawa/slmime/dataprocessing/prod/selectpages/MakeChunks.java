@@ -14,7 +14,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
-/** Java version of {@code fineweb/make_chunks.py}: a sample of the Japanese part of FineWeb-2 as chunk files. */
+/**
+ * Java version of {@code fineweb/make_chunks.py}: a sample of the Japanese part of FineWeb-2 as chunk files.
+ *
+ * <p>The {@code select-pages chunks} command creates one instance and calls {@link #run} once; the instance reads
+ * the data set through a {@link DatasetSource} and splits sentences with {@link ChunkText}. It uses the calling thread
+ * only and is not thread-safe.
+ */
 public final class MakeChunks {
     /** The Hugging Face data set that is sampled. */
     public static final String REPO_ID = "HuggingFaceFW/fineweb-2";
@@ -181,12 +187,20 @@ public final class MakeChunks {
         out.println("sentences dropped, by reason: " + sb.append('}'));
     }
 
-    /** {@code "%s" % x}: None for null. */
+    /**
+     * Writes a value as Python's {@code "%s" % x} does.
+     *
+     * @param s the value, or null
+     * @return the value, or {@code None} for null
+     */
     private static String str(String s) {
         return s == null ? "None" : s;
     }
 
-    /** The command line options of the Python program. */
+    /**
+     * The command line options of the Python program. The defaults of the numbers are chosen by hand; no measurement is
+     * recorded. The fields are set by the caller before {@link MakeChunks#run}.
+     */
     public static final class Config {
         /** The directory the chunk files are written to. */
         public Path outDir;
@@ -212,25 +226,53 @@ public final class MakeChunks {
 
     /** An {@link IOException} of the writer, wrapped so that it is not taken for a file that cannot be read. */
     private static final class WriteFailure extends RuntimeException {
+        /**
+         * Wraps the failure.
+         *
+         * @param cause the failure of the writer
+         */
         WriteFailure(IOException cause) {
             super(cause);
         }
     }
 
-    /** {@code ChunkWriter}. */
+    /**
+     * Writes the chunk files {@code fw_0000000.tsv} and so on, and {@code provenance.tsv}. A chunk file is closed
+     * when it has reached the limit of sentences and a run is written after that, so a run is never split between two
+     * files. Used by one thread only.
+     */
     private static final class ChunkWriter {
+        /** The directory of the output. */
         final Path outDir;
+        /** The number of sentences at which a chunk file is closed. */
         final int limit;
+        /** The number of the first chunk file. */
         final int first;
+        /** The number of the next chunk file. */
         int index;
+        /** The number of sentences in the open chunk file. */
         int count;
+        /** The number of the last page written to the open chunk file. */
         int page;
+        /** The name of the open chunk file without its extension. */
         String name;
+        /** The open chunk file; null before the first run. */
         BufferedWriter chunk;
+        /** The number of sentences written to all chunk files. */
         long totalSentences;
+        /** The number of runs written to all chunk files. */
         long totalRuns;
+        /** The writer of {@code provenance.tsv}. */
         final BufferedWriter prov;
 
+        /**
+         * Opens {@code provenance.tsv} and writes its header line.
+         *
+         * @param outDir         the directory of the output; it exists
+         * @param chunkSentences the number of sentences at which a chunk file is closed
+         * @param firstChunk     the number of the first chunk file
+         * @throws IOException if {@code provenance.tsv} cannot be created
+         */
         ChunkWriter(Path outDir, int chunkSentences, int firstChunk) throws IOException {
             this.outDir = outDir;
             this.limit = chunkSentences;
@@ -240,6 +282,11 @@ public final class MakeChunks {
             prov.write("chunk\tpage\tdocument_id\turl\tdump\n");
         }
 
+        /**
+         * Closes the open chunk file and {@code provenance.tsv}.
+         *
+         * @throws IOException if a file cannot be closed
+         */
         void close() throws IOException {
             if (chunk != null) {
                 chunk.close();
@@ -247,6 +294,11 @@ public final class MakeChunks {
             prov.close();
         }
 
+        /**
+         * Closes the open chunk file and starts the next one with its header line; the page count restarts at 0.
+         *
+         * @throws IOException if the file cannot be created
+         */
         void open() throws IOException {
             if (chunk != null) {
                 chunk.close();
@@ -259,6 +311,15 @@ public final class MakeChunks {
             page = 0;
         }
 
+        /**
+         * Writes one run as one page: its sentences to the chunk file and one line to {@code provenance.tsv}.
+         *
+         * @param run   the sentences of the run
+         * @param docId the id of the document, or null
+         * @param url   the URL of the document, tabs already replaced
+         * @param dump  the crawl name of the document, or null
+         * @throws IOException if a line cannot be written
+         */
         void writeRun(List<String> run, String docId, String url, String dump) throws IOException {
             if (chunk == null || count >= limit) {
                 open();

@@ -12,11 +12,20 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
-/** Anthy through libanthyinput.so.0 with the Foreign Function and Memory API (port of eval_anthy.py). */
+/**
+ * Anthy through libanthyinput.so.0 with the Foreign Function and Memory API (port of eval_anthy.py).
+ *
+ * <p>The {@code eval-anthy} command creates one instance and converts all the samples with it. The context of Anthy
+ * is shared by the calls, so an instance must be used by one thread at a time. The library must be installed on the
+ * machine; the constructor fails otherwise.
+ */
 public final class Anthy implements AutoCloseable {
     /** Value of Anthy's UTF-8 encoding constant for {@code anthy_context_set_encoding}. */
     private static final int ANTHY_UTF8_ENCODING = 2;
-    /** Size in bytes of the buffer that receives one segment's text. */
+    /**
+     * Size in bytes of the buffer that receives one segment's text. A segment whose text does not fit makes Anthy
+     * return a failure, which {@link #requireSuccess} reports. Chosen by hand; no measurement is recorded.
+     */
     private static final int BUFFER_SIZE = 1024;
 
     /** Arena that keeps the loaded library alive. */
@@ -30,7 +39,11 @@ public final class Anthy implements AutoCloseable {
     /** The Anthy conversion context. */
     private final MemorySegment ctx;
 
-    /** Port of the module-level setup: load, anthy_init, create a context and set UTF-8. */
+    /**
+     * Port of the module-level setup: load, anthy_init, create a context and set UTF-8.
+     *
+     * @throws IllegalStateException if the library or a function is missing, or a function of Anthy fails
+     */
     public Anthy() {
         try {
             Linker linker = Linker.nativeLinker();
@@ -70,6 +83,9 @@ public final class Anthy implements AutoCloseable {
     /**
      * Converts a kana string with Anthy: the first candidate of every segment, joined.
      *
+     * @param kana the kana to convert
+     * @return the converted text
+     * @throws IllegalArgumentException if Anthy gives text that is not valid UTF-8
      * @throws IllegalStateException if a function of Anthy reports a failure
      */
     public String convert(String kana) {
@@ -97,7 +113,14 @@ public final class Anthy implements AutoCloseable {
         }
     }
 
-    /** Python's {@code buf.value.decode("utf-8")}: up to the first NUL, strict. */
+    /**
+     * Decodes the text in a buffer as Python's {@code buf.value.decode("utf-8")} does: up to the first NUL, strict.
+     *
+     * @param buf the buffer
+     * @return the text
+     * @throws IllegalArgumentException if the bytes are not valid UTF-8, with the text of Python's
+     *                                  {@code UnicodeDecodeError}
+     */
     private static String cString(MemorySegment buf) {
         byte[] all = buf.toArray(ValueLayout.JAVA_BYTE);
         int n = 0;
@@ -125,7 +148,16 @@ public final class Anthy implements AutoCloseable {
         }
     }
 
-    /** Looks up a function in the library and binds it as a downcall handle. */
+    /**
+     * Looks up a function in the library and binds it as a downcall handle.
+     *
+     * @param linker the native linker
+     * @param lib    the loaded library
+     * @param name   the name of the function
+     * @param fd     the signature of the function
+     * @return the handle
+     * @throws IllegalStateException if the library has no such function
+     */
     private static MethodHandle down(Linker linker, SymbolLookup lib, String name, FunctionDescriptor fd) {
         return linker.downcallHandle(lib.find(name).orElseThrow(() -> new IllegalStateException("libanthyinput: " + name)), fd);
     }

@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 /**
  * Makes the tables that the accuracy figures are drawn from: the rows of the chosen systems, taken from the metrics
  * tables of the benchmark tests, with the published name of each system in place of the internal one.
+ *
+ * <p>{@link FiguresMain} calls it before and after the pictures are drawn. It has only static methods and keeps no
+ * state, so any thread may call it.
  */
 final class FigureTable {
 
@@ -25,15 +28,23 @@ final class FigureTable {
     /** The benchmark on the Japanese Wikipedia, the only one of the official figures. */
     static final String WIKIPEDIA = "test-A";
 
+    /** The benchmarks of the internal figures: the Japanese Wikipedia and FineWeb-2. */
     static final List<String> BENCHMARKS = List.of(WIKIPEDIA, "test-B");
 
-    /* two scorings, and the row of all sentences with the five bands of the reading length for each */
+    /**
+     * The number of rows of one system in one benchmark: two scorings, and for each the row of all sentences and the
+     * rows of the five bands of the reading length (2 x (1 + 5)). A system with another number of rows has a table
+     * that is incomplete or made another way.
+     */
     private static final int ROWS_PER_BENCHMARK = 12;
 
+    /** Matches the name of a benchmark data set, which an official figure must not show. */
     private static final Pattern BENCHMARK_NAME = Pattern.compile("(?i)fineweb|wikipedia");
 
+    /** Matches a name that is used inside the project only: a strategy or test-A or test-B. */
     private static final Pattern INTERNAL_NAME = Pattern.compile("(?i)strategy|test-[ab]");
 
+    /** Not instantiable: static helpers only. */
     private FigureTable() {
     }
 
@@ -54,7 +65,8 @@ final class FigureTable {
     /**
      * Stops if a table for the official figures has a row of another benchmark than the Japanese Wikipedia.
      *
-     * @param lines the table with its header
+     * @param lines the table with its header; its {@code benchmark} column is read
+     * @throws IllegalStateException if the table has no {@code benchmark} column or a row is of another benchmark
      */
     static void checkOfficialTable(List<String> lines) {
         int benchmark = column(lines.getFirst(), "benchmark");
@@ -65,6 +77,14 @@ final class FigureTable {
         }
     }
 
+    /**
+     * Finds a column of a table.
+     *
+     * @param header the header line, with tab-separated names
+     * @param name   the name of the column
+     * @return the index of the column, counted from 0
+     * @throws IllegalStateException if there is no such column
+     */
     private static int column(String header, String name) {
         int column = Arrays.asList(header.split("\t", -1)).indexOf(name);
         if (column < 0) {

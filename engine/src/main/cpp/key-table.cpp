@@ -4,7 +4,12 @@ namespace llmime {
 
 namespace {
 
-// `s` with the characters that HTML treats specially written as entities.
+/**
+ * Writes the characters that HTML treats specially (&amp; &lt; &gt; and the double quote) as entities.
+ *
+ * @param s the text to escape
+ * @return {@code s} that is safe to put in the content of an element
+ */
 std::string escaped(const std::string &s) {
     std::string out;
     for (char c : s) {
@@ -19,7 +24,14 @@ std::string escaped(const std::string &s) {
     return out;
 }
 
-// One table cell with the keys, each shown as a key name; `current` marks the column of the profile in effect.
+/**
+ * Builds one table cell with the keys, each shown as a key name in a {@code kbd} element.
+ *
+ * @param keys the keys as fcitx5 writes them; no key gives an empty cell
+ * @param keyName gives the name of a key as the configuration tool shows it
+ * @param current whether the cell is in the column of the profile in effect, which is marked
+ * @return the {@code td} element
+ */
 std::string keysCell(const std::vector<std::string> &keys,
                      const std::function<std::string(const std::string &)> &keyName, bool current) {
     std::string cell = current ? "<td class=\"current\">" : "<td>";
@@ -30,8 +42,6 @@ std::string keysCell(const std::vector<std::string> &keys,
 }
 } // namespace
 
-// Builds the page: a header row, then for each operation a row of its label, the keys in effect and the keys of each
-// profile, with a heading row at each change of group.
 std::string keyTableHtml(const KeyTableText &text, const std::vector<std::vector<std::string>> &inEffect,
                          KeyProfile profile, const std::function<std::string(const std::string &)> &keyName) {
     const KeyProfile profiles[] = {KeyProfile::Default, KeyProfile::MSIME, KeyProfile::ATOK};

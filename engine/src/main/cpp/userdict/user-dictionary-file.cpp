@@ -41,13 +41,23 @@ std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path, s
 
 namespace {
 
-// The text of a cell with each TAB and line end replaced by a space, so that it stays in its column of the file.
+/**
+ * Makes a text fit one cell of the file: each TAB and line end becomes a space, so that it stays in its column.
+ *
+ * @param text the text of a cell
+ * @return the text with each TAB, LF and CR replaced by a space
+ */
 std::string oneCell(std::string text) {
     std::replace_if(text.begin(), text.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
     return text;
 }
 
-// Has what was written to a file or a directory reach the disk; false when it cannot.
+/**
+ * Has what was written to a file or a directory reach the disk (fsync).
+ *
+ * @param path the file or the directory
+ * @return true if it was opened and synchronised; false when it cannot be opened or synchronised
+ */
 bool synced(const std::filesystem::path &path) {
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return false;
@@ -56,8 +66,16 @@ bool synced(const std::filesystem::path &path) {
     return done;
 }
 
-// The file a path stands for: the end of its chain of symbolic links (which need not exist), or the path itself.
-// Throws std::runtime_error when the chain does not end.
+/**
+ * Finds the file a path stands for: the end of its chain of symbolic links (which need not exist), or the path itself.
+ *
+ * A relative link is taken from the directory of the link. At most 40 links are followed, so that a loop of links
+ * ends in an error. Chosen by hand; no measurement is recorded.
+ *
+ * @param path the path, which may be a symbolic link
+ * @return the end of the chain, or {@code path} when it is no link
+ * @throws std::runtime_error if the chain does not end in 40 links, or a link cannot be read
+ */
 std::filesystem::path linkedFile(std::filesystem::path path) {
     std::error_code ec;
     for (int links = 0; links < 40; links++) {

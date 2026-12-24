@@ -19,9 +19,15 @@ import java.util.stream.Stream;
  * Java version of {@code fineweb/select_pages.py}: selects whole pages of the new FineWeb-2 chunks so that every band
  * of the length of the reading is expected to have TARGET rows. Writes {@code select_P.json} and
  * {@code select_pages.tsv} to the output directory and the summary to the given stream.
+ *
+ * <p>It is run from the command line of the {@code select-pages} tool, on one thread; an instance is used once.
  */
 public final class SelectPages {
-    /** The bands of the length of the reading: {lowest, highest} in characters. */
+    /**
+     * The bands of the length of the reading: {lowest, highest} in characters, 20 to 29, 30 to 39, 40 to 49, 50 to 59,
+     * and 60 or more. The tables of the evaluation are compared band by band, so every band needs about the same
+     * number of rows. A reading shorter than 20 characters is in no band.
+     */
     private static final int[][] BANDS = {{20, 29}, {30, 39}, {40, 49}, {50, 59}, {60, Integer.MAX_VALUE}};
 
     /** The old pairs. */
@@ -36,10 +42,13 @@ public final class SelectPages {
     private final PrintStream out;
 
     /**
+     * Creates a selection over the given directories; nothing is read until {@link #run}.
+     *
      * @param simPairsDir  the old pairs ({@code sim/pairs} in Python)
      * @param newChunksDir the chunks of the new sample ({@code newfw})
      * @param trainDirs    the pair directories of units 1 and 2 ({@code run_u1/pairs}, {@code run_u12/clean2})
-     * @param outDir       where {@code select_P.json} and {@code select_pages.tsv} are written
+     * @param outDir       where {@code select_P.json} and {@code select_pages.tsv} are written; it must exist
+     * @param out          the stream that receives the summary lines
      */
     public SelectPages(Path simPairsDir, Path newChunksDir, List<Path> trainDirs, Path outDir, PrintStream out) {
         this.simPairsDir = simPairsDir;
@@ -49,7 +58,12 @@ public final class SelectPages {
         this.out = out;
     }
 
-    /** The index of the band that holds the length, or null if the length is below the first band. */
+    /**
+     * Finds the band of a length of the reading.
+     *
+     * @param n the length of the reading in characters
+     * @return the index into {@link #BANDS} of the band that holds {@code n}; null if {@code n} is below 20
+     */
     private static Integer band(int n) {
         for (int i = 0; i < BANDS.length; i++) {
             if (BANDS[i][0] <= n && n <= BANDS[i][1]) {
@@ -59,12 +73,26 @@ public final class SelectPages {
         return null;
     }
 
-    /** The bucket of the length of the kanji text: steps of 5 characters, the last bucket (20) holding the rest. */
+    /**
+     * Finds the bucket of the length of the kanji text: steps of 5 characters, the last bucket (20) holding 100
+     * characters or more. The step and the number of buckets are chosen by hand; no measurement is recorded.
+     *
+     * @param n the length of the kanji text in characters
+     * @return the bucket, from 0 to 20
+     */
     private static int bucket(int n) {
         return Math.min(n / 5, 20);
     }
 
-    /** {@code sorted(glob.glob(dir/prefix*suffix))}: the names are sorted by code point. */
+    /**
+     * Lists files like {@code sorted(glob.glob(dir/prefix*suffix))}: the names are sorted by code point.
+     *
+     * @param dir    the directory; if it is not a directory the result is empty
+     * @param prefix the start of the file name
+     * @param suffix the end of the file name; a name must be at least as long as both together
+     * @return the files of {@code dir} that match, sorted by name
+     * @throws IOException if the directory cannot be listed
+     */
     private static List<Path> glob(Path dir, String prefix, String suffix) throws IOException {
         List<Path> files = new ArrayList<>();
         if (!Files.isDirectory(dir)) {
@@ -261,7 +289,14 @@ public final class SelectPages {
         Files.write(outDir.resolve("select_pages.tsv"), PyText.encodeUtf8(tsv.toString()));
     }
 
-    /** The expected rows per band of a page: the sum over its sentences of the probabilities of their bucket. */
+    /**
+     * Computes the expected rows per band of a page: the sum over its sentences of the probabilities of their bucket.
+     *
+     * @param p  the probability of each band for each bucket, as made from the old pairs
+     * @param ss the sentences of the page
+     * @return the expected number of rows in each of the five bands; a sentence whose bucket is not in {@code p}
+     *         adds nothing
+     */
     private static double[] yieldOf(Map<Integer, double[]> p, List<String> ss) {
         double[] y = new double[5];
         for (String s : ss) {
@@ -275,7 +310,13 @@ public final class SelectPages {
         return y;
     }
 
-    /** A page of a chunk: the chunk file name, the page number and the sentences of the page. */
+    /**
+     * A page of a chunk.
+     *
+     * @param chunk     the file name of the chunk
+     * @param page      the page number, as the text of the third column
+     * @param sentences the sentences of the page, in the order of the chunk
+     */
     private record Page(String chunk, String page, List<String> sentences) {
     }
 }

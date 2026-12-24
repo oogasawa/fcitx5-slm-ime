@@ -9,15 +9,31 @@ import java.util.Map;
 /**
  * The minimal protobuf encoder/decoder of eval_mozc.py. A decoded field value is a {@code Long} (varint) or a
  * {@code byte[]} (length-delimited data, or the content of a group).
+ *
+ * <p>{@link MozcClient} builds its commands and reads its responses with it. All methods are static and keep no
+ * state, so any thread may call them.
  */
 final class Pb {
+    /** Not instantiable: static helpers only. */
     private Pb() {}
 
-    /** Encodes a length-delimited field. */
+    /**
+     * Encodes a length-delimited field.
+     *
+     * @param fieldNumber the number of the field
+     * @param data        the content
+     * @return the tag, the length and the content
+     */
     static byte[] bytes(int fieldNumber, byte[] data) {
         return field(fieldNumber, 2, cat(varintEncode(data.length), data));
     }
 
+    /**
+     * Joins byte arrays.
+     *
+     * @param parts the arrays
+     * @return a new array with all the bytes in order
+     */
     private static byte[] cat(byte[]... parts) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         for (byte[] p : parts) {
@@ -26,7 +42,18 @@ final class Pb {
         return out.toByteArray();
     }
 
-    /** Port of {@code _decode_fields}. */
+    /**
+     * Port of {@code _decode_fields}: reads the fields of a message. Fields of the 32-bit and 64-bit wire types are
+     * skipped; a group is kept as the bytes between its start and end tags.
+     *
+     * @param data the encoded message
+     * @return the values of each field number in the order of the data; the field numbers are in order of first
+     *         appearance
+     * @throws IllegalArgumentException if a field has a wire type that is not supported, with the text of Python's
+     *                                  {@code ValueError}
+     * @throws ArrayIndexOutOfBoundsException if a varint is cut off by the end of the data, as Python's
+     *                                        {@code IndexError} is
+     */
     static Map<Integer, List<Object>> decodeFields(byte[] data) {
         Map<Integer, List<Object>> fields = new LinkedHashMap<>();
         int pos = 0;
@@ -87,18 +114,39 @@ final class Pb {
         return fields;
     }
 
-    /** Encodes a field: its tag (number and wire type) followed by the payload. */
+    /**
+     * Encodes a field: its tag (number and wire type) followed by the payload.
+     *
+     * @param fieldNumber the number of the field
+     * @param wireType    the wire type, 0 to 5
+     * @param payload     the bytes after the tag
+     * @return the tag and the payload
+     */
     static byte[] field(int fieldNumber, int wireType, byte[] payload) {
         return cat(varintEncode(((long) fieldNumber << 3) | wireType), payload);
     }
 
-    /** {@code fields.get(n, [None])[0]}: the first value of a field, or null. */
+    /**
+     * Returns the first value of a field, as {@code fields.get(n, [None])[0]} does.
+     *
+     * @param fields the decoded fields
+     * @param n      the field number
+     * @return the first value, or null if the field is absent
+     */
     static Object first(Map<Integer, List<Object>> fields, int n) {
         List<Object> l = fields.get(n);
         return l == null ? null : l.get(0);
     }
 
-    /** Python's {@code data[a:b]}: indexes are clamped, an empty slice when b is before a. */
+    /**
+     * Cuts a part of an array as Python's {@code data[a:b]} does: indexes are clamped to the array, and the slice is
+     * empty when {@code b} is before {@code a}.
+     *
+     * @param data the array
+     * @param a    the start index
+     * @param b    the end index, not included
+     * @return a new array with the part
+     */
     private static byte[] slice(byte[] data, long a, long b) {
         int from = (int) Math.max(0, Math.min(a, data.length));
         int to = (int) Math.max(0, Math.min(b, data.length));
@@ -108,17 +156,36 @@ final class Pb {
         return java.util.Arrays.copyOfRange(data, from, to);
     }
 
-    /** Encodes an embedded message as a length-delimited field. */
+    /**
+     * Encodes an embedded message as a length-delimited field.
+     *
+     * @param fieldNumber the number of the field
+     * @param msg         the encoded message
+     * @return the tag, the length and the message
+     */
     static byte[] submsg(int fieldNumber, byte[] msg) {
         return bytes(fieldNumber, msg);
     }
 
-    /** Encodes a varint field. */
+    /**
+     * Encodes a varint field.
+     *
+     * @param fieldNumber the number of the field
+     * @param value       the value
+     * @return the tag and the varint
+     */
     static byte[] varint(int fieldNumber, long value) {
         return field(fieldNumber, 0, varintEncode(value));
     }
 
-    /** Decodes the varint that starts at {@code pos}. */
+    /**
+     * Decodes the varint that starts at {@code pos}.
+     *
+     * @param data the bytes
+     * @param pos  the index of the first byte of the varint
+     * @return the value and the index after the varint
+     * @throws ArrayIndexOutOfBoundsException if the data ends inside the varint
+     */
     static Varint varintDecode(byte[] data, int pos) {
         long result = 0;
         int shift = 0;
@@ -134,7 +201,12 @@ final class Pb {
         return new Varint(result, pos);
     }
 
-    /** Encodes a non-negative or unsigned 64-bit value as a protobuf varint. */
+    /**
+     * Encodes a non-negative or unsigned 64-bit value as a protobuf varint.
+     *
+     * @param v the value, read as unsigned
+     * @return the bytes, 7 bits of the value in each, lowest first
+     */
     static byte[] varintEncode(long v) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         while (true) {
@@ -150,6 +222,11 @@ final class Pb {
         return out.toByteArray();
     }
 
-    /** Result of a varint read: the value and the position after it. */
+    /**
+     * Result of a varint read: the value and the position after it.
+     *
+     * @param value the value
+     * @param pos   the index after the varint
+     */
     record Varint(long value, int pos) {}
 }
