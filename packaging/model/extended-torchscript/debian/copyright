@@ -1,0 +1,14 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: fcitx5-slm-ime
+Source: https://github.com/oogasawa/fcitx5-slm-ime
+
+Files: *
+Copyright: 2026 Osamu Ogasawara
+License: CC-BY-SA-4.0
+Comment: The trained weights and the tokenizer. The training data is made of text of the Japanese Wikipedia (CC BY-SA 4.0) and of the Japanese part of
+ FineWeb-2 (ODC-By 1.0),
+ with readings and phrasal unit boundaries written by a language model (Qwen3.8) and checked with KANJIDIC2,
+ JMdict and Sudachi.
+
+License: CC-BY-SA-4.0
+ https://creativecommons.org/licenses/by-sa/4.0/legalcode

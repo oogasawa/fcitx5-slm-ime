@@ -1,0 +1,21 @@
+Source: fcitx5-slm-ime-model-extended-torchscript
+Section: utils
+Priority: optional
+Maintainer: Osamu Ogasawara <osamu.ogasawara@gmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/oogasawa/fcitx5-slm-ime
+Rules-Requires-Root: no
+
+Package: fcitx5-slm-ime-model-extended-torchscript
+Architecture: all
+Depends: ${misc:Depends}
+Provides: fcitx5-slm-ime-model-torchscript
+Conflicts: fcitx5-slm-ime-model, fcitx5-slm-ime-model-extended, fcitx5-slm-ime-model-torchscript, slm-ime-model
+Replaces: fcitx5-slm-ime-model, fcitx5-slm-ime-model-extended, fcitx5-slm-ime-model-torchscript, slm-ime-model
+Description: Conversion model of fcitx5-slm-ime trained on Wikipedia and web pages, for 1.5
+ TorchScript form, for fcitx5-slm-ime 1.5, of the weights and the tokenizer of
+ a character-level Transformer encoder-decoder with
+ about 72.6 million parameters, trained on pairs of a reading and kanji-kana text
+ made from the Japanese Wikipedia and FineWeb-2 web pages.
+ It is an unofficial, extended model, used in place of fcitx5-slm-ime-model-torchscript.

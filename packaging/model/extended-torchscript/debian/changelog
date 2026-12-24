@@ -1,0 +1,5 @@
+fcitx5-slm-ime-model-extended-torchscript (1-1) UNRELEASED; urgency=medium
+
+  * First TorchScript form of the model, for fcitx5-slm-ime 1.5.
+
+ -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Thu, 24 Dec 2026 12:00:00 +0900

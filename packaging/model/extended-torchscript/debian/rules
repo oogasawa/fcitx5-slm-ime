@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+# MODEL_DIR: a directory with model.pt (data-processing/src/main/python/export_torchscript.py) and tokenizer.json
+MODEL_DIR ?= $(CURDIR)/model-release
+
+include $(CURDIR)/../torchscript-files.mk
+
+%:
+	dh $@
+
+override_dh_auto_install:
+	install -d debian/fcitx5-slm-ime-model-extended-torchscript/usr/share/slm-ime/model
+	install -m 644 $(addprefix $(MODEL_DIR)/,$(MODEL_FILES)) debian/fcitx5-slm-ime-model-extended-torchscript/usr/share/slm-ime/model/
+
+override_dh_builddeb:
+	dh_builddeb -- -Zzstd -z9
