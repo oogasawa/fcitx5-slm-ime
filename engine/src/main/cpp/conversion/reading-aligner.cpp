@@ -9,22 +9,81 @@ namespace llmime::conversion {
 
 namespace {
 
+/**
+ * The cost of a state that no alignment reaches. A quarter of the largest double, so that it is far above any real
+ * cost and still leaves room to add to it.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kInfinity = std::numeric_limits<double>::max() / 4;
+/**
+ * The cost of a kana of the text that is not the character of the reading at its place (katakana and hiragana count
+ * as the same). A larger value makes the alignment keep kana in place at the price of a longer or shorter run of
+ * kanji; a smaller one lets it skip over a wrong kana.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kKanaMismatch = 4.0;
+/**
+ * The cost of a character that is neither kana nor kanji (ASCII, punctuation) that is not the character of the
+ * reading at its place (full-width and half-width count as the same).
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kOtherMismatch = 1.0;
+/**
+ * The most characters of the reading that one kanji of a run may take. It bounds the search, so a run of kanji of
+ * length n looks at lengths n to 5n.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kLongestPlausiblePerKanji = 5;
+/**
+ * The characters of the reading that one kanji is expected to take.
+ *
+ * A run of kanji costs {@code kSpreadCost} for every character its reading is longer or shorter than this times the
+ * number of kanji. The value matters where no kana fixes the border of two bunsetsu, as between 機械 and 学習.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kPreferredPerKanji = 2.2;
+/**
+ * The cost of one character by which the reading of a run of kanji is longer or shorter than
+ * {@code kPreferredPerKanji} for each kanji. A larger value ties each run of kanji more closely to the expected
+ * length.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kSpreadCost = 0.3;
+/**
+ * The cost for each token above which {@code alignReadings} gives up the alignment and cuts the reading in
+ * proportion to the segments. A larger value trusts the alignment more often; a smaller one falls back to the cut in
+ * proportion sooner.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kGiveUpPerToken = 1.5;
 
-enum class Kind { Kana, Kanji, Other };
+/** The kind of a token, which decides how it is matched against the reading. */
+enum class Kind {
+    /** One hiragana or katakana character, which has to be at its place in the reading. */
+    Kana,
+    /** A run of kanji, which takes as many characters of the reading as are left between the kana around it. */
+    Kanji,
+    /** One other character (ASCII, punctuation), which is compared after the width is folded. */
+    Other
+};
 
+/** A unit of the text that the alignment places in the reading. */
 struct Token {
+    /** How the token is matched. */
     Kind kind;
+    /** The characters of the token: one for {@code Kana} and {@code Other}, the whole run for {@code Kanji}. */
     std::u32string text;
+    /** The index of the segment the token comes from. */
     size_t segment;
 };
 
+/**
+ * Cuts the segments into tokens: a run of kanji is one token, any other character is one token of its own. A token
+ * never crosses a segment.
+ *
+ * @param segments the bunsetsu of the model's output; may be empty
+ * @return the tokens of all segments in order
+ */
 std::vector<Token> tokenize(const std::vector<std::u32string> &segments) {
     std::vector<Token> tokens;
     for (size_t s = 0; s < segments.size(); s++) {
@@ -47,11 +106,28 @@ std::vector<Token> tokenize(const std::vector<std::u32string> &segments) {
     return tokens;
 }
 
+/** The cheapest way to place the tokens in the reading. */
 struct Alignment {
-    std::vector<size_t> ends;  // where every token ends in the reading
+    /** Where every token ends in the reading: an index in {@code [0, reading.size()]}, not decreasing. */
+    std::vector<size_t> ends;
+    /** The total cost of the alignment. */
     double cost;
 };
 
+/**
+ * Finds the cheapest alignment of the tokens with the whole reading by dynamic programming. Every token takes
+ * consecutive characters, and the last token ends at the end of the reading.
+ *
+ * A kana or other token takes one character at the cost of its mismatch (kKanaMismatch, kOtherMismatch). A kanji
+ * token takes from one to {@code kLongestPlausiblePerKanji} characters for each of its kanji, at the cost of its
+ * difference from {@code kPreferredPerKanji} for each kanji. The time and the memory grow with the number of tokens
+ * times the length of the reading, the time also with the longest run of kanji.
+ *
+ * @param reading the hiragana the user typed; may be empty
+ * @param tokens the tokens of the text, in order; may be empty
+ * @return the alignment, or no value when the tokens cannot cover the reading exactly (an empty {@code tokens}
+ *         covers only an empty reading)
+ */
 std::optional<Alignment> cheapest(const std::u32string &reading, const std::vector<Token> &tokens) {
     size_t m = reading.size();
     size_t n = tokens.size();
@@ -102,6 +178,15 @@ std::optional<Alignment> cheapest(const std::u32string &reading, const std::vect
     return alignment;
 }
 
+/**
+ * Cuts the reading in proportion to the lengths of the segments, the fall-back when no alignment is cheap enough.
+ * An empty segment counts as one character. The border after each segment but the last is the rounded share of the
+ * reading, never before the end of the previous piece.
+ *
+ * @param reading the hiragana the user typed; may be empty
+ * @param segments the bunsetsu of the model's output; may be empty
+ * @return one piece per segment; the pieces joined give {@code reading} back
+ */
 std::vector<std::u32string> proportional(const std::u32string &reading, const std::vector<std::u32string> &segments) {
     size_t total = 0;
     for (const auto &s : segments) {
