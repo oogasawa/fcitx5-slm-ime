@@ -91,7 +91,9 @@ else
   LAUNCH=(venv/bin/python -u)
 fi
 log "$NGPU GPU(s): ${LAUNCH[*]}"
+# --num-workers is per process: the 24 data loader workers are shared by the processes, one per GPU
+WORKERS=$((24 / NGPU)); [ "$WORKERS" -ge 1 ] || WORKERS=1
 "${LAUNCH[@]}" train.py --data-dir "$OUT/data_hints" --run-name "$RUN" --epochs 8 --batch-size 1024 --lr 0.001 \
-    --num-workers 24 --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --dropout 0.1 --max-len 192 \
+    --num-workers "$WORKERS" --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --dropout 0.1 --max-len 192 \
     ${TRAIN_EXTRA:-}
 log "done"
