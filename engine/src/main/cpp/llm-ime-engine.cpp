@@ -549,9 +549,13 @@ private:
         for (auto &seg : state->segments_) {
             result += seg.candidates[seg.selectedIndex];
         }
-        state->lastCommit_ = {true, result, state->segments_, state->activeSegment_, state->llmMode_,
-                              state->fullHiragana_, state->textBefore_, state->buffer_.userInput(),
-                              std::chrono::steady_clock::now()};
+        // What was committed in a private field is not kept, and so cannot be taken back
+        state->lastCommit_ = {};
+        if (!isPrivate(ic)) {
+            state->lastCommit_ = {true, result, state->segments_, state->activeSegment_, state->llmMode_,
+                                  state->fullHiragana_, state->textBefore_, state->buffer_.userInput(),
+                                  std::chrono::steady_clock::now()};
+        }
         ic->commitString(result);
 
         rememberCommitted(ic, state, result);
