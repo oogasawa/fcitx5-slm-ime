@@ -975,7 +975,9 @@ private:
                 auto *ic = ref.get();
                 if (ic && resp) {
                     auto *state = ic->propertyFor(&factory_);
-                    if (state->conversionId_ == id && idx < (int)state->segments_.size()) {
+                    // A key waiting for the model was pressed without a list on the screen: the list must not
+                    // appear before that key is handled again, which would then choose from it
+                    if (!state->waiting_ && state->conversionId_ == id && idx < (int)state->segments_.size()) {
                         auto &seg = state->segments_[idx];
                         if (!seg.llmFetched && seg.reading == reading) {
                             takeCandidates(seg, *resp);
