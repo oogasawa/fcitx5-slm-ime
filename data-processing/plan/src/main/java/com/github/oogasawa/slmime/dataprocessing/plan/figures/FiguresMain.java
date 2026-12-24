@@ -4,11 +4,13 @@ import com.github.oogasawa.slmime.dataprocessing.plan.release.BuildHost;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 /**
  * Draws the accuracy figures from the metrics tables of the benchmark tests, in one run.
@@ -82,7 +84,7 @@ public final class FiguresMain {
         }
     }
 
-    private static void draw(BuildHost pod, Path out, String set) {
+    private static void draw(BuildHost pod, Path out, String set) throws IOException {
         pod.send(out.resolve("metrics-" + set + ".tsv"), "/build/in/metrics-" + set + ".tsv");
         String log = pod.script(ENVIRONMENT + """
                 java -Djava.awt.headless=true --enable-native-access=ALL-UNNAMED \
@@ -93,8 +95,31 @@ public final class FiguresMain {
         if (log.contains("MISMATCH") || log.contains("bar not found") || !log.contains("from points")) {
             throw new IllegalStateException(set + ": the bars do not agree with the table:\n" + log);
         }
-        for (String picture : PICTURES) {
-            pod.fetch("/build/out/" + set + "_" + picture, out.resolve(set + "_" + picture));
+        /* the pictures are checked before they are put in "out" */
+        Path staging = Files.createTempDirectory(out.getParent(), "pictures-");
+        try {
+            for (String picture : PICTURES) {
+                pod.fetch("/build/out/" + set + "_" + picture, staging.resolve(set + "_" + picture));
+            }
+            if (set.equals("official")) {
+                for (String picture : PICTURES) {
+                    if (picture.endsWith(".svg")) {
+                        FigureTable.checkOfficialPicture(set + "_" + picture,
+                                Files.readString(staging.resolve(set + "_" + picture)));
+                    }
+                }
+            }
+            for (String picture : PICTURES) {
+                Files.move(staging.resolve(set + "_" + picture), out.resolve(set + "_" + picture),
+                        StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            try (Stream<Path> left = Files.list(staging)) {
+                for (Path file : left.toList()) {
+                    Files.delete(file);
+                }
+            }
+            Files.delete(staging);
         }
     }
 
@@ -127,9 +152,6 @@ public final class FiguresMain {
             build(pod, projects, work);
             draw(pod, out, "official");
             draw(pod, out, "internal");
-        }
-        for (String picture : List.of("official_figure1_bands.svg", "official_figure2_systems.svg")) {
-            FigureTable.checkOfficialPicture(picture, Files.readString(out.resolve(picture)));
         }
         LOG.info(() -> "the figures are in " + out);
     }
