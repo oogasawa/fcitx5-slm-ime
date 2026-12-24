@@ -18,28 +18,38 @@ import java.util.logging.Logger;
  * business of whoever uses it; being an actor is not a property of this class. It reads OCR TSV files and gives the
  * page text one page at a time.
  *
- * <p>OCR TSV format: hiragana TAB kanji TAB page (hiragana column is always empty).</p>
+ * <p>OCR TSV format: {@code hiragana TAB kanji TAB page} (the hiragana column is always empty). A file is loaded
+ * with {@link #loadFile(String)}; {@link #nextPage()} then moves to each page in increasing page number, and
+ * {@link #getPageText()} and {@link #getPageInfo()} describe the current page. Each of them returns an
+ * {@link ActionResult} whose {@code success} is false when it cannot do what it is asked.
  *
- * <p>Supported actions:</p>
- * <ul>
- *   <li>{@code loadFile} - Load a single OCR TSV file</li>
- *   <li>{@code nextPage} - Advance to next page; returns fail when exhausted</li>
- *   <li>{@code getPageText} - Get current page OCR text (newline-joined fragments)</li>
- *   <li>{@code getPageInfo} - Get current page number and source filename</li>
- * </ul>
+ * <p>{@link ChunkMaker} uses it. It is not thread-safe: it keeps the loaded pages and the position, and one thread
+ * must call it at a time (for example as an actor).
  */
 public class OcrPages {
 
+    /** Makes an empty object that has no file open and no page loaded. */
+    public OcrPages() {
+    }
+
+    /** Logger of this class; it receives the number of pages loaded and each page advanced to. */
     private static final Logger logger = Logger.getLogger(OcrPages.class.getName());
 
+    /** The file name, without the directory, of the file loaded last; empty before any load. */
     private String sourceFile = "";
+    /** The page numbers of the loaded file, in increasing order. */
     private List<Integer> pageOrder = new ArrayList<>();
+    /** The lines of each page of the loaded file, by page number. */
     private Map<Integer, List<String>> pages = new TreeMap<>();
+    /** The index in {@link #pageOrder} of the current page; -1 before the first {@link #nextPage()}. */
     private int currentPageIndex = -1;
+    /** The number of the current page; -1 if there is none. */
     private int currentPageNum = -1;
 
     /**
-     * Get metadata about the current page: "pageNum\tsourceFile".
+     * Returns metadata about the current page.
+     *
+     * @return success with the text {@code pageNum TAB sourceFile}; failure if no page is current
      */
     public ActionResult getPageInfo() {
         if (currentPageNum < 0) {
@@ -49,7 +59,10 @@ public class OcrPages {
     }
 
     /**
-     * Get the OCR text of the current page (fragments joined by newlines).
+     * Returns the OCR text of the current page, the fragments joined by newlines.
+     *
+     * @return success with the text; failure if no page is current (call {@link #nextPage()} first) or the page
+     *     has no content
      */
     public ActionResult getPageText() {
         if (currentPageNum < 0) {
@@ -64,7 +77,14 @@ public class OcrPages {
     }
 
     /**
-     * Load an OCR TSV file. Groups kanji-column text by page number.
+     * Loads an OCR TSV file and groups its kanji-column text by page number.
+     *
+     * <p>The earlier pages and the position are forgotten, even if the load fails. The first line is a header and is
+     * skipped. A row with fewer than three columns, an empty kanji column, or a page that is not a number that fits
+     * an {@code int} is skipped. The whole file is kept in memory.
+     *
+     * @param filePath the path of the TSV file; null or blank is a failure
+     * @return success with the number of pages; failure if the path is missing or the file cannot be read
      */
     public ActionResult loadFile(String filePath) {
         if (filePath == null || filePath.isBlank()) {
@@ -106,8 +126,10 @@ public class OcrPages {
     }
 
     /**
-     * Advance to the next page. Returns failure (false) when all pages are exhausted.
+     * Advances to the next page. Returns failure (false) when all pages are exhausted.
      * This causes the workflow to try the next row (e.g., transition to end state).
+     *
+     * @return success with the page number; failure when no page is left (the position then stays past the end)
      */
     public ActionResult nextPage() {
         currentPageIndex++;

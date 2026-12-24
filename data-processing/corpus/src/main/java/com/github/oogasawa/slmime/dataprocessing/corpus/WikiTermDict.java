@@ -7,47 +7,66 @@ import java.util.logging.Logger;
 import java.util.regex.*;
 
 /**
- * Build a term -> reading dictionary from a Japanese Wikipedia XML dump.
+ * Builds a dictionary from the title of a Japanese Wikipedia article to its reading, from a Wikipedia XML dump. It is
+ * a command-line tool; its output is the file that {@link DictLook} looks up and that {@link ReadingCheck} reads.
  *
- * Reads the DECOMPRESSED dump XML from stdin and writes TSV to stdout:
- *     title <TAB> reading(s, comma-separated) <TAB> defaultsort
+ * <p>The input is the dump, as a .bz2 file given as the argument or, with no argument, as decompressed XML on the
+ * standard input. The output, on the standard output, has a line {@code title TAB readings TAB defaultsort} for
+ * every article whose title contains a kanji and whose lead gives a reading or a sort key. Only articles of the main
+ * namespace (ns 0) are read, and redirects are not. The reading is the first run of kana in a parenthesis of the lead,
+ * such as {@code '''受精'''（じゅせい）とは}, which gives {@code じゅせい}; several readings are joined by commas.
+ * {@code DEFAULTSORT} is kept as a coarse cross-check: it is the sound without the voicing marks, so it is lossy.
  *
- * Only main-namespace (ns=0) pages whose title contains a kanji are emitted.
- * The reading is taken from the first parenthesized kana run in the lead
- * (e.g. "'''受精'''（じゅせい）とは" -> じゅせい). DEFAULTSORT is kept as a
- * coarse cross-check (it is seion / lossy).
+ * <p>This is a first-cut extractor; the patterns are meant to be refined after looking at the output against the
+ * pairs that are made.
  *
- * This is a first-cut extractor; thresholds are meant to be refined AFTER
- * looking at the real output against produced pairs.
- *
- * Usage (bz2 file directly; corpus-VERSION-shaded.jar carries commons-compress):
- *     java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.WikiTermDict jawiki-latest-pages-articles.xml.bz2 > term_reading_dict.tsv
- * Or from an already-decompressed stream on stdin:
- *     cat jawiki.xml | java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.WikiTermDict > term_reading_dict.tsv
+ * <p>Usage, with the .bz2 file ({@code corpus-VERSION-shaded.jar} carries commons-compress):
+ * {@code java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.WikiTermDict jawiki-latest-pages-articles.xml.bz2 > term_reading_dict.tsv}
+ * or with a decompressed stream:
+ * {@code cat jawiki.xml | java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.WikiTermDict > term_reading_dict.tsv}
  */
 public class WikiTermDict {
 
+    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
+    public WikiTermDict() {
+    }
+
+    /** Logger of this class; it receives the counts at the end of a run. */
     private static final Logger LOG = Logger.getLogger(WikiTermDict.class.getName());
 
-    // CJK unified ideographs (common block + ext A) -> "contains a kanji"
+    /** Matches a character of the CJK unified ideographs (the common block and extension A), that is, a kanji. */
     private static final Pattern HAS_KANJI =
         Pattern.compile("[\\u4E00-\\u9FFF\\u3400-\\u4DBF]");
 
-    // First parenthesis whose content STARTS with a kana run.
-    // Group 1 = the leading run of hiragana/katakana/long-mark/middle-dot/space/comma.
+    /**
+     * Matches the first parenthesis whose content starts with a kana run. Group 1 is the leading run of hiragana,
+     * katakana, long mark, middle dot, space and comma.
+     */
     private static final Pattern LEAD_READING =
         Pattern.compile("（[\\s　]*([\\u3041-\\u3096\\u30A1-\\u30FA\\u30FC・、 　]+)");
 
-    // A line that starts a section: the lead ends there.
+    /** Matches a line that starts a section; the lead of an article ends there. */
     private static final Pattern SECTION_HEADING = Pattern.compile("(?m)^=+[^=\\n]+=+[ \\t]*$");
 
+    /** Matches the {@code DEFAULTSORT} magic word (also in its Japanese names); group 1 is its value. */
     private static final Pattern DEFAULTSORT =
         Pattern.compile("\\{\\{\\s*(?:DEFAULTSORT|デフォルトソート|drsort)\\s*[:：]\\s*([^}|]+)");
 
-    // A clean hiragana reading candidate (small kana + long mark allowed).
+    /** Matches a clean hiragana reading candidate: hiragana, including the small kana, and the long mark. */
     private static final Pattern HIRAGANA_ONLY =
         Pattern.compile("^[\\u3041-\\u3096\\u30FC]+$");
 
+    /**
+     * Writes the line of an article to the output when it has a reading or a sort key.
+     *
+     * @param title the title of the article
+     * @param text  the wikitext of the article
+     * @param out   receives {@code title TAB readings TAB defaultsort}, the readings joined by commas, with an empty
+     *              column for what is missing
+     * @return {@code true} if a line was written; {@code false} for a redirect (the text starts with
+     *         {@code #REDIRECT}, {@code #redirect}, {@code #転送} or {@code #リダイレクト}) and for an article that has
+     *         neither a reading nor a sort key
+     */
     static boolean emit(String title, String text, PrintStream out) {
         String t = text.stripLeading();
         if (t.startsWith("#REDIRECT") || t.startsWith("#redirect")
@@ -76,7 +95,13 @@ public class WikiTermDict {
         return true;
     }
 
-    // Katakana -> hiragana (readings are sometimes written in katakana).
+    /**
+     * Turns katakana into hiragana, because readings are sometimes written in katakana.
+     *
+     * @param s the text
+     * @return the text with the katakana from {@code ァ} to {@code ヶ} replaced by their hiragana; other characters
+     *         are kept
+     */
     private static String kataToHira(String s) {
         StringBuilder b = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
@@ -87,17 +112,24 @@ public class WikiTermDict {
         return b.toString();
     }
 
-    /** The lead of an article: the text before its first section heading. */
+    /**
+     * Returns the lead of an article: the text before its first section heading.
+     *
+     * @param text the wikitext of the article
+     * @return the text before the first heading, or all of it when there is no heading
+     */
     private static String lead(String text) {
         Matcher h = SECTION_HEADING.matcher(text);
         return h.find() ? text.substring(0, h.start()) : text;
     }
 
     /**
-     * Runs the tool; the class comment says what the arguments are.
+     * Reads the dump and writes the dictionary to the standard output; the class comment says what the lines are. The
+     * numbers of pages and of lines are logged at the end.
      *
-     * @param args the arguments of the tool
-     * @throws Exception if a file cannot be read or written
+     * @param args {@code args[0]}, if there is one, is the .bz2 dump; without it the standard input is read as
+     *             decompressed XML
+     * @throws Exception if the dump cannot be read or is not well-formed XML
      */
     public static void main(String[] args) throws Exception {
         // Input: a .bz2 dump file (arg 0) decompressed in-process, or stdin.

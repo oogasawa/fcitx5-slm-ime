@@ -5,15 +5,23 @@ import java.io.*;
 import java.util.*;
 
 /**
- * Print KANJIDIC2 hard facts (on/kun readings, English meanings) for given kanji.
- * Usage: java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.KanjiLook kanjidic2.xml 並立受精
+ * Prints the facts KANJIDIC2 holds on kanji (on and kun readings, English meanings), to check a reading against. It is
+ * a command-line tool used by hand; no other class uses it, and it keeps no state.
+ *
+ * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.KanjiLook kanjidic2.xml 並立受精}
  */
 public class KanjiLook {
+
+    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
+    public KanjiLook() {
+    }
     /**
-     * Runs the tool; the class comment says what the arguments are.
+     * Prints one line for every character of the arguments after the first, with its on readings, its kun readings and
+     * its English meanings, or {@code (not found)}.
      *
-     * @param args the arguments of the tool
-     * @throws Exception if a file cannot be read or written
+     * @param args {@code args[0]} is the uncompressed KANJIDIC2 XML file; every following argument is a string whose
+     *             characters (code points) are looked up
+     * @throws Exception if {@code args} is empty or the file cannot be read or parsed
      */
     public static void main(String[] args) throws Exception {
         Set<Integer> want = new HashSet<>();

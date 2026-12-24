@@ -5,15 +5,22 @@ import java.io.*;
 import java.util.*;
 
 /**
- * Print JMdict readings for given kanji headwords (hard word-level facts).
- * Usage: java -Djdk.xml.entityExpansionLimit=0 -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.JmdictLook JMdict_e 並立 受精 ...
+ * Prints the readings that JMdict gives to kanji headwords, as hard word-level facts to check a reading against. It is
+ * a command-line tool used by hand; no other class uses it, and it keeps no state.
+ *
+ * <p>Usage: {@code java -Djdk.xml.entityExpansionLimit=0 -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.JmdictLook JMdict_e 並立 受精 ...}
  */
 public class JmdictLook {
+
+    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
+    public JmdictLook() {
+    }
     /**
-     * Runs the tool; the class comment says what the arguments are.
+     * Prints one line {@code headword => readings} for every headword given, the readings of all the entries that
+     * have the headword joined by the middle dot, or {@code (not found)}.
      *
-     * @param args the arguments of the tool
-     * @throws Exception if a file cannot be read or written
+     * @param args {@code args[0]} is the uncompressed JMdict XML file; every following argument is a headword
+     * @throws Exception if {@code args} is empty or the file cannot be read or parsed
      */
     public static void main(String[] args) throws Exception {
         Set<String> want = new HashSet<>();

@@ -43,9 +43,12 @@ import java.util.zip.GZIPInputStream;
  */
 public final class JmdictPairs {
 
+    /** Logger of this class; it receives the download and write messages. */
     private static final Logger LOG = Logger.getLogger(JmdictPairs.class.getName());
 
+    /** Matches a {@code keb} element (a kanji form) on one line; group 1 is its text. */
     private static final Pattern KEB = Pattern.compile("<keb>([^<]+)</keb>");
+    /** Matches a {@code reb} element (a reading) on one line; group 1 is its text. */
     private static final Pattern REB = Pattern.compile("<reb>([^<]+)</reb>");
 
     /** Where JMdict with English glosses is downloaded from. */
@@ -54,6 +57,7 @@ public final class JmdictPairs {
     /** Where JMnedict, the dictionary of proper nouns, is downloaded from. */
     public static final String JMNEDICT_URL = "https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz";
 
+    /** Not used; the class only has static methods. */
     private JmdictPairs() {
     }
 

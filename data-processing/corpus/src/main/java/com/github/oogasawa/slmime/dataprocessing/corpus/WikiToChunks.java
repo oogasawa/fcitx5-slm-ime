@@ -7,35 +7,54 @@ import java.util.List;
 import java.util.logging.Logger;
 
 /**
- * Convert extracted jawiki paragraphs (title<TAB>paragraph, from WikiTextExtractor)
- * into pipeline input chunk files that match the OCR tsv schema:
+ * Cuts the paragraphs that {@link WikiTextExtractor} wrote into chunk files in the schema of the OCR files, so that
+ * the programs that make pairs ({@code MakePairs} of the module pairs, and the workers of the images) read Wikipedia
+ * as they read OCR text. It is a command-line tool; {@link AddWikiTitle} depends on how it counts the paragraphs.
  *
- *     hiragana <TAB> kanji <TAB> page
+ * <p>The input has the lines {@code title TAB paragraph}. A chunk file has the header
+ * {@code hiragana TAB kanji TAB page} and one row per sentence: {@code hiragana} is empty (the later steps fill it),
+ * {@code kanji} is the sentence, and {@code page} is the number of the paragraph in the chunk, from 1. A paragraph is
+ * cut into sentences at the full stop {@code 。} so that no line is huge. For {@code pagesPerChunk} paragraphs
+ * a file {@code wiki_NNNNNNN.tsv} (see {@link #chunkName(int)}) is written to the output directory.
  *
- * hiragana is left empty (the pipeline fills it); kanji holds the paragraph text;
- * page is a running page number. Each paragraph becomes one page; pagesPerChunk
- * paragraphs form one chunk file "wiki_<index>.tsv" in outputDir, so the existing
- * kkime workers can process Wikipedia exactly like OCR chunks.
- *
- * Usage: java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks inputTsv outputDir ...
- *
- * Args: inputTsv outputDir [maxParagraphs=0(all)] [pagesPerChunk=30] [stride=1]
- *   stride>1 does deterministic every-Nth sampling (spread across the whole dump).
+ * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks inputTsv outputDir [maxParagraphs] [pagesPerChunk] [stride]}
+ * with the defaults 0 (all), 30 and 1; see {@link #main(String[])}.
  */
 public class WikiToChunks {
 
+    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
+    public WikiToChunks() {
+    }
+
+    /** Logger of this class; it receives the counts at the end of a run. */
     private static final Logger LOG = Logger.getLogger(WikiToChunks.class.getName());
 
-    /** The file name of chunk number {@code index}: wiki_0000000.tsv, wiki_0000001.tsv, ... */
+    /**
+     * Returns the file name of a chunk.
+     *
+     * @param index the number of the chunk, from 0
+     * @return {@code wiki_} and the index in 7 digits, then {@code .tsv}, such as {@code wiki_0000001.tsv}; an index
+     *         of more than 7 digits gives a longer name
+     */
     public static String chunkName(int index) {
         return String.format("wiki_%07d.tsv", index);
     }
 
     /**
-     * Runs the tool; the class comment says what the arguments are.
+     * Writes the chunk files of the paragraphs in a file, and logs the number of chunks and paragraphs.
      *
-     * @param args the arguments of the tool
-     * @throws Exception if a file cannot be read or written
+     * <p>A line without a tab, and a line whose paragraph is blank, is not counted. Of the counted paragraphs, every
+     * {@code stride}-th one is taken, from the first, so that the sample is spread over the whole dump; the program
+     * stops reading when it has taken {@code maxParagraphs}. The last chunk may have fewer paragraphs than the others.
+     * Chunk files of an earlier run with the same names are overwritten.
+     *
+     * @param a {@code a[0]} is the input file, UTF-8, of lines {@code title TAB paragraph}; {@code a[1]} is the
+     *          output directory, which is made when it is missing; the optional {@code a[2]} is the largest number of
+     *          paragraphs to take, 0 (the default) for all; the optional {@code a[3]} is the number of paragraphs in a
+     *          chunk, 30 by default, which must be at least 1 (with 0 the chunk is never full, so all the paragraphs
+     *          go to one file); the optional {@code a[4]} is the stride, 1 by default, and at least 1
+     * @throws Exception if {@code a} has fewer than two elements, a number cannot be read, the stride is below 1, or a
+     *                   file cannot be read or written, or {@code a[3]} is negative
      */
     public static void main(String[] a) throws Exception {
         String input = a[0], outDir = a[1];
@@ -73,7 +92,13 @@ public class WikiToChunks {
             + " (scanned=" + seen + ", stride=" + stride + ", pagesPerChunk=" + perChunk + ")");
     }
 
-    /** Split a paragraph into sentences at the Japanese full stop 。 (kept with each sentence). */
+    /**
+     * Cuts a paragraph into sentences at the Japanese full stop {@code 。}.
+     *
+     * @param p the paragraph
+     * @return the sentences in order, each stripped of the white space around it and keeping its full stop; text after
+     *         the last full stop is the last sentence; empty when {@code p} is blank
+     */
     static List<String> splitSentences(String p) {
         List<String> out = new ArrayList<>();
         int start = 0;
@@ -92,8 +117,12 @@ public class WikiToChunks {
     }
 
     /**
-     * Writes one chunk file: the header, then one row per sentence; the paragraphs are the pages 1, 2, ... of the
-     * chunk.
+     * Writes one chunk file: the header, then one row per sentence of every paragraph. The paragraphs are the pages
+     * 1, 2, ... of the chunk, and the rows of a paragraph share its page number. A file that exists is overwritten.
+     *
+     * @param file       the chunk file to write, UTF-8
+     * @param paragraphs the paragraphs of the chunk, in order
+     * @throws IOException if the file cannot be written
      */
     public static void writeChunk(Path file, List<String> paragraphs) throws IOException {
         try (PrintStream out = new PrintStream(new BufferedOutputStream(Files.newOutputStream(file)), false, "UTF-8")) {

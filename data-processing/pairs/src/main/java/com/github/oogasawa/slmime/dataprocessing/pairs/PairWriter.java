@@ -24,22 +24,41 @@ import java.util.logging.Logger;
  *   <li>{@code writePairs} - Write validated pairs to output (with page/source metadata)</li>
  *   <li>{@code closeOutput} - Flush and close output file</li>
  * </ul>
+ *
+ * <p>{@link ChunkMaker} makes one for each chunk. It is not thread-safe: it keeps the open file and the page
+ * information, and one thread must call it at a time. The output file has the columns {@code hiragana},
+ * {@code kanji}, {@code page} and {@code source}; for example, the line {@code とうきょう TAB 東京} written for
+ * page 3 of {@code wiki_0000001.tsv} becomes {@code とうきょう TAB 東京 TAB 3 TAB wiki_0000001.tsv}.
  */
 public class PairWriter {
 
+    /** Makes an empty object that has no file open and no page loaded. */
+    public PairWriter() {
+    }
+
+    /** Logger of this class; it receives the results of the checks and the counts of the pairs written. */
     private static final Logger logger = Logger.getLogger(PairWriter.class.getName());
 
+    /** The open output file, or null when none is open. */
     private BufferedWriter writer = null;
+    /** The page number that is written in the page column of the pairs. */
     private String currentPage = "";
+    /** The source file name that is written in the source column of the pairs. */
     private String currentSource = "";
+    /** The number of pairs written since this object was made. */
     private int totalPairs = 0;
 
     /**
-     * Validate that the LLM response has proper tab-separated format and
-     * that the hiragana column actually contains hiragana characters.
+     * Validates that the LLM response has proper tab-separated format and that the hiragana column actually
+     * contains hiragana characters.
      *
-     * Returns failure if any tab-separated line has no hiragana in the left column.
-     * Returns success with the count of valid lines if all lines pass.
+     * <p>Only lines that have a tab are looked at, and of those only the lines whose kanji column has a Japanese
+     * character need a reading; lines of plain ASCII, such as formulas, need none. It fails only when every such
+     * line lacks hiragana; a few lines without hiragana are accepted.
+     *
+     * @param response the text the LLM returned; null is the same as empty
+     * @return success with the count of the lines that have a tab; failure if the response is blank, has no line
+     *     with a tab, or none of its Japanese lines has hiragana in the left column
      */
     public ActionResult checkHiragana(String response) {
         String text = response == null ? "" : response;
@@ -82,7 +101,9 @@ public class PairWriter {
     }
 
     /**
-     * Close the output file.
+     * Closes the output file.
+     *
+     * @return success, also when no file is open; failure if closing fails
      */
     public ActionResult closeOutput() {
         if (writer == null) {
@@ -97,6 +118,12 @@ public class PairWriter {
         }
     }
 
+    /**
+     * Tells whether a text has a hiragana.
+     *
+     * @param text the text
+     * @return true if some character is in U+3041 to U+3096
+     */
     private static boolean containsHiragana(String text) {
         for (char c : text.toCharArray()) {
             if (c >= '\u3041' && c <= '\u3096') return true;
@@ -104,6 +131,12 @@ public class PairWriter {
         return false;
     }
 
+    /**
+     * Tells whether a text has a hiragana, a katakana or a kanji.
+     *
+     * @param text the text
+     * @return true if some character is hiragana, katakana, or a CJK ideograph (basic block or extension A)
+     */
     private static boolean containsJapanese(String text) {
         for (char c : text.toCharArray()) {
             if ((c >= '\u3041' && c <= '\u3096')
@@ -117,8 +150,12 @@ public class PairWriter {
     }
 
     /**
-     * Open the output TSV file. Appends if file exists, creates if not.
-     * Writes header row on creation.
+     * Opens the output TSV file. Appends if the file exists, creates it if not. Writes the header row on creation.
+     *
+     * <p>A file that is already open is closed first.
+     *
+     * @param filePath the path of the output file; null or blank is a failure
+     * @return success; failure if the path is missing or the file cannot be opened or written
      */
     public ActionResult openOutput(String filePath) {
         if (filePath == null || filePath.isBlank()) {
@@ -141,8 +178,11 @@ public class PairWriter {
     }
 
     /**
-     * Set page metadata (page number and source filename) for subsequent writePairs calls.
-     * Argument format: "pageNum\tsourceFile"
+     * Sets the page metadata (page number and source file name) for the later {@link #writePairs(String)} calls.
+     *
+     * @param pageInfo the page number, a tab and the source file name; without a tab the whole text is the page
+     *     number and the source is empty
+     * @return success; failure if the text is null or blank
      */
     public ActionResult setPageInfo(String pageInfo) {
         String info = pageInfo == null ? "" : pageInfo;
@@ -161,8 +201,14 @@ public class PairWriter {
     }
 
     /**
-     * Write tab-separated pairs from the LLM response to the output file.
-     * Appends page and source columns. Skips lines without a tab.
+     * Writes the tab-separated pairs of the LLM response to the output file and flushes it.
+     *
+     * <p>Each line with a tab is written with the page and source columns of {@link #setPageInfo(String)} added;
+     * lines without a tab are skipped.
+     *
+     * @param response the text the LLM returned
+     * @return success with the number of pairs written; failure if no file is open, the response is blank, or a
+     *     write fails (pairs written before the failure stay in the file but are not counted)
      */
     public ActionResult writePairs(String response) {
         if (writer == null) {
