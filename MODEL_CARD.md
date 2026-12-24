@@ -19,7 +19,7 @@ Both have the same layers, input and output. Both were trained further to copy h
 
 | File | Content |
 |---|---|
-| `model.safetensors` | The weights in the safetensors format, written by `data-processing/src/main/python/export_weights.py` (on the `main` branch): a JSON header (the size of the model in `__metadata__`, and the `dtype`, `shape` and `data_offsets` of every tensor), then the tensors as little-endian float32. |
+| `model.pt` | The model in TorchScript, written by `data-processing/src/main/python/export_torchscript.py` (on the `main` branch): one traced module with the methods `encoder`, `decoder`, `crosskv` and `step`, holding every weight once as float32, and the extra files `max_len` (the number of positions) and `context_chars`. |
 | `tokenizer.json` | The character vocabulary. |
 
 A model package installs both in `/usr/share/slm-ime/model/`.

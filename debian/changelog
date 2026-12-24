@@ -4,10 +4,10 @@ fcitx5-slm-ime (1.5.0~SNAPSHOT-1) UNRELEASED; urgency=medium
     edited with slm-ime-dictionary, live conversion that leaves the last
     phrasal unit in kana, and the model in packages of its own.
   * The model is computed in the conversion server (slm-ime-server) by PyTorch
-    from model.safetensors; TorchScript files are no longer used.
-  * The model is in fcitx5-slm-ime-model (the standard model) or another
-    package that provides that name, and replaces slm-ime-model. The table of
-    hard words is in fcitx5-slm-ime-data.
+    from model.pt, one TorchScript file.
+  * The model is in fcitx5-slm-ime-model-torchscript (the standard model) or
+    another package that provides that name, and replaces slm-ime-model. The
+    table of hard words is in fcitx5-slm-ime-data.
   * The history of the choices of the user is removed: hints come from the
     user dictionary only.
 

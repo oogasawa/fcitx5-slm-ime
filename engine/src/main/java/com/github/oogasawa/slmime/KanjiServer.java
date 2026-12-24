@@ -47,7 +47,7 @@ public class KanjiServer {
     private final ModelGate turns = new ModelGate(system.actorOf("turns", new ModelTurns()));
 
     /**
-     * @param weights model.safetensors
+     * @param weights model.pt
      * @param tokenizer tokenizer.json
      * @param hints the user dictionary
      */

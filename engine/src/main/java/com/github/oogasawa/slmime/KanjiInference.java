@@ -8,7 +8,7 @@ import java.util.logging.Logger;
  * The entry of the jar. {@code --server PORT} runs the conversion server; other arguments are readings, converted and
  * written to the standard output.
  *
- * <p>The model is {@code model.safetensors} and the tokenizer {@code tokenizer.json} in {@code -Dmodel.dir}
+ * <p>The model is {@code model.pt} and the tokenizer {@code tokenizer.json} in {@code -Dmodel.dir}
  * ({@code -Dtokenizer} names another tokenizer). The words given to the model as hints are those of the user dictionary,
  * {@code $XDG_DATA_HOME/slm-ime/user_dictionary.tsv} ({@code SLM_IME_HINTS} names another table), as in the engine of
  * version 2.</p>
@@ -37,7 +37,7 @@ public final class KanjiInference {
         System.setProperty("OPT_OUT_TRACKING", "true");
         Path modelDir = Paths.get(System.getProperty("model.dir", "model"));
         Path tokenizer = Paths.get(System.getProperty("tokenizer", modelDir.resolve("tokenizer.json").toString()));
-        Path weights = modelDir.resolve("model.safetensors");
+        Path weights = modelDir.resolve("model.pt");
         if (args.length >= 2 && "--server".equals(args[0])) {
             new KanjiServer(weights, tokenizer, hintsTable()).startAndBlock(Integer.parseInt(args[1]));
             return;

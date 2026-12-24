@@ -40,7 +40,7 @@ public final class KanjiModel implements AutoCloseable {
     private KanjiTransformer.Memory encodedMemory;
 
     /**
-     * @param weights model.safetensors
+     * @param weights model.pt
      * @param tokenizerPath tokenizer.json
      * @param hintsTable the user dictionary; when it does not exist the model gets no hints
      * @throws IOException when the model or the tokenizer cannot be read; a dictionary that cannot be read only

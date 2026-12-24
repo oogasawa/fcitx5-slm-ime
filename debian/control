@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: fcitx5-slm-ime
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, fcitx5-slm-ime-data (>= ${source:Upstream-Version}), fcitx5-slm-ime-data (<< ${source:Upstream-Version}+), fcitx5-slm-ime-model, slm-ime-server (= ${binary:Version})
+Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, fcitx5-slm-ime-data (>= ${source:Upstream-Version}), fcitx5-slm-ime-data (<< ${source:Upstream-Version}+), fcitx5-slm-ime-model-torchscript, slm-ime-server (= ${binary:Version})
 Recommends: xdg-utils
 Description: Japanese input method for fcitx5 using a small language model
  Input method engine of fcitx5. It turns typed romaji into hiragana, sends the
@@ -30,11 +30,11 @@ Description: Table of hard words for the user dictionary of fcitx5-slm-ime
  among them medical terms. The dictionary editor slm-ime-dictionary shows the
  table, and the user takes words from it into the user dictionary.
  .
- The conversion model is in a package of its own, fcitx5-slm-ime-model.
+ The conversion model is in a package of its own, fcitx5-slm-ime-model-torchscript.
 
 Package: slm-ime-server
 Architecture: amd64 arm64
-Depends: ${misc:Depends}, libanthy1t64 | libanthy1, fcitx5-slm-ime-model
+Depends: ${misc:Depends}, libanthy1t64 | libanthy1, fcitx5-slm-ime-model-torchscript
 Breaks: fcitx5-slm-ime (<< ${source:Version})
 Description: Conversion server of fcitx5-slm-ime (kana to kanji on a CPU)
  HTTP server on 127.0.0.1:8190 that converts hiragana to kanji-kana text with
@@ -42,4 +42,4 @@ Description: Conversion server of fcitx5-slm-ime (kana to kanji on a CPU)
  runs on a CPU. The package contains the server, its own Java runtime, the
  PyTorch native libraries that the server loads (so that it starts without
  network access), and a systemd user service that starts it at login. The model
- is in a package of its own, fcitx5-slm-ime-model.
+ is in a package of its own, fcitx5-slm-ime-model-torchscript.

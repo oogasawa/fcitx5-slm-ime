@@ -38,7 +38,7 @@ SLM IME engine (llm-ime.so, loaded into the fcitx5 process)
     |  HTTP on 127.0.0.1:8190 only
     v
 conversion server (slm-ime-server, Java, a systemd user service)
-    |-- Transformer model (PyTorch)  <- /usr/share/slm-ime/model (model.safetensors, tokenizer.json)
+    |-- Transformer model (PyTorch)  <- /usr/share/slm-ime/model (model.pt, tokenizer.json)
     |-- Anthy                        dictionary candidates of a phrasal unit
     `-- user dictionary              <- ~/.local/share/slm-ime/user_dictionary.tsv
 ```
@@ -71,13 +71,13 @@ candidates chosen before are not recorded: picking another candidate changes tha
 
 ## Models
 
-The model is a package of its own and can be exchanged. Both packages install `model.safetensors` and
+The model is a package of its own and can be exchanged. Both packages install `model.pt` and
 `tokenizer.json` in `/usr/share/slm-ime/model/`; one of them is installed at a time.
 
 | Package | Training text | Distribution |
 |---|---|---|
-| `fcitx5-slm-ime-model` | Japanese Wikipedia | the standard model, installed by default |
-| `fcitx5-slm-ime-model-extended` | Japanese Wikipedia and FineWeb-2 | an unofficial, extended model, from GitHub Releases |
+| `fcitx5-slm-ime-model-torchscript` | Japanese Wikipedia | the standard model, installed by default |
+| `fcitx5-slm-ime-model-extended-torchscript` | Japanese Wikipedia and FineWeb-2 | an unofficial, extended model, from GitHub Releases |
 
 A model package has a version of its own, apart from that of the program. See `MODEL_CARD.md`.
 
@@ -88,14 +88,14 @@ Built for Ubuntu 24.04 and Debian 13. Version 1.5 consists of four Debian packag
 - `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, and the dictionary editor
 - `fcitx5-slm-ime-data`, the table of hard words
 - `slm-ime-server`, the conversion server, with its own Java runtime and the PyTorch libraries
-- `fcitx5-slm-ime-model`, the weights and the tokenizer of the model
+- `fcitx5-slm-ime-model-torchscript`, the weights and the tokenizer of the model
 
 `apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). Put the four files into one
 directory and run this command in it:
 
 ```bash
 sudo apt install ./fcitx5-slm-ime_*.deb ./fcitx5-slm-ime-data_*_all.deb ./slm-ime-server_*.deb \
-                 ./fcitx5-slm-ime-model_*_all.deb
+                 ./fcitx5-slm-ime-model-torchscript_*_all.deb
 systemctl --user start slm-ime-server      # or log in again
 ```
 
@@ -104,8 +104,8 @@ Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configto
 To use the extended model, install its package over the installed one. The server restarts and reads the new model:
 
 ```bash
-sudo dpkg -i fcitx5-slm-ime-model-extended_*_all.deb     # to the extended model
-sudo apt install ./fcitx5-slm-ime-model_*_all.deb       # back to the standard model
+sudo dpkg -i fcitx5-slm-ime-model-extended-torchscript_*_all.deb     # to the extended model
+sudo apt install ./fcitx5-slm-ime-model-torchscript_*_all.deb       # back to the standard model
 ```
 
 Upgrade from an earlier version 1: the command above also removes `slm-ime-model`, the former model package. The file
@@ -128,7 +128,7 @@ cmake --build build
 sudo cmake --install build
 ```
 
-Put the model, `model.safetensors` and `tokenizer.json` taken out of a model package (`dpkg-deb -x PACKAGE.deb DIR`),
+Put the model, `model.pt` and `tokenizer.json` taken out of a model package (`dpkg-deb -x PACKAGE.deb DIR`),
 into a directory, and start the server with it. DJL downloads PyTorch at the first start.
 
 ```bash
@@ -151,7 +151,7 @@ of every profile" opens a table of the keys of every profile in a browser.
 
 ## Train
 
-The programs that make the training data, train the model and export `model.safetensors` are on the `main` branch.
+The programs that make the training data, train the model and export `model.pt` are on the `main` branch.
 
 ## Version 1.5 and version 2.5
 
@@ -166,7 +166,7 @@ The source code is licensed under the Apache License 2.0 (see `LICENSE`).
 The training data (pairs of a reading and kanji-kana text) and the trained models are licensed under the Creative
 Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0,
 https://creativecommons.org/licenses/by-sa/4.0/). They are made from the text of the Japanese Wikipedia
-(https://ja.wikipedia.org/, CC BY-SA 4.0) and, for `fcitx5-slm-ime-model-extended`, also of the Japanese
+(https://ja.wikipedia.org/, CC BY-SA 4.0) and, for `fcitx5-slm-ime-model-extended-torchscript`, also of the Japanese
 part of FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2, ODC-By 1.0). The readings and the phrasal
 unit (bunsetsu) boundaries were made by an LLM (Gemma 4, Apache License 2.0) and checked with KANJIDIC2 and JMdict
 (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi (SudachiDict, Apache License
@@ -185,4 +185,4 @@ Exception).
 - [Training data](https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data): the pairs of a reading and
   kanji-kana text that trained the model.
 - [Trained model](https://github.com/oogasawa/fcitx5-slm-ime/releases): the models are published in the releases, as the
-  packages `fcitx5-slm-ime-model` and `fcitx5-slm-ime-model-extended`.
+  packages `fcitx5-slm-ime-model-torchscript` and `fcitx5-slm-ime-model-extended-torchscript`.
