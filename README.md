@@ -89,7 +89,8 @@ Version 1.5 has Debian packages only. A model package has a version of its own, 
 ## Accuracy
 
 The figures of this section were measured with the standard model, `fcitx5-slm-ime-model`,
-trained on the Japanese Wikipedia, with nothing in the user dictionary.
+trained on the Japanese Wikipedia, with nothing in the user dictionary. `MODEL_CARD.md` gives the figures of both
+models, with and without hints.
 
 Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts sentences of the
 Japanese Wikipedia with fewer errors: 81 % of them without an error (Mozc 51 %, Anthy 44 %). The difference is
@@ -109,7 +110,7 @@ A place to correct is a run of characters where the output differs from the corr
 different character as an error. Loose scoring also accepts another way of writing the same words: differences of
 okurigana, kana or kanji, character width, numerals and symbols.
 
-The training set has about 4.8 million examples from the Japanese Wikipedia. The model has about 62.6 million
+The training set has about 4.8 million examples from the Japanese Wikipedia. The model has about 62.5 million
 parameters. The correct texts are the original sentences. The readings of the standard model were written by Gemma 4
 and those of the extended model by Qwen3.8, large language models that need GPUs, and the obvious errors were
 corrected by post-processing. The ideal for this program is the accuracy of such a language model with this
@@ -117,7 +118,8 @@ correction, on a PC without a GPU.
 
 ## Speed
 
-The model is computed on the CPU alone. On a mini PC, the ASUS MINIPC PN51-S1 (AMD Ryzen 7 5700U, 8 cores, 16 threads,
+The model is computed on the CPU alone. The times of this section were measured with the model of version 2.0.0,
+not with the models above. On a mini PC, the ASUS MINIPC PN51-S1 (AMD Ryzen 7 5700U, 8 cores, 16 threads,
 32 GB of DDR4-3200 memory, no GPU), a conversion takes 91 ms on average, 86 ms in the middle and 247 ms at most, on
 100 phrasal units of FineWeb-2 text. On an arm64 machine, the NVIDIA DGX Spark (20 cores), it takes 67 ms on average,
 62 ms in the middle and 236 ms at most. The wait is not noticeable in use.
