@@ -138,13 +138,13 @@ public final class MakeChunks {
                                 dupRuns++;
                                 continue;
                             }
+                            if (urls[i] == null) {
+                                continue;   // only this document is left out: nothing of it is recorded as taken
+                            }
                             for (long h : hashes) {
                                 seen.add(h);
                             }
                             docsUsed++;
-                            if (urls[i] == null) {
-                                throw new NullPointerException("url is null (AttributeError in Python)");
-                            }
                             try {
                                 writer.writeRun(run, ids[i], urls[i].replace("\t", " "), dumps[i]);
                             } catch (IOException e) {
