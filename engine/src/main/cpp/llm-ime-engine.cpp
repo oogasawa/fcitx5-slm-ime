@@ -157,6 +157,7 @@ public:
     bool waiting_ = false;
     unsigned waitId_ = 0;  // counts the waits, so that an answer for a wait given up (reset) is dropped
     std::deque<Key> queued_;
+    std::set<KeySym> passed_;  // the keys whose press the application got: it gets their release too
     std::map<std::string, std::optional<nlohmann::json>> answers_;
 };
 
@@ -356,8 +357,14 @@ public:
     void keyEvent(const InputMethodEntry & /*entry*/, KeyEvent &event) override {
         auto *ic = event.inputContext();
         auto *state = ic->propertyFor(&factory_);
+        const KeySym sym = event.rawKey().sym();
         if (state->waiting_ || !state->queued_.empty()) {
-            if (!event.isRelease()) {
+            if (event.isRelease()) {
+                if (state->passed_.erase(sym) != 0) {
+                    return;
+                }
+            } else {
+                state->passed_.erase(sym);
                 state->queued_.push_back(event.key());
             }
             event.filterAndAccept();
@@ -366,6 +373,11 @@ public:
         if (!handleOrWait(ic, state, event)) {
             state->queued_.push_back(event.key());
             event.filterAndAccept();
+        }
+        if (event.isRelease() || event.filtered()) {
+            state->passed_.erase(sym);
+        } else {
+            state->passed_.insert(sym);
         }
     }
 
