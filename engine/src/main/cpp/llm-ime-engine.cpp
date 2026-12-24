@@ -901,7 +901,10 @@ private:
 
         // Delete the kana before the cursor
         if (is(key, Action::Backspace)) {
-            state->buffer_.backspace();
+            const size_t cursor = state->buffer_.cursor();
+            if (cursor > 0) {
+                state->buffer_.erase(movedByOneKana(state->buffer_.userInput(), cursor, -1), cursor);
+            }
             updatePreedit(ic, state);
             event.filterAndAccept();
             return;
