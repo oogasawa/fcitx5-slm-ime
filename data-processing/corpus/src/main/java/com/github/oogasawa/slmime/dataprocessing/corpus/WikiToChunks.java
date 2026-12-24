@@ -47,28 +47,28 @@ public class WikiToChunks {
         }
         Files.createDirectories(Paths.get(outDir));
 
-        BufferedReader br = Files.newBufferedReader(Paths.get(input));
         long seen = 0, taken = 0;
         int chunkIdx = 0;
-        List<String> chunk = new ArrayList<>(perChunk);
-        String line;
-        while ((line = br.readLine()) != null) {
-            int tab = line.indexOf('\t');
-            if (tab < 0) continue;
-            String para = line.substring(tab + 1).strip();
-            if (para.isEmpty()) continue;
-            if ((seen++ % stride) != 0) continue;                // stride sampling
-            if (maxPara > 0 && taken >= maxPara) break;
+        try (BufferedReader br = Files.newBufferedReader(Paths.get(input))) {
+            List<String> chunk = new ArrayList<>(perChunk);
+            String line;
+            while ((line = br.readLine()) != null) {
+                int tab = line.indexOf('\t');
+                if (tab < 0) continue;
+                String para = line.substring(tab + 1).strip();
+                if (para.isEmpty()) continue;
+                if ((seen++ % stride) != 0) continue;                // stride sampling
+                if (maxPara > 0 && taken >= maxPara) break;
 
-            chunk.add(para);
-            taken++;
-            if (chunk.size() == perChunk) {
-                writeChunk(Paths.get(outDir, chunkName(chunkIdx++)), chunk);
-                chunk.clear();
+                chunk.add(para);
+                taken++;
+                if (chunk.size() == perChunk) {
+                    writeChunk(Paths.get(outDir, chunkName(chunkIdx++)), chunk);
+                    chunk.clear();
+                }
             }
+            if (!chunk.isEmpty()) writeChunk(Paths.get(outDir, chunkName(chunkIdx++)), chunk);
         }
-        if (!chunk.isEmpty()) writeChunk(Paths.get(outDir, chunkName(chunkIdx++)), chunk);
-        br.close();
         LOG.info("chunks=" + chunkIdx + " paragraphs_written=" + taken
             + " (scanned=" + seen + ", stride=" + stride + ", pagesPerChunk=" + perChunk + ")");
     }
