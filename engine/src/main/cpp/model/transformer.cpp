@@ -21,8 +21,21 @@ using ConstRow = Eigen::Map<const Eigen::RowVectorXf>;
 
 constexpr float kLayerNormEps = 1e-5f;
 
+} // namespace
+
+size_t threadCount(const char *asked, unsigned processors) {
+    size_t n = std::min<size_t>(4, std::max(1u, processors));
+    if (asked != nullptr) {
+        // No more than the processors: a thread beyond them does no work, and too many cannot be created at all
+        n = std::min<size_t>(std::max(1, std::atoi(asked)), std::max(1u, processors));
+    }
+    return n;
+}
+
+namespace {
+
 // A few threads that share the columns of the large products. They sleep while there is nothing to do. The number is
-// SLM_IME_THREADS, or the number of processors up to 4: more threads only fight for the memory bandwidth (8 were
+// SLM_IME_THREADS (up to the number of processors), or the number of processors up to 4: more threads only fight for the memory bandwidth (8 were
 // slower than 4 on a 16-core machine).
 class Pool {
     std::vector<std::thread> workers_;
@@ -36,10 +49,7 @@ class Pool {
     unsigned long generation_ = 0;
     bool stopping_ = false;
     Pool() {
-        size_t n = std::min<size_t>(4, std::max(1u, std::thread::hardware_concurrency()));
-        if (const char *env = std::getenv("SLM_IME_THREADS")) {
-            n = std::max(1, std::atoi(env));
-        }
+        const size_t n = threadCount(std::getenv("SLM_IME_THREADS"), std::thread::hardware_concurrency());
         for (size_t i = 1; i < n; i++) {
             workers_.emplace_back([this] { loop(); });
         }

@@ -108,6 +108,22 @@ static void expect(const char *what, bool refused) {
 }
 
 int main() {
+    // SLM_IME_THREADS takes no more threads than the machine has processors
+    const struct {
+        const char *asked;
+        unsigned processors;
+        size_t want;
+    } counts[] = {{nullptr, 16, 4}, {nullptr, 2, 2}, {"8", 16, 8},  {"0", 16, 1},
+                  {"100000000", 16, 16}, {"3", 2, 2}, {"3", 0, 1}};
+    for (const auto &c : counts) {
+        size_t got = threadCount(c.asked, c.processors);
+        if (got != c.want) {
+            std::printf("FAIL threads for %s on %u processors: got %zu, want %zu\n", c.asked ? c.asked : "(unset)",
+                        c.processors, got, c.want);
+            failures++;
+        }
+    }
+
     size_t bytes;
     json good = tinyHeader(&bytes);
 
