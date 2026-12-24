@@ -24,6 +24,9 @@ import org.apache.parquet.format.Util;
  *
  * <p>Supported: optional or required BYTE_ARRAY columns; page encodings PLAIN, PLAIN_DICTIONARY and RLE_DICTIONARY;
  * data pages of versions 1 and 2; codecs UNCOMPRESSED, GZIP and ZSTD. Anything else is an error, never a guess.
+ *
+ * <p>{@link MakeChunks} creates one reader for each file it samples. The reader keeps the state of the column being
+ * read, so it must be used by one thread at a time.
  */
 public final class ParquetStrings {
     /** The file, read by byte ranges. */
@@ -38,6 +41,10 @@ public final class ParquetStrings {
      * Reads the footer of the file.
      *
      * @param source the Parquet file
+     * <p>The last 64 KiB of the file are read first, and the footer is cut from them; if the footer is longer, it is
+     * read again by its own range. The size 64 KiB is chosen by hand; no measurement is recorded. A smaller size
+     * makes a second request for a footer more often.
+     *
      * @throws IOException if the file is not a Parquet file or its footer cannot be read
      */
     public ParquetStrings(RangeSource source) throws IOException {
@@ -61,6 +68,15 @@ public final class ParquetStrings {
         this.meta = Util.readFileMetaData(new ByteArrayInputStream(footer));
     }
 
+    /**
+     * Decompresses the body of a page.
+     *
+     * @param codec        the codec of the column; UNCOMPRESSED, ZSTD or GZIP
+     * @param body         the compressed bytes
+     * @param uncompressed the size of the result in bytes, as the page header gives it
+     * @return the uncompressed bytes; the {@code body} itself for UNCOMPRESSED
+     * @throws IOException if the codec is not supported or the data is damaged or has another size
+     */
     private static byte[] decompress(CompressionCodec codec, byte[] body, int uncompressed) throws IOException {
         switch (codec) {
             case UNCOMPRESSED:
@@ -86,6 +102,15 @@ public final class ParquetStrings {
      * Reads the definition levels (0 or 1) of an optional column into {@code present}. For a data page of version 1 the
      * levels have a 4-byte length in front; for version 2 their length is given. A required column has none: then
      * every value is present.
+     *
+     * @param raw     the page bytes
+     * @param pos     the position of the levels in {@code raw}
+     * @param n       the number of values of the page
+     * @param present receives, for each value, whether it is not null; it has {@code n} elements
+     * @param v1      true for a data page of version 1
+     * @param v2Len   the byte length of the levels, used for version 2 only
+     * @return the position after the levels
+     * @throws IOException if the level data is damaged
      */
     private int definitionLevels(byte[] raw, int pos, int n, boolean[] present, boolean v1, int v2Len) throws IOException {
         if (!optional) {
@@ -108,11 +133,23 @@ public final class ParquetStrings {
         return from + len;
     }
 
-    /** The number of row groups ({@code num_row_groups}). */
+    /**
+     * Returns the number of row groups, as {@code num_row_groups} of pyarrow does.
+     *
+     * @return the number, 0 or more
+     */
     public int numRowGroups() {
         return meta.getRow_groups().size();
     }
 
+    /**
+     * Decodes the strings of a PLAIN page: each is a 4-byte little-endian length and the UTF-8 bytes.
+     *
+     * @param raw the uncompressed page bytes
+     * @param n   the number of strings
+     * @return the strings
+     * @throws IOException if a string is not valid UTF-8
+     */
     private static String[] plainStrings(byte[] raw, int n) throws IOException {
         ByteBuffer b = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
         String[] out = new String[n];
@@ -125,6 +162,16 @@ public final class ParquetStrings {
         return out;
     }
 
+    /**
+     * Reads one column chunk completely: it reads the bytes of the chunk by one range request and decodes its pages
+     * in order.
+     *
+     * @param cm      the metadata of the column chunk
+     * @param numRows the number of rows of the row group
+     * @return the values, null where the value is null
+     * @throws IOException if the column is not BYTE_ARRAY or is repeated, a page is truncated or of an unknown kind,
+     *                     or the number of values is not {@code numRows}
+     */
     private String[] readChunk(ColumnMetaData cm, int numRows) throws IOException {
         if (cm.getType() != Type.BYTE_ARRAY) {
             throw new IOException("column " + cm.getPath_in_schema() + " is not BYTE_ARRAY");
@@ -199,6 +246,7 @@ public final class ParquetStrings {
      *
      * @param rowGroup the index of the row group in file order
      * @param column   the name of a top-level column
+     * @return an array with one element for each row of the row group
      * @throws IOException if the column is missing or its encoding is not supported
      */
     public String[] readColumn(int rowGroup, String column) throws IOException {
@@ -213,6 +261,20 @@ public final class ParquetStrings {
         throw new IOException("no column " + column);
     }
 
+    /**
+     * Decodes the values of one data page into {@code result}.
+     *
+     * @param enc        the encoding of the page: PLAIN, PLAIN_DICTIONARY or RLE_DICTIONARY
+     * @param raw        the bytes that hold the values
+     * @param pos        the position of the first value in {@code raw}
+     * @param end        the end of the values in {@code raw}
+     * @param present    for each value of the page, whether it is not null
+     * @param dictionary the strings of the dictionary page, or null if there was none
+     * @param result     receives the values from index {@code filled}
+     * @param filled     the number of values already in {@code result}
+     * @return the number of values in {@code result} after this page
+     * @throws IOException if the encoding is not supported or a dictionary is needed and missing
+     */
     private int values(Encoding enc, byte[] raw, int pos, int end, boolean[] present, String[] dictionary,
             String[] result, int filled) throws IOException {
         int nonNull = 0;
@@ -250,17 +312,33 @@ public final class ParquetStrings {
         return filled;
     }
 
-    /** The hybrid run-length / bit-packed encoding of Parquet. */
+    /** A reader of the hybrid run-length / bit-packed encoding of Parquet; it gives one value at a time. */
     private static final class RleReader {
+        /** The bytes that hold the runs. */
         private final byte[] b;
+        /** The position of the next unread byte of a run header or an RLE value. */
         private int pos;
+        /** The end of the data in {@code b}. */
         private final int end;
+        /** The number of bits of one value. */
         private final int bitWidth;
+        /** The number of values left in the current run. */
         private int runLeft;
+        /** Whether the current run is bit-packed; false for a repeated value. */
         private boolean packed;
+        /** The value of the current run if it is repeated. */
         private int value;
-        private int packedBit;   // bit offset in b where the next packed value starts
+        /** The bit offset in {@code b} where the next packed value starts. */
+        private int packedBit;
 
+        /**
+         * Starts reading.
+         *
+         * @param b        the bytes
+         * @param pos      the position of the first run header
+         * @param end      the end of the data
+         * @param bitWidth the number of bits of one value
+         */
         RleReader(byte[] b, int pos, int end, int bitWidth) {
             this.b = b;
             this.pos = pos;
@@ -268,6 +346,12 @@ public final class ParquetStrings {
             this.bitWidth = bitWidth;
         }
 
+        /**
+         * Returns the next value.
+         *
+         * @return the value
+         * @throws IOException if the data ended
+         */
         int next() throws IOException {
             if (runLeft == 0) {
                 if (pos >= end) {

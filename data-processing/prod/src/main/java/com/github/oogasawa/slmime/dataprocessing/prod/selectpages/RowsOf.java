@@ -10,10 +10,16 @@ final class RowsOf {
     }
 
     /**
-     * Returns {reading, kanji, page, skip} where page is the third column (empty if absent) and skip is "skip" when
-     * the fifth column says so, otherwise null. Returns null when the line makes no row (a header, fewer than two
-     * columns, or an empty reading or kanji). The columns are split at tabs after the line feed is removed, and the
-     * first two are stripped of Python whitespace.
+     * Parses one line of a text file of readings and kanji forms into a row.
+     *
+     * The columns are split at tabs after the line feed is removed, and the first two are stripped of Python
+     * whitespace. The row is {reading, kanji, page, skip}, where page is the third column and skip is "skip" when the
+     * fifth column says so.
+     *
+     * @param line one line of the file, with or without the line end
+     * @return the row; {@code page} is empty if the third column is absent, and {@code skip} is null unless the fifth
+     *         column is "skip". Null when the line makes no row: a header (its first column is "hiragana"), fewer than
+     *         two columns, or an empty reading or kanji
      */
     static String[] parse(String line) {
         List<String> columns = PyText.split(PyText.rstripNewlines(line), "\t");

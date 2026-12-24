@@ -14,11 +14,27 @@ import java.util.List;
  * <p>With {@code --ms-out FILE} the wall-clock time of every conversion call (from before the call to after it, in
  * milliseconds with 3 decimals, one line per sample in the order of the samples) is written to FILE. For Mozc the
  * call includes the reset of the session; for Anthy it is the conversion of one sentence in the same process.
+ *
+ * <p>{@link Comparison} and the {@code eval-mozc} and {@code eval-anthy} commands call {@link #parse} and
+ * {@link #evaluate} on one thread; the numbers are formatted with {@link Py}.
  */
 public final class EvalTsv {
+    /** Not instantiable: static helpers only. */
     private EvalTsv() {}
 
-    /** The loop and report shared by both programs. Returns the exit status. */
+    /**
+     * Converts every line of the TSV and prints the report: the loop and report shared by both programs. A line
+     * without a tab, or with an empty kana or reference after stripping, is skipped.
+     *
+     * @param o         the options; {@code tsv} is read, and {@code limit}, {@code output} and {@code msOut} are used
+     * @param converter converts one kana string
+     * @param out       receives the summary
+     * @param err       receives the message when there is no sample
+     * @param after     runs after the loop and before the report
+     * @return the exit status: 0, or 1 if there was no sample
+     * @throws IOException if the TSV cannot be read or a result file cannot be written, or if the converter or
+     *                     {@code after} throws it
+     */
     public static int evaluate(Options o, SampleConverter converter, PrintStream out, PrintStream err,
             After after) throws IOException {
         double totalCer = 0.0;
@@ -60,6 +76,13 @@ public final class EvalTsv {
     /**
      * Parses {@code tsv [--limit N] [--output F] [--ms-out F] [--socket S]} like argparse (also
      * {@code --opt=value} and unique prefixes). {@code --socket} is accepted only when {@code withSocket} is true.
+     *
+     * @param args       the command line arguments
+     * @param withSocket whether {@code --socket} is accepted
+     * @return the options
+     * @throws IllegalArgumentException if an argument is unknown, ambiguous or without its value, or {@code tsv} is
+     *                                  missing
+     * @throws NumberFormatException    if the value of {@code --limit} is not an integer
      */
     public static Options parse(String[] args, boolean withSocket) {
         List<String> longs = new ArrayList<>(List.of("--limit", "--output", "--ms-out"));
@@ -121,7 +144,19 @@ public final class EvalTsv {
         return o;
     }
 
-    /** Prints the summary (and writes the per-pair file); returns 1 if there were no samples, else 0. */
+    /**
+     * Prints the summary and writes the per-pair file.
+     *
+     * @param o        the options; {@code output} names the per-pair file, or is null
+     * @param totalCer the sum of the error rates of the samples
+     * @param exact    the number of samples whose output equals the reference
+     * @param n        the number of samples
+     * @param rows     the samples in order
+     * @param out      receives the summary
+     * @param err      receives the message when {@code n} is 0
+     * @return 1 if there were no samples, else 0
+     * @throws IOException if the per-pair file cannot be written
+     */
     private static int report(Options o, double totalCer, int exact, int n, List<Sample> rows, PrintStream out,
             PrintStream err) throws IOException {
         if (n == 0) {
@@ -160,15 +195,34 @@ public final class EvalTsv {
     /** What one conversion needs per sample (the mozc one also resets its session). */
     @FunctionalInterface
     public interface SampleConverter {
+        /**
+         * Converts one kana string.
+         *
+         * @param kana the kana
+         * @return the converted text
+         * @throws IOException if the conversion system cannot be reached
+         */
         String convert(String kana) throws IOException;
     }
 
     /** Runs after the loop and before the report (eval_mozc.py deletes its session there). */
     @FunctionalInterface
     public interface After {
+        /**
+         * Does the work after the loop.
+         *
+         * @throws IOException if it fails
+         */
         void run() throws IOException;
     }
 
-    /** One converted sample with its character error rate. */
+    /**
+     * One converted sample with its character error rate.
+     *
+     * @param kana       the input
+     * @param expected   the correct text
+     * @param hypothesis the text the system gave
+     * @param cer        the character error rate of the hypothesis
+     */
     private record Sample(String kana, String expected, String hypothesis, double cer) {}
 }

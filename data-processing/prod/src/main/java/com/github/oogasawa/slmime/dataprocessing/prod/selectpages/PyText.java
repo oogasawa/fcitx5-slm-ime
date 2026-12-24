@@ -12,13 +12,24 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The small pieces of Python text handling that the two programs rely on, written so that they behave as in Python. */
+/**
+ * The small pieces of Python text handling that the two programs rely on, written so that they behave as in Python.
+ *
+ * <p>The classes of this package use it so that the Java output is byte for byte the output of the Python programs.
+ * All methods are static and keep no state, so they may be called from any thread.
+ */
 public final class PyText {
     /** Not instantiable: static helpers only. */
     private PyText() {
     }
 
-    /** Orders strings by code point, as Python does ({@code String.compareTo} orders by UTF-16 unit). */
+    /**
+     * Orders strings by code point, as Python does ({@code String.compareTo} orders by UTF-16 unit).
+     *
+     * @param a the first string
+     * @param b the second string
+     * @return a negative number if {@code a} is smaller, 0 if the strings are equal, a positive number if it is larger
+     */
     public static int compare(String a, String b) {
         int i = 0;
         int j = 0;
@@ -34,13 +45,25 @@ public final class PyText {
         return Boolean.compare(i < a.length(), j < b.length());
     }
 
-    /** Strict UTF-8 decoding (an error on invalid bytes). */
+    /**
+     * Decodes UTF-8 strictly.
+     *
+     * @param bytes the encoded text
+     * @return the text
+     * @throws CharacterCodingException if the bytes are not valid UTF-8
+     */
     public static String decodeUtf8(byte[] bytes) throws CharacterCodingException {
         return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
     }
 
-    /** Strict UTF-8 encoding (an error on a lone surrogate, as in Python). */
+    /**
+     * Encodes UTF-8 strictly.
+     *
+     * @param s the text
+     * @return the bytes
+     * @throws CharacterCodingException if the text has a lone surrogate, as in Python
+     */
     public static byte[] encodeUtf8(String s) throws CharacterCodingException {
         ByteBuffer b = StandardCharsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT).encode(java.nio.CharBuffer.wrap(s));
@@ -49,7 +72,14 @@ public final class PyText {
         return out;
     }
 
-    /** {@code int.from_bytes(hashlib.md5(s.encode("utf-8")).digest()[:8], "big")} as a signed long (a set key). */
+    /**
+     * Computes {@code int.from_bytes(hashlib.md5(s.encode("utf-8")).digest()[:8], "big")} as a signed long; it is used
+     * as a key of a set of sentences, so only equality matters and the sign does not.
+     *
+     * @param s the text
+     * @return the first 8 bytes of the MD5 digest of the UTF-8 bytes, as a number
+     * @throws IllegalStateException if the text has a lone surrogate or MD5 is not available
+     */
     public static long hash8(String s) {
         try {
             byte[] d = MessageDigest.getInstance("MD5").digest(encodeUtf8(s));
@@ -63,19 +93,35 @@ public final class PyText {
         }
     }
 
-    /** {@code str.isspace()} for one character: the Unicode whitespace of Python, which differs from Java's. */
+    /**
+     * Tells whether a character is whitespace as {@code str.isspace()} of Python does; the set differs from Java's.
+     *
+     * @param c the character as a code point
+     * @return true for whitespace
+     */
     public static boolean isSpace(int c) {
         return (c >= 0x09 && c <= 0x0D) || (c >= 0x1C && c <= 0x20) || c == 0x85 || c == 0xA0 || c == 0x1680
                 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F
                 || c == 0x3000;
     }
 
-    /** {@code len(s)}: the number of code points. */
+    /**
+     * Counts the characters as {@code len(s)} of Python does.
+     *
+     * @param s the text
+     * @return the number of code points
+     */
     public static int len(String s) {
         return s.codePointCount(0, s.length());
     }
 
-    /** The lines of already decoded text with universal newlines. */
+    /**
+     * Splits decoded text into lines with universal newlines: {@code \r\n} and {@code \r} become {@code \n}, and each
+     * line keeps its {@code \n} except a last line that has none.
+     *
+     * @param text the text
+     * @return the lines; empty for an empty text
+     */
     public static List<String> linesOf(String text) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
@@ -103,14 +149,25 @@ public final class PyText {
     /**
      * The lines of a file as Python's {@code for line in open(path, encoding="utf-8")} yields them: universal
      * newlines ({@code \r\n} and {@code \r} become {@code \n}) and every line keeps its {@code \n} except a last
-     * line that has none. Invalid UTF-8 is an error, as in Python.
+     * line that has none.
+     *
+     * @param path the file
+     * @return the lines; empty for an empty file
+     * @throws IOException if the file cannot be read, or is not valid UTF-8 (as in Python)
      */
     public static List<String> readLines(Path path) throws IOException {
         byte[] bytes = Files.readAllBytes(path);
         return linesOf(decodeUtf8(bytes));
     }
 
-    /** {@code repr(float)} of Python (the shortest digits that read back the same; its choice of fixed or exponent). */
+    /**
+     * Writes a number as {@code repr(float)} of Python does: the shortest digits that read back the same, and Python's
+     * choice between the fixed and the exponent form. The fixed form is used for a decimal exponent above -4 and up
+     * to 16; the exponent has at least two digits.
+     *
+     * @param d the number
+     * @return the text, for example {@code 0.1}, {@code 1e+16}, {@code 5e-324}, {@code nan} or {@code -inf}
+     */
     public static String repr(double d) {
         if (Double.isNaN(d)) {
             return "nan";
@@ -161,7 +218,12 @@ public final class PyText {
         return sb.toString();
     }
 
-    /** {@code str.rstrip("\n")}. */
+    /**
+     * Removes the {@code \n} characters at the end, as {@code str.rstrip("\n")} does.
+     *
+     * @param s the text
+     * @return the text without its trailing {@code \n}
+     */
     public static String rstripNewlines(String s) {
         int b = s.length();
         while (b > 0 && s.charAt(b - 1) == '\n') {
@@ -170,7 +232,13 @@ public final class PyText {
         return s.substring(0, b);
     }
 
-    /** {@code str.split(sep)} for a non-empty separator: keeps empty fields, like Python. */
+    /**
+     * Splits a text as {@code str.split(sep)} of Python does: empty fields are kept.
+     *
+     * @param s   the text
+     * @param sep the separator, not empty
+     * @return the fields; one field, the whole text, if it has no separator
+     */
     public static List<String> split(String s, String sep) {
         List<String> parts = new ArrayList<>();
         int from = 0;
@@ -185,7 +253,12 @@ public final class PyText {
         }
     }
 
-    /** {@code str.strip()} with no argument. */
+    /**
+     * Removes the whitespace at both ends as {@code str.strip()} does; whitespace is as in {@link #isSpace}.
+     *
+     * @param s the text
+     * @return the text without leading and trailing whitespace
+     */
     public static String strip(String s) {
         int a = 0;
         int b = s.length();
