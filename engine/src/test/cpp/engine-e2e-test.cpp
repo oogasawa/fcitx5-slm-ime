@@ -361,8 +361,48 @@ void backspaceKana() {
     });
 }
 
+// Types aiai, moves left twice and types k: the cursor stands inside the kana ka of aikai
+void caretInsideKa() {
+    type("aiai");
+    send("Left");
+    send("Left");
+    type("k");
+    expectText(shown(), "あいかい", "typed inside the reading");
+}
+
+// Key 6: Left from inside a kana goes one kana left of the shown cursor, not to the start
+void leftInsideKana() {
+    then("left, then type", [] {
+        caretInsideKa();
+        send("Left");
+        type("o");
+        expectText(shown(), "あおいかい", "one kana to the left");
+    });
+}
+
+// Key 7: Delete inside a kana deletes the whole kana
+void deleteInsideKana() {
+    then("delete", [] {
+        caretInsideKa();
+        send("Delete");
+        expectText(shown(), "あいい", "the whole kana is deleted");
+    });
+}
+
+// Key 7: Backspace inside a kana deletes the kana before the shown cursor, not everything up to the start
+void backspaceInsideKana() {
+    then("backspace", [] {
+        caretInsideKa();
+        send("BackSpace");
+        expectText(shown(), "あかい", "one kana before the cursor is deleted");
+    });
+}
+
 const std::map<std::string, void (*)()> scenarios = {
     {"backspace-kana", backspaceKana},
+    {"left-inside-kana", leftInsideKana},
+    {"delete-inside-kana", deleteInsideKana},
+    {"backspace-inside-kana", backspaceInsideKana},
     {"late-prefetch", latePrefetch},
     {"next-page-before-list", nextPageBeforeList},
     {"number-before-list", numberBeforeList},

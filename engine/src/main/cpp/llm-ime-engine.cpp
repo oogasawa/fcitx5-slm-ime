@@ -887,7 +887,7 @@ private:
                 state->buffer_.setCursor(input.size());
             } else if (is(key, Action::Delete)) {
                 if (cursor < input.size()) {
-                    state->buffer_.erase(cursor, movedByOneKana(input, cursor, +1));
+                    state->buffer_.erase(kanaStart(input, cursor), movedByOneKana(input, cursor, +1));
                 }
             } else {
                 handled = false;
@@ -902,8 +902,10 @@ private:
         // Delete the kana before the cursor
         if (is(key, Action::Backspace)) {
             const size_t cursor = state->buffer_.cursor();
-            if (cursor > 0) {
-                state->buffer_.erase(movedByOneKana(state->buffer_.userInput(), cursor, -1), cursor);
+            // The kana before the place where the cursor is shown: a kana that holds the cursor stays
+            const size_t start = kanaStart(state->buffer_.userInput(), cursor);
+            if (start > 0) {
+                state->buffer_.erase(movedByOneKana(state->buffer_.userInput(), start, -1), start);
             }
             updatePreedit(ic, state);
             event.filterAndAccept();

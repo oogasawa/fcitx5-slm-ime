@@ -166,10 +166,25 @@ inline std::vector<int> shownBytesAt(const std::string &input) {
     return bytes;
 }
 
+// The start of the kana that holds the cursor: the cursor itself when it is on the border of a kana, else the
+// border before it.
+inline size_t kanaStart(const std::string &input, size_t cursor) {
+    const std::vector<int> bytes = shownBytesAt(input);
+    size_t start = cursor > input.size() ? input.size() : cursor;
+    while (start > 0 && bytes[start] < 0) {
+        start--;
+    }
+    return start;
+}
+
 // The cursor moved by one kana. direction is -1 (left) or +1 (right); the result is a position in the romaji input.
-// Of the positions that lie at the same shown place, the one farthest to the right is taken.
+// Of the positions that lie at the same shown place, the one farthest to the right is taken. To the left of a cursor
+// inside a kana means to the left of where it is shown, the start of that kana.
 inline size_t movedByOneKana(const std::string &input, size_t cursor, int direction) {
     const std::vector<int> bytes = shownBytesAt(input);
+    if (direction < 0) {
+        cursor = kanaStart(input, cursor);
+    }
     const int here = bytes[cursor > input.size() ? input.size() : cursor];
     int target = -1;
     if (direction < 0) {

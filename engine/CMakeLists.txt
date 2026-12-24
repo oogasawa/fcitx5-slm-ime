@@ -190,7 +190,10 @@ foreach(scenario take-back-then-escape
         take-back-in-private-field
         release-while-waiting
         space-without-reading
-        backspace-kana)
+        backspace-kana
+        left-inside-kana
+        delete-inside-kana
+        backspace-inside-kana)
     add_test(NAME e2e-${scenario} COMMAND engine-e2e-test ${scenario})
     set_tests_properties(e2e-${scenario} PROPERTIES TIMEOUT 60)
 endforeach()
