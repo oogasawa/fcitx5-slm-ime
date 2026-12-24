@@ -156,7 +156,7 @@ std::vector<int> Converter::sourceIds(const std::u32string &input, const std::u3
     }
     ids.push_back(model::Transformer::kEos);
     if (hints != nullptr) {
-        *hints = std::move(found);
+        *hints = hintsRead(input, std::move(found), longest);
     }
     return ids;
 }

@@ -99,6 +99,20 @@ static void theTextBeforeTheCursorIsCut() {
     check("hints and reading alone too long", hintedSource(U"い", reading, 100, one, 20), U"い\x1f" + reading);
 }
 
+// Hints too long for the source are left out of it, and then the model has read none: none may be put in by rule
+static void droppedHintsAreNotRead() {
+    std::u32string reading = U"りゅうせんけい";
+    std::vector<Hint> list = hints({"りゅうせんけい=流線型"});
+    // "reading=word", SEP, SEP and the reading
+    size_t needed = 7 + 1 + 3 + 1 + 1 + 7;
+    if (hintsRead(reading, list, needed).size() != 1 || !hintsRead(reading, list, needed - 1).empty()) {
+        std::printf("FAIL the hints read are those written into the source\n");
+        failures++;
+    }
+    check("the dropped hints are not in the source", hintedSource(U"", reading, 100, list, needed - 1),
+          U"\x1f" + reading);
+}
+
 static void substitution() {
     check("a word the model could not write",
           substituteHints(U"あゆついしょうがすぎる", U"アユ追唱が|過ぎる", hints({"あゆついしょう=阿諛追従"})),
@@ -342,6 +356,7 @@ int main(int argc, char **argv) {
     theLongestReadingsFirstAndEachWordOnce();
     theMostHintsIsASetting();
     theTextBeforeTheCursorIsCut();
+    droppedHintsAreNotRead();
     substitution();
     theTableGivesTheShortestReading();
     theUserDictionaryIsReadAgain();

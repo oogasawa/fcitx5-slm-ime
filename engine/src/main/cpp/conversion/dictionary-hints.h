@@ -94,6 +94,10 @@ private:
     std::shared_ptr<const DictionaryHints> read() const;
 };
 
+// The hints that hintedSource writes into the source for this reading: all of `hints`, or none when they and the
+// reading alone are longer than `maxLen`.
+std::vector<Hint> hintsRead(const std::u32string &reading, std::vector<Hint> hints, size_t maxLen);
+
 // The source of a model trained with hints, as text, with U+001F where the tokenizer is to put SEP:
 // "reading=word ... SEP <text before the cursor> SEP <reading>", the text before the cursor cut to its last
 // `contextChars` characters and then from the left so that the source stays within `maxLen` characters. Without
