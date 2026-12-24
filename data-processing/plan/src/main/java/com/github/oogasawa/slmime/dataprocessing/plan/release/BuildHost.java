@@ -196,7 +196,7 @@ public abstract class BuildHost implements AutoCloseable {
 
     /*
      * Runs one process. The output goes to "target" when it is a binary file, otherwise it is returned and appended
-     * to the log. A failure carries the end of what was printed.
+     * to the log. A failure, also a timeout, carries the end of what was printed.
      */
     String run(List<String> command, InputStream input, Path target, Duration timeout) {
         try {
@@ -210,18 +210,29 @@ public abstract class BuildHost implements AutoCloseable {
                     builder.redirectErrorStream(true);
                 }
                 Process process = builder.start();
-                try (OutputStream stdin = process.getOutputStream()) {
-                    input.transferTo(stdin);
-                } catch (IOException e) {
-                    LOG.fine(() -> name + ": the command closed its input: " + e.getMessage());
-                }
-                if (!process.waitFor(timeout.toSeconds(), TimeUnit.SECONDS)) {
+                /* the input is written by another thread, so that the time limit counts it too */
+                Thread writer = new Thread(() -> {
+                    try (OutputStream stdin = process.getOutputStream()) {
+                        input.transferTo(stdin);
+                    } catch (IOException e) {
+                        LOG.fine(() -> name + ": the command closed its input: " + e.getMessage());
+                    }
+                }, name + "-stdin");
+                writer.setDaemon(true);
+                writer.start();
+                boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
+                if (!finished) {
                     process.destroyForcibly();
-                    throw new IllegalStateException(name + ": timed out after " + timeout);
+                    process.waitFor();
                 }
+                writer.join();
                 String text = new String(Files.readAllBytes(target != null ? errors : output),
                         StandardCharsets.UTF_8);
                 Files.writeString(log, text, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                if (!finished) {
+                    throw new IllegalStateException(name + ": timed out after " + timeout + " (log " + log + "):\n"
+                            + text.substring(Math.max(0, text.length() - TAIL)));
+                }
                 if (process.exitValue() != 0) {
                     throw new IllegalStateException(name + ": command failed with exit status " + process.exitValue()
                             + " (log " + log + "):\n" + text.substring(Math.max(0, text.length() - TAIL)));
