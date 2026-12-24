@@ -345,7 +345,7 @@ public class Release implements AutoCloseable {
                 tar -xzf /work/jdk.tar.gz -C /opt/jdk --strip-components=1
                 export JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH PYTORCH_FLAVOR=cpu
                 # DJL publishes PyTorch for Linux on aarch64 only as the precxx11 build
-                if [ "$(uname -m)" = aarch64 ]; then export PYTORCH_PRECXX11=true; fi
+                if [ "$(uname -m)" = aarch64 ]; then export PYTORCH_FLAVOR=cpu-precxx11; fi
                 mvn -B install
                 # DJL downloads the native libraries of PyTorch when the engine is first loaded
                 jar=$(ls engine/target/slm-ime-server-*-shaded.jar)
