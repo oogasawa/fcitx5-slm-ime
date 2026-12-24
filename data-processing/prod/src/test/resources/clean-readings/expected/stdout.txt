@@ -1,2 +1,2 @@
-rows=19 bunsetsu=39 ng=10 fixed=6 rows_changed=9 rows_skipped=4
-ng 25.64 % of the bunsetsu; fixed 60.0 % of them; rows skipped 21.05 %
+rows=19 bunsetsu=39 ng=10 fixed=5 rows_changed=9 rows_skipped=4
+ng 25.64 % of the bunsetsu; fixed 50.0 % of them; rows skipped 21.05 %
