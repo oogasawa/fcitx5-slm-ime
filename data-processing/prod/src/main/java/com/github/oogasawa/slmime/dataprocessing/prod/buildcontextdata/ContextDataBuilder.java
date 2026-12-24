@@ -21,6 +21,13 @@ import java.util.zip.CRC32;
 /**
  * Java version of {@code prep/build_dataset_g.py} (with the {@code SEP_CHAR} of
  * {@code data-processing/src/main/python/model/tokenizer.py}).
+ *
+ * <p>{@link com.github.oogasawa.slmime.dataprocessing.prod.BuildContextDataOp} calls {@link #build} and
+ * {@link #buildSplit}; the helpers use {@link com.github.oogasawa.slmime.dataprocessing.prod.PyRandom} so that the
+ * random choices equal those of Python. It reads {@code *_pairs.tsv} files (reading and kanji text with {@code |}
+ * between bunsetsu) and writes {@code train.tsv}, {@code valid.tsv} and {@code test.tsv} with the rows
+ * {@code text before the cursor, SEP_CHAR, reading <TAB> kanji}. All methods are static and keep no state, so they
+ * can be used from several threads on different files.
  */
 public final class ContextDataBuilder {
     /** The character the tokenizer reads as the [SEP] token. */
@@ -29,6 +36,7 @@ public final class ContextDataBuilder {
     /** The names of the three splits, in the order of their index. */
     private static final String[] SPLITS = {"train", "valid", "test"};
 
+    /** Not used; the class only has static methods. */
     private ContextDataBuilder() { }
 
     /**
@@ -140,7 +148,13 @@ public final class ContextDataBuilder {
         printCounts(counts, o, stdout);
     }
 
-    /** Compares by code point, as Python compares str. */
+    /**
+     * Compares by code point, as Python compares str.
+     *
+     * @param a the first string
+     * @param b the second string
+     * @return a negative number, 0 or a positive number as {@code a} is before, equal to or after {@code b}
+     */
     static int compareCodePoints(String a, String b) {
         int i = 0;
         int j = 0;
@@ -168,7 +182,15 @@ public final class ContextDataBuilder {
         return c.getValue();
     }
 
-    /** {@code cut_of}: the bunsetsu [start, end) to convert. */
+    /**
+     * {@code cut_of}: the bunsetsu [start, end) to convert.
+     *
+     * @param chunkName the chunk name; it seeds the random choice
+     * @param index the index of the row in the chunk
+     * @param readings the number of bunsetsu in the reading
+     * @param kanjis the number of bunsetsu in the kanji text
+     * @return {@code {start, end}}; the whole sentence {@code {0, kanjis}} if the two numbers differ
+     */
     static int[] cutOf(String chunkName, int index, int readings, int kanjis) {
         if (readings != kanjis) {
             return new int[] {0, kanjis};
@@ -205,7 +227,14 @@ public final class ContextDataBuilder {
         return source.endsWith(".tsv");
     }
 
-    /** Returns true if the code points [from, to) are a non-empty run of hiragana or the long-vowel mark. */
+    /**
+     * Returns true if the code points [from, to) are a non-empty run of hiragana or the long-vowel mark.
+     *
+     * @param text the code points
+     * @param from the first index, included
+     * @param to the last index, excluded
+     * @return {@code true} if the run is not empty and made only of hiragana or {@code ー}
+     */
     static boolean isHiragana(int[] text, int from, int to) {
         if (from >= to) {
             return false;
@@ -219,14 +248,26 @@ public final class ContextDataBuilder {
         return true;
     }
 
-    /** Python's {@code str.isspace()} for one char (all of them are in the BMP). */
+    /**
+     * Python's {@code str.isspace()} for one char (all of them are in the BMP).
+     *
+     * @param c the char
+     * @return {@code true} if Python takes it as a space
+     */
     static boolean isPySpace(char c) {
         return (c >= 0x09 && c <= 0x0d) || (c >= 0x1c && c <= 0x20) || c == 0x85 || c == 0xa0 || c == 0x1680
                 || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f
                 || c == 0x3000;
     }
 
-    /** Concatenates the parts [from, to) with no separator. */
+    /**
+     * Concatenates the parts [from, to) with no separator.
+     *
+     * @param parts the parts
+     * @param from the first index, included
+     * @param to the last index, excluded
+     * @return the joined string; empty if {@code from >= to}
+     */
     private static String join(List<String> parts, int from, int to) {
         StringBuilder sb = new StringBuilder();
         for (int i = from; i < to; i++) {
@@ -235,12 +276,25 @@ public final class ContextDataBuilder {
         return sb.toString();
     }
 
-    /** Concatenates the parts [from, to) with {@code |} between them. */
+    /**
+     * Concatenates the parts [from, to) with {@code |} between them.
+     *
+     * @param parts the parts
+     * @param from the first index, included
+     * @param to the last index, excluded
+     * @return the joined string
+     */
     private static String joinBar(List<String> parts, int from, int to) {
         return String.join("|", parts.subList(from, to));
     }
 
-    /** The number of kana tail code points shared by the reading and the kanji text (see partial_end_of). */
+    /**
+     * The number of kana tail code points shared by the reading and the kanji text (see partial_end_of).
+     *
+     * @param reading the code points of the reading
+     * @param kanji the code points of the kanji text
+     * @return the length of the common end that is hiragana; 0 if there is none
+     */
     private static int kanaTail(int[] reading, int[] kanji) {
         int common = 0;
         int limit = Math.min(reading.length, kanji.length);
@@ -254,12 +308,25 @@ public final class ContextDataBuilder {
         return reading.length - from;
     }
 
-    /** Decides, from the chunk name and the row index, whether the text before the cursor is left empty. */
+    /**
+     * Decides, from the chunk name and the row index, whether the text before the cursor is left empty.
+     *
+     * @param chunkName the chunk name
+     * @param index the index of the row in the chunk
+     * @param emptyPercent the percentage of rows to leave empty, 0 to 100
+     * @return {@code true} if the text before the cursor of this row is left empty
+     */
     static boolean keepsContextEmpty(String chunkName, int index, int emptyPercent) {
         return crc32(chunkName + ":" + index) % 100 < emptyPercent;
     }
 
-    /** {@code s[-n:]} for n &gt; 0, counted in code points. */
+    /**
+     * {@code s[-n:]} for n &gt; 0, counted in code points.
+     *
+     * @param s the string
+     * @param n the number of code points to keep, greater than 0
+     * @return the last {@code n} code points, or all of {@code s} if it is shorter
+     */
     static String lastCodePoints(String s, long n) {
         int count = s.codePointCount(0, s.length());
         if (n >= count) {
@@ -268,7 +335,16 @@ public final class ContextDataBuilder {
         return s.substring(s.offsetByCodePoints(0, count - (int) n));
     }
 
-    /** {@code partial_end_of}: (reading, kanji) cut inside the kana tail, or null. */
+    /**
+     * {@code partial_end_of}: (reading, kanji) cut inside the kana tail, or null.
+     *
+     * @param reading the reading of one bunsetsu
+     * @param kanji the kanji text of the bunsetsu
+     * @param chunkName the chunk name; it seeds the random choice
+     * @param index the index of the row in the chunk
+     * @return the reading and kanji text each cut by the same random number of kana from the end; null if the
+     *     bunsetsu has no kana tail to cut
+     */
     static String[] partialEndOf(String reading, String kanji, String chunkName, int index) {
         int[] r = reading.codePoints().toArray();
         int[] k = kanji.codePoints().toArray();
@@ -281,7 +357,15 @@ public final class ContextDataBuilder {
         return new String[] {str(r, 0, r.length - c), str(k, 0, k.length - c)};
     }
 
-    /** {@code partial_start_of}: (reading before, kanji before, the tail now to convert), or null. */
+    /**
+     * {@code partial_start_of}: (reading before, kanji before, the tail now to convert), or null.
+     *
+     * @param reading the reading of one bunsetsu
+     * @param kanji the kanji text of the bunsetsu
+     * @param chunkName the chunk name; it seeds the random choice
+     * @param index the index of the row in the chunk
+     * @return the three strings; null if the bunsetsu has no kana tail to cut
+     */
     static String[] partialStartOf(String reading, String kanji, String chunkName, int index) {
         int[] r = reading.codePoints().toArray();
         int[] k = kanji.codePoints().toArray();
@@ -317,7 +401,13 @@ public final class ContextDataBuilder {
         stdout.flush();
     }
 
-    /** {@code str.split(sep)} for a non-empty literal separator. */
+    /**
+     * {@code str.split(sep)} for a non-empty literal separator.
+     *
+     * @param s the string
+     * @param sep the separator
+     * @return the parts; one empty string for an empty {@code s}; empty parts are kept
+     */
     static List<String> pySplit(String s, char sep) {
         List<String> out = new ArrayList<>();
         int from = 0;
@@ -332,7 +422,12 @@ public final class ContextDataBuilder {
         }
     }
 
-    /** Python's {@code str.strip()}. */
+    /**
+     * Python's {@code str.strip()}.
+     *
+     * @param s the string
+     * @return the string without the spaces at both ends
+     */
     static String pyStrip(String s) {
         int a = 0;
         int b = s.length();
@@ -345,7 +440,13 @@ public final class ContextDataBuilder {
         return s.substring(a, b);
     }
 
-    /** Reads the lines of a file as Python's text mode does: strict UTF-8, and \r\n, \r and \n end a line. */
+    /**
+     * Reads the lines of a file as Python's text mode does: strict UTF-8, and \r\n, \r and \n end a line.
+     *
+     * @param path the file
+     * @return the lines without their ends; the whole file is held in memory
+     * @throws IOException if the file cannot be read or is not valid UTF-8
+     */
     static List<String> readLines(Path path) throws IOException {
         List<String> lines = new ArrayList<>();
         try (LineReader in = new LineReader(path)) {
@@ -393,12 +494,24 @@ public final class ContextDataBuilder {
         return "train";
     }
 
-    /** Builds a string from the code points [from, to). */
+    /**
+     * Builds a string from the code points [from, to).
+     *
+     * @param cps the code points
+     * @param from the first index, included
+     * @param to the last index, excluded
+     * @return the string
+     */
     private static String str(int[] cps, int from, int to) {
         return new String(cps, from, to - from);
     }
 
-    /** Converts the katakana of a text (ァ to ヶ) to hiragana and leaves other characters as they are. */
+    /**
+     * Converts the katakana of a text (ァ to ヶ) to hiragana and leaves other characters as they are.
+     *
+     * @param text the text
+     * @return the converted text
+     */
     public static String toHiragana(String text) {
         StringBuilder sb = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
@@ -543,10 +656,15 @@ public final class ContextDataBuilder {
      * line. The last line is returned only if it is not empty. A file of any size can be read.
      */
     static final class LineReader implements Closeable {
+        /** The decoder of the file; it rejects malformed UTF-8. */
         private final Reader reader;
+        /** The chars read from the file and not yet used; 65,536 chars. Chosen by hand; no measurement is recorded. */
         private final char[] buffer = new char[1 << 16];
+        /** The number of valid chars in {@code buffer}. */
         private int length;
+        /** The index in {@code buffer} of the next char. */
         private int position;
+        /** The line being built. */
         private final StringBuilder cur = new StringBuilder();
 
         /**
@@ -591,7 +709,12 @@ public final class ContextDataBuilder {
             }
         }
 
-        /** Returns the next char without taking it, or -1 at the end of the file. */
+        /**
+         * Returns the next char without taking it, or -1 at the end of the file.
+         *
+         * @return the char, or -1
+         * @throws IOException if the file cannot be read
+         */
         private int peek() throws IOException {
             int c = read();
             if (c >= 0) {
@@ -600,7 +723,12 @@ public final class ContextDataBuilder {
             return c;
         }
 
-        /** Returns the next char, or -1 at the end of the file. */
+        /**
+         * Returns the next char, or -1 at the end of the file.
+         *
+         * @return the char, or -1
+         * @throws IOException if the file cannot be read or is not valid UTF-8
+         */
         private int read() throws IOException {
             if (position == length) {
                 length = reader.read(buffer);
@@ -619,6 +747,7 @@ public final class ContextDataBuilder {
      * have no reading or no kanji text are passed over.
      */
     static final class RowReader implements Closeable {
+        /** The lines of the file. */
         private final LineReader lines;
 
         /**
@@ -662,12 +791,19 @@ public final class ContextDataBuilder {
 
     /** The counts of the rows written, printed at the end of a build. */
     private static final class Counts {
+        /** The number of chunks of each split. */
         final int[] chunks = new int[3];
+        /** The number of rows written for each split. */
         final long[] rows = new long[3];
+        /** The number of rows with a non-empty text before the cursor. */
         long withContext;
+        /** The number of rows that start inside the sentence. */
         long cutInSentence;
+        /** The number of twin rows that stop inside the kana tail. */
         long partialRows;
+        /** The number of twin rows that start inside the kana tail of the bunsetsu before. */
         long partialStartRows;
+        /** The number of rows marked skip. */
         long skippedRows;
     }
 }

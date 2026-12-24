@@ -14,11 +14,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 
-/** Python-compatible text file I/O and string ordering, used by the evaluation preparation operations. */
+/**
+ * Python-compatible text file I/O and string ordering, used by the evaluation preparation operations.
+ *
+ * <p>{@link com.github.oogasawa.slmime.dataprocessing.prod.DropEvalSentencesOp},
+ * {@link com.github.oogasawa.slmime.dataprocessing.prod.MakeCutTestsOp} and
+ * {@link com.github.oogasawa.slmime.dataprocessing.prod.SplitEvalOp} use it. The static methods keep no state, so
+ * they can be used from several threads; a {@link Lines} or a writer is for one thread.
+ */
 public final class PyText {
     /** Orders strings by code point, as Python sorts {@code str}. */
     public static final Comparator<String> CODE_POINT_ORDER = PyText::compareCodePoints;
 
+    /** Not used; the class only has static methods. */
     private PyText() {
     }
 
@@ -44,7 +52,14 @@ public final class PyText {
         return Integer.compare(a.length() - i, b.length() - j);
     }
 
-    /** Opens a file like Python's {@code open(path, "w", encoding="utf-8")} on Linux. */
+    /**
+     * Opens a file like Python's {@code open(path, "w", encoding="utf-8")} on Linux.
+     *
+     * @param path the file; it is created, or emptied if it exists
+     * @return the writer, with a 65,536-char buffer; the caller closes it. Text that is not valid UTF-8 makes a
+     *     write fail.
+     * @throws IOException if the file cannot be opened
+     */
     public static BufferedWriter create(Path path) throws IOException {
         CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
@@ -52,7 +67,13 @@ public final class PyText {
         return new BufferedWriter(new OutputStreamWriter(Files.newOutputStream(path), encoder), 1 << 16);
     }
 
-    /** Opens a file like Python's {@code open(path, encoding="utf-8")}: strict UTF-8, universal newlines. */
+    /**
+     * Opens a file like Python's {@code open(path, encoding="utf-8")}: strict UTF-8, universal newlines.
+     *
+     * @param path the file
+     * @return the line reader; the caller closes it
+     * @throws IOException if the file cannot be opened
+     */
     public static Lines open(Path path) throws IOException {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
@@ -76,9 +97,14 @@ public final class PyText {
 
     /** Iterates lines as Python does in text mode: "\n", "\r\n" and "\r" end a line and are returned as "\n". */
     public static final class Lines implements AutoCloseable {
+        /** The reader of the file; closed with this object. */
         private final BufferedReader reader;
 
-        /** Wraps a reader; closing this object closes the reader. */
+        /**
+         * Wraps a reader; closing this object closes the reader.
+         *
+         * @param reader the reader
+         */
         Lines(BufferedReader reader) {
             this.reader = reader;
         }
@@ -88,7 +114,12 @@ public final class PyText {
             reader.close();
         }
 
-        /** The next line including its "\n" (absent only on an unterminated last line), or null at the end. */
+        /**
+         * The next line including its "\n" (absent only on an unterminated last line), or null at the end.
+         *
+         * @return the line, or null at the end of the file
+         * @throws IOException if the file cannot be read or is not valid UTF-8
+         */
         public String next() throws IOException {
             StringBuilder sb = null;
             while (true) {

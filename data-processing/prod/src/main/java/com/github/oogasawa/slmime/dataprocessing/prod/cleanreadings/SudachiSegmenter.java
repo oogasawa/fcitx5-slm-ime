@@ -14,6 +14,10 @@ import java.util.List;
  * Sudachi (Java 0.8.2) in split mode C with the default settings of the jar, which equal those of SudachiPy 0.7.0
  * (same plugins, same char.def, unk.def and rewrite.def). The system dictionary is the {@code system.dic} of
  * sudachidict_full 20261015 (only Sudachi Java 0.8.x reads this format; 0.7.5 says "invalid dictionary").
+ *
+ * <p>{@link com.github.oogasawa.slmime.dataprocessing.prod.CleanReadingsOp} uses it.
+ * A tokenizer of Sudachi keeps a state, so one object is for one thread; to use
+ * the dictionary from several threads, load it once with {@link Loaded} and make one segmenter for each thread.
  */
 public final class SudachiSegmenter implements Segmenter, AutoCloseable {
     /** The system dictionary, closed by {@link #close()}. */
@@ -21,7 +25,11 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
     /** The segmenter that this object delegates to. */
     private final Segmenter segmenter;
 
-    /** Makes a segmenter on a loaded dictionary. */
+    /**
+     * Makes a segmenter on a loaded dictionary.
+     *
+     * @param dictionary the loaded dictionary; this object closes it
+     */
     private SudachiSegmenter(Dictionary dictionary) {
         this.dictionary = dictionary;
         this.segmenter = new Recovering(dictionary);
@@ -32,7 +40,12 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
         dictionary.close();
     }
 
-    /** Converts Sudachi morphemes to {@link Token}s. */
+    /**
+     * Converts Sudachi morphemes to {@link Token}s.
+     *
+     * @param morphemes the morphemes of Sudachi
+     * @return the tokens, in the same order
+     */
     private static List<Token> convert(List<Morpheme> morphemes) {
         List<Token> tokens = new ArrayList<>(morphemes.size());
         for (Morpheme m : morphemes) {
@@ -98,7 +111,11 @@ public final class SudachiSegmenter implements Segmenter, AutoCloseable {
         /** The current tokenizer. */
         private Tokenizer tokenizer;
 
-        /** Makes a segmenter with a fresh tokenizer of the dictionary. */
+        /**
+         * Makes a segmenter with a fresh tokenizer of the dictionary.
+         *
+         * @param dictionary the dictionary; it is not closed by this object
+         */
         Recovering(Dictionary dictionary) {
             this.dictionary = dictionary;
             this.tokenizer = dictionary.create();

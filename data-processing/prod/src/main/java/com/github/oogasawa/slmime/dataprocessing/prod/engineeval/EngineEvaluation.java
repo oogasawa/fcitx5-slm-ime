@@ -19,15 +19,28 @@ import java.util.logging.Logger;
  * {@link ScoreConversionsOp}). All files of a run are put in one directory and are named
  * {@code SYSTEM__BENCHMARK.SCOPE.KIND}, where the scope is {@code full} for all rows and {@code sampleN} for the
  * {@code N} rows that {@code eval/greedy_check.py} would choose.
+ *
+ * <p>{@link com.github.oogasawa.slmime.dataprocessing.prod.EvaluateEngineOp} uses it.
+ * It starts {@code conversion-dump} processes and writes files in the output
+ * directory, and it keeps the settings of the setters, so one thread must use one object at a time. For example,
+ * {@code evaluateEngine("strategy1-v2", ..., "test-A", ..., 1000, -1)} writes
+ * {@code strategy1-v2__test-A.sample1000.metrics.tsv} and the files it is made from.
  */
 public final class EngineEvaluation {
+    /** Logger of this class; it receives the number of rows converted. */
     private static final Logger LOG = Logger.getLogger(EngineEvaluation.class.getName());
 
+    /** The directory that receives every file of a run. */
     private final Path outDir;
+    /** The {@code conversion-dump} program of the engine. */
     private final Path conversionDump;
+    /** The number of {@code conversion-dump} processes that run at the same time. */
     private final int shards;
+    /** The rows per band of reading length, or 0 to choose by a row count. */
     private int perBand;
+    /** The table of hint words, or null for none. */
     private Path hintTable;
+    /** The most hints of a reading, or 0 for the engine's own number. */
     private int mostHints;
 
     /**
@@ -65,6 +78,12 @@ public final class EngineEvaluation {
         Files.writeString(out, sb, StandardCharsets.UTF_8);
     }
 
+    /**
+     * Joins arrays of strings into one.
+     *
+     * @param parts the arrays, in order
+     * @return a new array with all their elements
+     */
     private static String[] concat(String[]... parts) {
         List<String> all = new ArrayList<>();
         for (String[] part : parts) {
@@ -73,7 +92,21 @@ public final class EngineEvaluation {
         return all.toArray(new String[0]);
     }
 
-    /** Sends the requests to {@link #shards} processes of {@code conversion-dump} and joins the answers in order. */
+    /**
+     * Sends the requests to {@link #shards} processes of {@code conversion-dump} and joins the answers in order.
+     *
+     * <p>The lines of the requests file are divided into runs of equal length, one for each process, and written to
+     * {@code ANSWERS.shard-N.in}; each process writes {@code .out} and {@code .err} files next to it. The processes
+     * run at the same time; the cost is that of the conversion. The processes are stopped if one fails.
+     *
+     * @param weights the weight file
+     * @param tokenizer the {@code tokenizer.json} of the model
+     * @param requests the file of requests, one for each line
+     * @param answers the file that receives the answers, one for each request, in the order of the requests
+     * @throws IOException if a file cannot be read or written, a process ends with a status other than 0, or the
+     *     number of answers differs from the number of requests
+     * @throws InterruptedException if the wait for a process is interrupted
+     */
     void converse(Path weights, Path tokenizer, Path requests, Path answers)
             throws IOException, InterruptedException {
         List<String> lines = Files.readAllLines(requests, StandardCharsets.UTF_8);
@@ -198,10 +231,26 @@ public final class EngineEvaluation {
         return metrics;
     }
 
+    /**
+     * Returns the path of a file of a run in the output directory.
+     *
+     * @param system the name of the system
+     * @param benchmark the name of the benchmark
+     * @param count the row count of the run
+     * @param kind the kind of the file, such as {@code metrics.tsv}
+     * @return {@code outDir/SYSTEM__BENCHMARK.SCOPE.KIND}
+     */
     private Path file(String system, String benchmark, int count, String kind) {
         return outDir.resolve(system + "__" + benchmark + "." + scopeName(count) + "." + kind);
     }
 
+    /**
+     * Runs an operation of this module and turns its failure into an exception.
+     *
+     * @param operation the operation
+     * @param args the arguments of the operation
+     * @throws IOException if the operation ends with a status other than 0 or throws
+     */
     private static void run(Operation operation, String... args) throws IOException {
         try {
             int status = operation.run(args);
@@ -215,15 +264,32 @@ public final class EngineEvaluation {
         }
     }
 
-    /** The scope name of a row count: {@code full} for 0, else {@code sampleN}. */
+    /**
+     * Returns the scope name of a row count.
+     *
+     * @param count the number of rows, 0 for all rows
+     * @return {@code full} for 0, else {@code sampleN}
+     */
     static String scope(int count) {
         return count == 0 ? "full" : "sample" + count;
     }
 
+    /**
+     * Returns the scope name used in the file names of this evaluation.
+     *
+     * @param count the number of rows, 0 for all rows
+     * @return {@code bandN} when the rows are chosen per band, else {@link #scope(int)}
+     */
     private String scopeName(int count) {
         return perBand > 0 ? "band" + perBand : scope(count);
     }
 
+    /**
+     * Returns the arguments of {@link EngineRequestsOp} that choose the rows.
+     *
+     * @param count the number of rows, ignored when the rows are chosen per band
+     * @return {@code --per-band N} or {@code --count N}
+     */
     private String[] selection(int count) {
         return perBand > 0 ? new String[] {"--per-band", Integer.toString(perBand)}
                 : new String[] {"--count", Integer.toString(count)};
