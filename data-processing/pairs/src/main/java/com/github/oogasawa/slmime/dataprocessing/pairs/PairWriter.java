@@ -32,10 +32,6 @@ import java.util.logging.Logger;
  */
 public class PairWriter {
 
-    /** Makes an empty object that has no file open and no page loaded. */
-    public PairWriter() {
-    }
-
     /** Logger of this class; it receives the results of the checks and the counts of the pairs written. */
     private static final Logger logger = Logger.getLogger(PairWriter.class.getName());
 

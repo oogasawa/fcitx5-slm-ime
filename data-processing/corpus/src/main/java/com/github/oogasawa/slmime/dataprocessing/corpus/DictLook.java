@@ -11,10 +11,6 @@ import java.util.*;
  * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.DictLook dict.tsv 受精 多細胞動物 ...}
  */
 public class DictLook {
-
-    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
-    public DictLook() {
-    }
     /**
      * Prints one line {@code word => dictionary line} for every word given, or {@code (not found)}, and then the number
      * of entries of the dictionary.

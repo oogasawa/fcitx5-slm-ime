@@ -27,10 +27,6 @@ import java.util.regex.*;
  */
 public class WikiTermDict {
 
-    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
-    public WikiTermDict() {
-    }
-
     /** Logger of this class; it receives the counts at the end of a run. */
     private static final Logger LOG = Logger.getLogger(WikiTermDict.class.getName());
 

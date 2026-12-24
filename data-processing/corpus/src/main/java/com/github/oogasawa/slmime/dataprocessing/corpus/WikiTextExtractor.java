@@ -40,10 +40,6 @@ import java.util.stream.StreamSupport;
  */
 public class WikiTextExtractor {
 
-    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
-    public WikiTextExtractor() {
-    }
-
     /** Logger of this class; the tool writes its page, article and paragraph counts to it when it ends. */
     private static final Logger LOG = Logger.getLogger(WikiTextExtractor.class.getName());
 

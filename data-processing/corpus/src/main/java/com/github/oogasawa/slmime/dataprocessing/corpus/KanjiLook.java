@@ -11,10 +11,6 @@ import java.util.*;
  * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.KanjiLook kanjidic2.xml 並立受精}
  */
 public class KanjiLook {
-
-    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
-    public KanjiLook() {
-    }
     /**
      * Prints one line for every character of the arguments after the first, with its on readings, its kun readings and
      * its English meanings, or {@code (not found)}.

@@ -28,10 +28,6 @@ import java.util.logging.Logger;
  */
 public class OcrPages {
 
-    /** Makes an empty object that has no file open and no page loaded. */
-    public OcrPages() {
-    }
-
     /** Logger of this class; it receives the number of pages loaded and each page advanced to. */
     private static final Logger logger = Logger.getLogger(OcrPages.class.getName());
 

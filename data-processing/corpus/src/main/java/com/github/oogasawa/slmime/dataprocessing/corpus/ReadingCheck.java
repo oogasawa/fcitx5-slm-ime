@@ -37,10 +37,6 @@ import java.util.logging.Logger;
  */
 public class ReadingCheck {
 
-    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
-    public ReadingCheck() {
-    }
-
     /** Logger of this class; it receives the usage message and the dictionary sizes. */
     private static final Logger LOG = Logger.getLogger(ReadingCheck.class.getName());
 

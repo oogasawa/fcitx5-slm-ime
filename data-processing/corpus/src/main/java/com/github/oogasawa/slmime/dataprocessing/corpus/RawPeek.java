@@ -9,10 +9,6 @@ import java.io.*;
  * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.RawPeek file.bz2 6000}
  */
 public class RawPeek {
-
-    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
-    public RawPeek() {
-    }
     /**
      * Writes the first characters of the decompressed file to the standard output, without a line break at the end.
      *

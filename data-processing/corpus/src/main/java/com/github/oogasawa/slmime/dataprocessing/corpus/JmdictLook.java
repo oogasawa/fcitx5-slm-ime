@@ -11,10 +11,6 @@ import java.util.*;
  * <p>Usage: {@code java -Djdk.xml.entityExpansionLimit=0 -cp corpus-VERSION-shaded.jar com.github.oogasawa.slmime.dataprocessing.corpus.JmdictLook JMdict_e 並立 受精 ...}
  */
 public class JmdictLook {
-
-    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
-    public JmdictLook() {
-    }
     /**
      * Prints one line {@code headword => readings} for every headword given, the readings of all the entries that
      * have the headword joined by the middle dot, or {@code (not found)}.

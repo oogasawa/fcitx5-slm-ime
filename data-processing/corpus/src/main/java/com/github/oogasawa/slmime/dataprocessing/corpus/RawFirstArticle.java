@@ -11,10 +11,6 @@ import java.io.*;
  * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar -Djdk.xml...=0 com.github.oogasawa.slmime.dataprocessing.corpus.RawFirstArticle dump.bz2 500}
  */
 public class RawFirstArticle {
-
-    /** Makes an instance; it is not needed, because the class only has static methods and a command-line entry. */
-    public RawFirstArticle() {
-    }
     /**
      * Writes the title, the namespace and the first characters of the text of the first article to the standard output
      * as three lines of pseudo-XML, and returns; nothing is written when the dump has no article.
