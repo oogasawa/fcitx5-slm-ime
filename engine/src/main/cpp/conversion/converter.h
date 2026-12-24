@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include <memory>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -91,8 +92,6 @@ public:
     // The model's conversion, with '|' between the bunsetsu.
     std::u32string translate(const std::u32string &input, const std::u32string &context) const;
 private:
-    // The bunsetsu of the model's answer `translated` for `input`, with the characters it left out put back.
-    std::vector<std::u32string> modelSegments(const std::u32string &input, const std::u32string &translated) const;
     // The model's conversion of a reading short enough for one run, with the words of its hints put in
     // (substituteHints); `memory` gets the encoded source, for the scores of the dictionary candidates. The model's
     // answer for the same source (the same hints too) is kept from an earlier request (recent_).
@@ -107,6 +106,16 @@ private:
     std::vector<std::u32string> withAlternatives(const std::u32string &own, const std::u32string &reading,
                                                  const model::Transformer::Memory *memory, size_t wanted);
 };
+
+// The bunsetsu of the model's answer `translated` for `input`, with the characters it left out put back.
+std::vector<std::u32string> modelSegments(const std::u32string &input, const std::u32string &translated);
+
+// The answer of the model for a reading that holds "|", the sign that also divides the bunsetsu of an answer: each
+// stretch between the signs is converted on its own by `translate`, and each typed sign is a bunsetsu of the answer,
+// written as U+001E until modelSegments puts the sign back.
+std::u32string translateKeepingBars(
+    const std::u32string &input, const std::u32string &context,
+    const std::function<std::u32string(const std::u32string &, const std::u32string &)> &translate);
 
 // The model leaves out the last characters of a reading that ends inside a word: asked to convert せいどがよ it
 // answers 精度が. This puts the characters left out back, as they were typed (精度がよ), only when the answer cannot

@@ -110,7 +110,21 @@ static void anthy() {
     check("no candidate keeps a small kana its kanji cut off", noStray && !kisha.empty() && kisha[0] == U"記者");
 }
 
+// A typed "|" is a character of the reading, not a division between bunsetsu
+static void typedBars() {
+    // A model that answers with the reading itself
+    auto same = [](const std::u32string &reading, const std::u32string &) { return reading; };
+    for (const char32_t *reading : {U"あい|うえ", U"|あい", U"あい||", U"|"}) {
+        std::u32string all;
+        for (auto &s : modelSegments(reading, translateKeepingBars(reading, U"", same))) all += s;
+        check("the typed sign stays in the conversion", toU8(all), toU8(reading));
+    }
+    auto segments = modelSegments(U"あい|うえ", translateKeepingBars(U"あい|うえ", U"", same));
+    check("the typed sign keeps its own reading", joined(alignReadings(U"あい|うえ", segments)), "あい|||うえ");
+}
+
 int main() {
+    typedBars();
     readingAligner();
     coveredEnds();
     smallKana();

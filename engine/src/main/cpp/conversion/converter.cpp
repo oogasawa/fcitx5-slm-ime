@@ -121,8 +121,33 @@ std::u32string covered(const std::u32string &reading, const std::u32string &answ
     return answer;
 }
 
-std::vector<std::u32string> Converter::modelSegments(const std::u32string &input,
-                                                     const std::u32string &translated) const {
+std::u32string translateKeepingBars(
+    const std::u32string &input, const std::u32string &context,
+    const std::function<std::u32string(const std::u32string &, const std::u32string &)> &translate) {
+    std::u32string answer;
+    std::u32string before = context;
+    for (size_t start = 0;;) {
+        size_t bar = input.find(U'|', start);
+        std::u32string piece = input.substr(start, bar == std::u32string::npos ? std::u32string::npos : bar - start);
+        if (!piece.empty()) {
+            std::u32string converted = covered(piece, translate(piece, before));
+            answer += (answer.empty() ? U"" : U"|") + converted;
+            for (char32_t c : converted) {
+                if (c != U'|') {
+                    before.push_back(c);
+                }
+            }
+        }
+        if (bar == std::u32string::npos) {
+            return answer;
+        }
+        answer += answer.empty() ? U"\x1e" : U"|\x1e";
+        before.push_back(U'|');
+        start = bar + 1;
+    }
+}
+
+std::vector<std::u32string> modelSegments(const std::u32string &input, const std::u32string &translated) {
     std::u32string answer = covered(input, translated);
     std::vector<std::u32string> segments;
     size_t start = 0;
@@ -130,7 +155,10 @@ std::vector<std::u32string> Converter::modelSegments(const std::u32string &input
         size_t bar = answer.find(U'|', start);
         size_t end = bar == std::u32string::npos ? answer.size() : bar;
         if (end > start) {
-            segments.push_back(answer.substr(start, end - start));
+            std::u32string segment = answer.substr(start, end - start);
+            // A sign the user typed (translateKeepingBars)
+            std::replace(segment.begin(), segment.end(), U'\x1e', U'|');
+            segments.push_back(std::move(segment));
         }
         if (bar == std::u32string::npos) {
             break;
@@ -162,6 +190,11 @@ std::vector<int> Converter::sourceIds(const std::u32string &input, const std::u3
 }
 
 std::u32string Converter::translate(const std::u32string &input, const std::u32string &context) const {
+    if (input.find(U'|') != std::u32string::npos) {
+        return translateKeepingBars(input, context, [this](const std::u32string &piece, const std::u32string &before) {
+            return translate(piece, before);
+        });
+    }
     if (input.size() <= kLongestPiece) {
         return run(input, context);
     }
@@ -258,7 +291,8 @@ std::vector<std::u32string> Converter::segmentCandidates(const std::u32string &i
     // for one run is converted in pieces, and its dictionary candidates are left in the order of the dictionary.
     std::shared_ptr<const model::Transformer::Memory> memory;
     std::u32string translated;
-    if (input.size() <= kLongestPiece) {
+    // A reading with a typed "|" is converted in the stretches between the signs, without one encoding of the whole
+    if (input.size() <= kLongestPiece && input.find(U'|') == std::u32string::npos) {
         translated = run(input, context, &memory);
     } else {
         translated = translate(input, context);
