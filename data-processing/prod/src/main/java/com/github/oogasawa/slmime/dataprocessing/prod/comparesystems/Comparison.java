@@ -41,6 +41,14 @@ public final class Comparison {
         for (int i = 2; i < args.length; i++) {
             models.add(loadHypotheses(args[i]));
         }
+        // two models of one name would share one output slot, and every row would be left out
+        List<String> taken = new ArrayList<>(List.of("Mozc", "Anthy"));
+        for (Hypotheses h : models) {
+            if (taken.contains(h.name())) {
+                throw new IllegalArgumentException("the model name is used twice: " + h.name());
+            }
+            taken.add(h.name());
+        }
 
         record CutRow(String source, String context, String reading, String target) {}
         List<CutRow> rows = new ArrayList<>();
