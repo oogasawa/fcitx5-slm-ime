@@ -73,15 +73,18 @@ candidates chosen before are not recorded: picking another candidate changes tha
 
 ## Models
 
-The model is a package of its own and can be exchanged. Both packages install `model.safetensors` and
-`tokenizer.json` in `/usr/share/slm-ime/model/`; one of them is installed at a time.
+The model is a package of its own and can be exchanged. There are two models, and each comes in two formats:
+`model.pt` (TorchScript) for version 1.5, whose conversion server computes the model with PyTorch, and
+`model.safetensors` for version 2.5, whose engine computes it in C++. A model package installs its weight file and
+`tokenizer.json` in `/usr/share/slm-ime/model/`; one model package is installed at a time.
 
-| Package | Training text | Distribution |
-|---|---|---|
-| `fcitx5-slm-ime-model` | Japanese Wikipedia | the standard model, installed by default |
-| `fcitx5-slm-ime-model-extended` | Japanese Wikipedia and FineWeb-2 | an unofficial, extended model, from GitHub Releases |
+| Model | Training text | Readings written by | Package for 1.5 | Package for 2.5 |
+|---|---|---|---|---|
+| standard, installed by default | Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript` | `fcitx5-slm-ime-model` |
+| extended (unofficial), from GitHub Releases | Japanese Wikipedia and FineWeb-2 | Qwen3.8 | `fcitx5-slm-ime-model-extended-torchscript` | `fcitx5-slm-ime-model-extended` |
 
-A model package has a version of its own, apart from that of the program. See `MODEL_CARD.md`.
+Version 1.5 has Debian packages only. A model package has a version of its own, apart from that of the program. See
+`MODEL_CARD.md`.
 
 ## Accuracy
 
@@ -107,9 +110,10 @@ different character as an error. Loose scoring also accepts another way of writi
 okurigana, kana or kanji, character width, numerals and symbols.
 
 The training set has about 4.8 million examples from the Japanese Wikipedia. The model has about 62.6 million
-parameters. The correct texts are the original sentences. Their readings were written by Gemma 4, a large language
-model that needs GPUs, and the obvious errors were corrected by post-processing. The ideal for this program is the
-accuracy of Gemma 4 with this correction, on a PC without a GPU.
+parameters. The correct texts are the original sentences. The readings of the standard model were written by Gemma 4
+and those of the extended model by Qwen3.8, large language models that need GPUs, and the obvious errors were
+corrected by post-processing. The ideal for this program is the accuracy of such a language model with this
+correction, on a PC without a GPU.
 
 ## Speed
 
@@ -204,16 +208,31 @@ In a source install the engine is still named `llm-ime`, its former name.
 
 ## Make a release
 
-The release packages are made and checked by a program, `ReleaseMain` in `data-processing/plan`. It builds the
-engine from a git tag in a new container of each target (`ReleaseTarget`: Ubuntu 24.04 and Debian 13, each `amd64`
-and `arm64`, and Fedora 44), builds the model and data packages, installs the built files in new containers and types
-a reading into fcitx5, upgrades from the previous release, and swaps the two models. It stops at the first failed step.
+The release packages are made and checked by a program, `ReleaseMain` in `data-processing/plan`. The tag says which
+version it makes: `v2.` is version 2.5 and `v1.` is version 1.5 (the `1.x` branch). It builds the engine from the tag
+in a new container of each target, builds the model and data packages, installs the built files in new containers and
+types a reading into fcitx5, upgrades from the previous release (2.1.0 for 2.5, 1.3.0 for 1.5), and swaps the two
+models. It stops at the first failed step.
+
+The targets of 2.5 are Ubuntu 24.04 and Debian 13, each `amd64` and `arm64`, and Fedora 44. Version 1.5 has the four
+Debian and Ubuntu targets only; its packages also include `slm-ime-server`, and on Debian 13 `amd64` the program also
+checks that an installation of 1.5 moves to 2.5, where the model package changes with the engine.
 
 It runs on a machine with Java 25, git, `kubectl` (the `amd64` containers are pods) and `ssh` to the `arm64` machine,
 whose `docker` needs `sudo`: `SLM_IME_SUDO_PASSWORD_COMMAND` names a command that prints the password. Make the jar
-with `mvn package -pl data-processing/plan -am`. The tag is `v` followed by the version of `debian/changelog` and the
-Fedora spec, with `-` for `~`. The work directory needs `input/hard_words.tsv` and
-`input/{standard,extended}/{model.safetensors,tokenizer.json}`; their checksums are written in the code.
+with `mvn package -pl data-processing/plan -am`, and run it in a checkout of `main` for both versions. The tag is `v`
+followed by the version of `debian/changelog` (and, for 2.5, of the Fedora spec), with `-` for `~`. The work directory
+needs:
+
+- `input/hard_words.tsv`
+- `input/{standard,extended}/tokenizer.json`
+- `input/{standard,extended}/model.safetensors` for 2.5, `input/{standard,extended}/model.pt` for 1.5
+- for 1.5 only, `input/version2.5/` with `fcitx5-slm-ime`, `fcitx5-slm-ime-data` and `fcitx5-slm-ime-model` of 2.5 for
+  Debian 13 `amd64`, taken from `out/` of the build of 2.5, which therefore comes first
+
+The checksums of the input files are written in the code; the build stops while one of them is not written. A build of
+1.5 takes the packaging of the model packages (`packaging/model/*-torchscript`) and the typing program from the `HEAD`
+of the checkout, because the `1.x` branch has neither.
 
 ```bash
 JAR=data-processing/plan/target/plan-2.5.0-SNAPSHOT-shaded.jar
@@ -224,7 +243,7 @@ java -cp $JAR $MAIN publish WORK_DIR         # a draft on GitHub Releases, after
 
 `build` leaves the files to publish and `SHA256SUMS` in `WORK_DIR/out` and writes `WORK_DIR/release-report.tsv`.
 `publish` creates the draft only if the report has every check as succeeded and the files still have the reported
-checksums.
+checksums. The draft of 1.5 is not marked as the latest release.
 
 ## Keys
 
@@ -234,11 +253,13 @@ of every profile" opens a table of the keys of every profile in a browser.
 
 ## Train
 
-The model learns from rows of a reading and the kanji-kana text of that reading. The pairs of a reading and a
-sentence that trained the model of the releases are published at https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data. To make
-pairs from the start, training starts from the Japanese Wikipedia: a large language model (Gemma 4) writes the reading and
-the phrasal unit (bunsetsu) boundaries of its sentences, and the small model is trained to reproduce the original
-sentence from the reading and the text before the cursor. Training has six parts. Each part reads the files that the part
+The model learns from rows of a reading and the kanji-kana text of that reading. The readings of the standard model
+were written by Gemma 4 and those of the extended model by Qwen3.8. Pairs of a reading and a sentence written by
+Gemma 4 are published at https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data. This section makes
+pairs with Gemma 4. To make pairs from the start, training starts from the Japanese Wikipedia: the language model
+writes the reading and the phrasal unit (bunsetsu) boundaries of its sentences, and the small model is trained to
+reproduce the original sentence from the reading and the text before the cursor. Training has six parts. Each part
+reads the files that the part
 before it wrote.
 
 `data-processing/src/main/shell/train_from_scratch.sh` runs all of them, from the download of the corpora to the exported model, with the
@@ -384,9 +405,10 @@ The source code is licensed under the Apache License 2.0 (see `LICENSE`).
 The training data (pairs of a reading and kanji-kana text) and the trained models are licensed under the Creative
 Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0,
 https://creativecommons.org/licenses/by-sa/4.0/). They are made from the text of the Japanese Wikipedia
-(https://ja.wikipedia.org/, CC BY-SA 4.0) and, for `fcitx5-slm-ime-model-extended`, also of the Japanese
+(https://ja.wikipedia.org/, CC BY-SA 4.0) and, for the extended model, also of the Japanese
 part of FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2, ODC-By 1.0). The readings and the phrasal
-unit (bunsetsu) boundaries were made by an LLM (Gemma 4, Apache License 2.0) and checked with KANJIDIC2 and JMdict
+unit (bunsetsu) boundaries were made by an LLM, Gemma 4 (Apache License 2.0) for the standard model and Qwen3.8
+(`Qwen/Qwen3.8-Flash-Next`, Qwen Community License 1.0) for the extended one, and checked with KANJIDIC2 and JMdict
 (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi (SudachiDict, Apache License
 2.0). The table of hard words is made from JMdict (CC BY-SA 4.0) and the Manbyo dictionary of NAIST (CC BY 4.0,
 https://sociocom.naist.jp/manbyou-dic/).
