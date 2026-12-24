@@ -23,6 +23,7 @@ dec_layers, d_ff, max_len and context_chars. The tensors are those of the state 
 """
 
 import json
+import os
 import struct
 import sys
 
@@ -57,11 +58,18 @@ def main() -> None:
     encoded = json.dumps(header).encode("utf-8")
     # Spaces after the JSON so that the data starts at a multiple of ALIGN bytes from the start of the file
     encoded += b" " * ((-(8 + len(encoded))) % ALIGN)
-    with open(output_path, "wb") as out:
-        out.write(struct.pack("<Q", len(encoded)))
-        out.write(encoded)
-        for blob in blobs:
-            out.write(blob)
+    # Written under a temporary name and renamed: a running engine maps the old file, which must not be cut short
+    temporary = f"{output_path}.tmp{os.getpid()}"
+    try:
+        with open(temporary, "wb") as out:
+            out.write(struct.pack("<Q", len(encoded)))
+            out.write(encoded)
+            for blob in blobs:
+                out.write(blob)
+        os.replace(temporary, output_path)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
     print(f"{len(blobs)} tensors, {offset / 1e6:.1f} MB of data, config {config}")
 
 
