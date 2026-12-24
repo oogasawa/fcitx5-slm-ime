@@ -1520,7 +1520,7 @@ private:
                     live = liveConversionOf(answer, keepLast);
                 }
             } catch (const std::exception &) {
-                // nothing is shown when the server does not answer
+                // nothing is shown when the conversion fails
             }
             dispatcher_.schedule([this, ref, hiragana, live = std::move(live)]() mutable {
                 auto *ic = ref.get();

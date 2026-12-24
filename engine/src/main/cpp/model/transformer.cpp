@@ -29,7 +29,7 @@ using ConstRow = Eigen::Map<const Eigen::RowVectorXf>;
  *
  * It is the default of {@code nn.LayerNorm} in PyTorch, which transformer.py leaves unchanged in its
  * {@code nn.TransformerEncoderLayer} and {@code nn.TransformerDecoderLayer}; the value must be the same as in
- * training. Chosen by hand; no measurement is recorded.
+ * training.
  */
 constexpr float kLayerNormEps = 1e-5f;
 
@@ -115,7 +115,7 @@ public:
      *
      * @param count the number of parts
      * @param task the work of one part; the calls must not touch the same memory, and {@code task} must outlive this
- *        call
+     *        call
      * @throws std::exception the first exception that a part threw, on whichever thread, after the other parts have
      *         ended (the others are dropped)
      */
