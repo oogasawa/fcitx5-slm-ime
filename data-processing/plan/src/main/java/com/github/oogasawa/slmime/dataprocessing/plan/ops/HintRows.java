@@ -306,8 +306,8 @@ public final class HintRows {
     }
 
     /**
-     * Finds the hints of a reading: the words whose reading is a stretch of it, the longest stretches first and from the
-     * left within one length, each word once, until {@code most} are found.
+     * Finds the hints of a reading: the words whose reading is a stretch of it, the longest stretches first and
+     * from the left within one length, each word once, until {@code most} are found.
      *
      * @param reading the typed reading, in code points
      * @param answer  the answer without the {@code |} marks, or null to take every word
@@ -421,7 +421,8 @@ public final class HintRows {
 
     /**
      * Puts the hints in front of a source. With the answer, only the words that it has are used, and for some rows a
-     * wrong one is added. A source that gets no hint, or that would be longer than {@code maxLen}, is returned as it is.
+     * wrong one is added. A source that gets no hint, or that would be longer than {@code maxLen}, is returned as it
+     * is.
      *
      * @param source the source, {@code text-before-the-cursor SEP reading} or the reading only
      * @param answer the answer without the {@code |} marks, or null to take every word

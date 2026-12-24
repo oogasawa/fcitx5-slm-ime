@@ -22,8 +22,9 @@ import java.util.logging.Logger;
  * by {@code docker} over {@code ssh}. Everything the commands print is appended to the log file of the container.
  *
  * <p>{@link ReleaseMain} and {@code FiguresMain} start one container for a run, use it from one thread, and close it
- * in a {@code try} block. A container lives 4 hours (14400 seconds) at most, on the pod by {@code activeDeadlineSeconds}
- * and on the docker machine by its {@code sleep}; the 4 hours are chosen by hand, no measurement is recorded.
+ * in a {@code try} block. A container lives 4 hours (14400 seconds) at most, on the pod by
+ * {@code activeDeadlineSeconds} and on the docker machine by its {@code sleep}; the 4 hours are chosen by hand, no
+ * measurement is recorded.
  * The time limits of the commands (15 minutes to start, 1 hour to copy or run a script, 5 minutes to delete) and the
  * CPU and memory of the container (pod: 2 to 4 CPUs and 4 to 8 GiB; docker: 4 CPUs and 6 GB) are chosen by hand as
  * well; no measurement is recorded.</p>
