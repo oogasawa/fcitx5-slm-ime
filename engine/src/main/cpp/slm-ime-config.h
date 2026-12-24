@@ -135,6 +135,23 @@ inline bool configHasKeysOf(const SlmImeConfig &config, KeyProfile profile) {
     return true;
 }
 
+// The keys each operation has for the engine, in the order of actionInfos(), as the names fcitx5 gives the keys: the
+// keys of the named profile, which the engine puts in place of those of the file, or for Custom those of the file.
+inline std::vector<std::vector<std::string>> keysInEffect(const SlmImeConfig &config) {
+    const KeyProfile profile = *config.profile;
+    std::vector<std::vector<std::string>> inEffect;
+    for (size_t i = 0; i < actionInfos().size(); i++) {
+        std::vector<std::string> keys;
+        const fcitx::KeyList used =
+            profile == KeyProfile::Custom ? configKeys(config, i) : keyList(profileKeys(actionInfos()[i], profile));
+        for (const auto &key : used) {
+            keys.push_back(key.toString());
+        }
+        inEffect.push_back(keys);
+    }
+    return inEffect;
+}
+
 // Puts the keys of `profile` into every operation.
 inline void configTakeKeysOf(SlmImeConfig &config, KeyProfile profile) {
     SlmImeKeyGroup<0> typing = *config.typingKeys;
