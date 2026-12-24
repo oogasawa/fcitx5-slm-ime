@@ -40,11 +40,11 @@ public final class ParquetStrings {
     /**
      * Reads the footer of the file.
      *
-     * @param source the Parquet file
      * <p>The last 64 KiB of the file are read first, and the footer is cut from them; if the footer is longer, it is
      * read again by its own range. The size 64 KiB is chosen by hand; no measurement is recorded. A smaller size
      * makes a second request for a footer more often.
      *
+     * @param source the Parquet file
      * @throws IOException if the file is not a Parquet file or its footer cannot be read
      */
     public ParquetStrings(RangeSource source) throws IOException {
