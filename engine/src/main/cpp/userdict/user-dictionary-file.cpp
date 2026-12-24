@@ -43,6 +43,19 @@ std::string oneCell(std::string text) {
     std::replace_if(text.begin(), text.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
     return text;
 }
+
+// The file a path stands for: the end of its chain of symbolic links (which need not exist), or the path itself.
+// Throws std::runtime_error when the chain does not end.
+std::filesystem::path linkedFile(std::filesystem::path path) {
+    std::error_code ec;
+    for (int links = 0; links < 40; links++) {
+        if (!std::filesystem::is_symlink(path, ec)) return path;
+        const std::filesystem::path to = std::filesystem::read_symlink(path, ec);
+        if (ec) break;
+        path = to.is_absolute() ? to : path.parent_path() / to;
+    }
+    throw std::runtime_error("cannot follow the link " + path.string());
+}
 }  // namespace
 
 size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen) {
@@ -97,7 +110,9 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
     if (path.has_parent_path() && fs::create_directories(path.parent_path(), ec)) {
         fs::permissions(path.parent_path(), fs::perms::owner_all, ec);
     }
-    std::filesystem::path tmp = path;
+    // A link stays: the file it points to is the one replaced
+    const std::filesystem::path file = linkedFile(path);
+    std::filesystem::path tmp = file;
     tmp += ".tmp" + std::to_string(::getpid());
     {
         std::ofstream out(tmp, std::ios::trunc);
@@ -113,7 +128,7 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
         out.flush();
         if (!out) throw std::runtime_error("cannot write " + tmp.string());
     }
-    std::filesystem::rename(tmp, path, ec);
+    std::filesystem::rename(tmp, file, ec);
     if (ec) {
         std::filesystem::remove(tmp, ec);
         throw std::runtime_error("cannot replace " + path.string());

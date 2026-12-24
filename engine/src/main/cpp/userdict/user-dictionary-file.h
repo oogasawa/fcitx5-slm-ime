@@ -47,7 +47,8 @@ std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path,
 /// pointed to another file with SLM_IME_HINTS.
 std::filesystem::path userDictionaryPath();
 
-/// Writes a table to a temporary file next to `path` and renames it over `path`, so that the engine never reads
+/// Writes a table to a temporary file next to `path` (next to the file it points to when `path` is a symbolic link,
+/// which stays) and renames it over that file, so that the engine never reads
 /// half a file. A TAB or a line end in a cell becomes a space, and the file (and the directory, when made here) is
 /// for the user only. The lines of `others` (what readDictionary left out) come first. Creates the directory. Throws
 /// std::runtime_error on failure.

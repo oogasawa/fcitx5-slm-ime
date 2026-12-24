@@ -38,6 +38,23 @@ int main(int argc, char **argv) {
              "あゆついしょう\t阿諛追従\tyoji\t\n";
     }
 
+    // Saving through a symbolic link replaces the file it points to and keeps the link
+    {
+        fs::path kept = dir / "kept" / "words.tsv";
+        fs::path linked = dir / "linked" / "user_dictionary.tsv";
+        fs::create_directories(kept.parent_path());
+        fs::create_directories(linked.parent_path());
+        std::ofstream(kept) << "こうみゃくそ\t硬脈素\n";
+        fs::create_symlink(fs::path("..") / "kept" / "words.tsv", linked);
+        writeDictionary(linked, {{"りゅうせんけい", "流線型", "", ""}});
+        CHECK(fs::is_symlink(linked), "the link stays a link");
+        CHECK(slurp(kept) == "りゅうせんけい\t流線型\n", "the file the link points to is written");
+        // A link whose file is not there yet
+        fs::remove(kept);
+        writeDictionary(linked, {{"こうみゃくそ", "硬脈素", "", ""}});
+        CHECK(fs::is_symlink(linked) && slurp(kept) == "こうみゃくそ\t硬脈素\n", "a missing file is made at the link's end");
+    }
+
     // The file functions
     CHECK(readDictionary(user).empty(), "a missing file is an empty dictionary");
     std::vector<DictionaryEntry> all = readDictionary(hard);
