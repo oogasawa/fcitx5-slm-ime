@@ -23,10 +23,23 @@ import java.util.stream.Stream;
  * exit status is 1; the same happens when every input file is empty.
  */
 public final class SampleByLengthOp implements Operation {
-    /** The names of the six bands of reading length, in band index order. */
+    /**
+     * The names of the six bands of reading length, in band index order.
+     * Chosen by hand; no measurement is recorded.
+     */
     static final String[] BAND_NAMES = {"<20", "20-29", "30-39", "40-49", "50-59", "60+"};
 
-    /** The band index of a row: its reading (first column) without '|', counted in code points. */
+    /** Creates the operation; it keeps no state. */
+    public SampleByLengthOp() {
+    }
+
+    /**
+     * Returns the band of a row, from its reading (the first column, or the whole line when there is no tab) without
+     * the bunsetsu marks, counted in code points.
+     *
+     * @param line a row of a pair file
+     * @return the index into {@link #BAND_NAMES}
+     */
     static int band(String line) {
         int tab = line.indexOf('\t');
         String reading = (tab < 0 ? line : line.substring(0, tab)).replace("|", "");
@@ -45,6 +58,13 @@ public final class SampleByLengthOp implements Operation {
         return "sample-by-length";
     }
 
+    /**
+     * Runs the operation, printing the report to standard output.
+     *
+     * @param args see {@link #usage()}
+     * @return 0 when the file was written, 1 when nothing was written
+     * @throws IOException when a file cannot be read or written
+     */
     @Override
     public int run(String[] args) throws IOException {
         PrintStream out = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, "UTF-8");
@@ -52,12 +72,18 @@ public final class SampleByLengthOp implements Operation {
     }
 
     /**
-     * Chooses the rows and writes the output file.
+     * Chooses the rows and writes the output file. The shuffle of each band uses one {@link Random} seeded with
+     * {@code --seed} (default 20261216), so the same input and seed give the same rows.
+     * Chosen by hand; no measurement is recorded.
+     * The default of {@code --min-rows} is 0.
      *
      * @param args   see {@link #usage()}
      * @param report receives the table of the shares per band and the final line
-     * @return 0 when the file was written, 1 when fewer rows than {@code --min-rows} could be chosen
-     * @throws IOException when a file cannot be read or written
+     * @return 0 when the file was written, 1 when fewer rows than {@code --min-rows} could be chosen or every input
+     *         file is empty
+     * @throws IOException              when a file cannot be read or written
+     * @throws IllegalArgumentException when there are not three file arguments, the reference has no rows or the input
+     *                                  directory has no {@code *_pairs.tsv}
      */
     public int run(String[] args, PrintStream report) throws IOException {
         List<String> positional = new ArrayList<>();

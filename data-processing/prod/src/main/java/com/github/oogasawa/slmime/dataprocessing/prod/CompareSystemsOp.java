@@ -24,6 +24,19 @@ import java.util.Arrays;
  * for Mozc including the session reset), so that {@code score-conversions --times} can fill {@code ms_per_row}.
  */
 public final class CompareSystemsOp implements Operation {
+    /** Creates the operation; it keeps no state. */
+    public CompareSystemsOp() {
+    }
+
+    /**
+     * Converts the rows of a TSV file with Anthy ({@code eval/eval_anthy.py}).
+     *
+     * @param rest the arguments after {@code anthy}
+     * @param out  receives the results
+     * @param err  receives the messages
+     * @return the exit status of {@link EvalTsv#evaluate}
+     * @throws IOException when Anthy or a file cannot be used
+     */
     private static int anthy(String[] rest, PrintStream out, PrintStream err) throws IOException {
         EvalTsv.Options o = EvalTsv.parse(rest, false);
         try (Anthy anthy = new Anthy()) {
@@ -31,6 +44,18 @@ public final class CompareSystemsOp implements Operation {
         }
     }
 
+    /**
+     * Converts the rows of a TSV file with a running {@code mozc_server} ({@code eval/eval_mozc.py}). One session is
+     * used and reset after every conversion. Without {@code --socket} the server's socket is searched for, up to 10
+     * seconds.
+     * Chosen by hand; no measurement is recorded.
+     *
+     * @param rest the arguments after {@code mozc}
+     * @param out  receives the results
+     * @param err  receives the messages
+     * @return the exit status of {@link EvalTsv#evaluate}, or 1 when no session can be created
+     * @throws Exception when the server or a file cannot be used
+     */
     private static int mozc(String[] rest, PrintStream out, PrintStream err) throws Exception {
         EvalTsv.Options o = EvalTsv.parse(rest, true);
         String socketPath = o.socket != null ? o.socket : MozcClient.findSocket(10.0);
@@ -52,17 +77,40 @@ public final class CompareSystemsOp implements Operation {
 
     @Override public String name() { return "compare-systems"; }
 
+    /**
+     * Checks that there are enough arguments.
+     *
+     * @param rest the arguments after the sub-command
+     * @param n    the number of arguments that are needed at least
+     * @throws IllegalArgumentException when there are fewer than {@code n}
+     */
     private static void needArgs(String[] rest, int n) {
         if (rest.length < n) {
             throw new IllegalArgumentException("not enough arguments");
         }
     }
 
+    /**
+     * Returns the first 40 characters of a string in single quotes with NUL written as {@code \x00}, as the Python
+     * program prints a socket path (an abstract socket name starts with NUL). The length 40 is that of the Python
+     * program.
+     *
+     * @param s the string
+     * @return the quoted text
+     */
     private static String repr40(String s) {
         String cut = s.substring(0, Math.min(40, s.length())).replace("\0", "\\x00");
         return "'" + cut + "'";
     }
 
+    /**
+     * Runs the sub-command given by the first argument.
+     *
+     * @param args the sub-command followed by its arguments
+     * @return the exit status of the sub-command, or 2 when no or an unknown sub-command is given
+     * @throws IllegalArgumentException when {@code systems} or {@code cut} gets fewer than two arguments
+     * @throws Exception                when a converter or a file cannot be used
+     */
     @Override public int run(String[] args) throws Exception {
         if (args.length == 0) {
             System.err.println("usage: compare-systems " + usage());
@@ -100,7 +148,17 @@ public final class CompareSystemsOp implements Operation {
                 + "anthy <tsv> [--limit N] [--output FILE] [--ms-out FILE]";
     }
 
-    /** compare_systems.py and compare_cut.py: Anthy is loaded first (an import in Python), then Mozc is found. */
+    /**
+     * Runs {@code compare_systems.py} or {@code compare_cut.py}: Anthy is loaded first (an import in Python), then Mozc
+     * is found. Each Mozc conversion uses a session of its own.
+     *
+     * @param rest    the arguments after the sub-command
+     * @param systems true for {@code systems}, false for {@code cut}
+     * @param out     receives the results
+     * @param err     receives the messages
+     * @return the exit status of {@link Comparison}
+     * @throws Exception when a converter or a file cannot be used
+     */
     private static int withEngines(String[] rest, boolean systems, PrintStream out, PrintStream err) throws Exception {
         try (Anthy anthy = new Anthy()) {
             MozcClient mozc = new MozcClient(MozcClient.findSocket(10.0));

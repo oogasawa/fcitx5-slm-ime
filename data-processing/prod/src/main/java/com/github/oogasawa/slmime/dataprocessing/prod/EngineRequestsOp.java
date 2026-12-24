@@ -34,15 +34,31 @@ import java.util.logging.Logger;
  * {@code compare-systems mozc} and {@code compare-systems anthy} operations.
  */
 public final class EngineRequestsOp implements Operation {
-    /** The separator between the context and the reading in a source. */
+    /** The separator between the context and the reading in a source (U+001F). */
     static final char SEP = '\u001f';
 
-    /** The default seed of the per-band choice, the seed of {@code sample-by-length}. */
+    /**
+     * The default seed of the per-band choice, the same as that of {@code sample-by-length}.
+     * Chosen by hand; no measurement is recorded.
+     */
     static final long DEFAULT_SEED = 20261216L;
 
+    /** The logger of this operation. */
     private static final Logger LOG = Logger.getLogger(EngineRequestsOp.class.getName());
 
-    /** The chosen lines, without their line ends. Lines without a tab are skipped. */
+    /** Creates the operation; it keeps no state. */
+    public EngineRequestsOp() {
+    }
+
+    /**
+     * Chooses rows as {@code greedy_check.py} does: after the length filter, every {@code step}-th row with
+     * {@code step = max(1, rows / count)}, the first {@code count} of them. Lines without a tab are skipped.
+     *
+     * @param lines        the lines of the source file, with or without line ends
+     * @param count        the number of rows wanted; 0 means all
+     * @param maxSourceLen the longest source in code points to keep; a negative value means no limit
+     * @return the chosen lines without line ends, in the order of the input
+     */
     static List<String> choose(List<String> lines, int count, long maxSourceLen) {
         List<String> rows = new ArrayList<>();
         for (String raw : lines) {
@@ -69,9 +85,14 @@ public final class EngineRequestsOp implements Operation {
     }
 
     /**
-     * The chosen lines of a per-band choice: up to {@code perBand} rows from each band of reading length from 20 on.
-     * Lines without a tab and lines whose source is longer than {@code maxSourceLen} (when it is not negative) are
-     * skipped. The result keeps the order of the input.
+     * Chooses up to {@code perBand} rows from each band of reading length from 20 code points on, after the same filter
+     * as {@link #choose}. The result keeps the order of the input.
+     *
+     * @param lines        the lines of the source file, with or without line ends
+     * @param perBand      the number of rows wanted per band
+     * @param maxSourceLen the longest source in code points to keep; a negative value means no limit
+     * @param seed         the seed of the shuffle
+     * @return the chosen lines without line ends
      */
     static List<String> choosePerBand(List<String> lines, int perBand, long maxSourceLen, long seed) {
         List<String> rows = choose(lines, 0, maxSourceLen);
@@ -101,7 +122,12 @@ public final class EngineRequestsOp implements Operation {
         return chosen;
     }
 
-    /** The context of a source: the text before the last separator (empty when there is none). */
+    /**
+     * Returns the context of a source: the text before the last separator.
+     *
+     * @param source the source
+     * @return the context, empty when there is no separator
+     */
     static String context(String source) {
         int sep = source.lastIndexOf(SEP);
         return sep < 0 ? "" : source.substring(0, sep);
@@ -112,11 +138,24 @@ public final class EngineRequestsOp implements Operation {
         return "engine-requests";
     }
 
-    /** The reading of a source: the text after the last separator. */
+    /**
+     * Returns the reading of a source: the text after the last separator.
+     *
+     * @param source the source
+     * @return the reading; the whole source when there is no separator
+     */
     public static String reading(String source) {
         return source.substring(source.lastIndexOf(SEP) + 1);
     }
 
+    /**
+     * Makes one line of the request file of {@code conversion-dump}.
+     *
+     * @param mapper the JSON mapper
+     * @param source the source, context and reading
+     * @return the JSON of one {@code /api/segment-convert} request for one candidate
+     * @throws IOException when the request cannot be written as JSON
+     */
     private static String request(ObjectMapper mapper, String source) throws IOException {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("input", reading(source));
@@ -128,6 +167,16 @@ public final class EngineRequestsOp implements Operation {
         return mapper.writeValueAsString(line);
     }
 
+    /**
+     * Chooses the rows and writes the request file, the chosen rows and, with {@code --plain-out}, the plain file. The
+     * default count, 300, is the sample size of {@code greedy_check.py}. When {@code --per-band} is above 0, the count
+     * is ignored.
+     *
+     * @param args see {@link #usage()}
+     * @return 0
+     * @throws IllegalArgumentException when fewer than three arguments are given or an argument is not known
+     * @throws Exception                when a file cannot be read or written
+     */
     @Override
     public int run(String[] args) throws Exception {
         if (args.length < 3) {

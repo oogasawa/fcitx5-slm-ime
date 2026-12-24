@@ -7,7 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Runs {@link EngineEvaluation} from the command line. Three forms:
+ * Runs {@link EngineEvaluation} from the command line: converts a benchmark test file with the engine, Mozc or Anthy
+ * and writes the metrics table. Three forms:
  * <ul>
  * <li>{@code engine --system NAME --weights W --tokenizer T --conversion-dump BIN --benchmark NAME --source FILE
  * --out-dir DIR [--count N | --per-band N] [--max-source-len N] [--shards K]}</li>
@@ -15,14 +16,30 @@ import java.util.List;
  * [--max-source-len N]}</li>
  * <li>{@code combine OUT.tsv TABLE.tsv...} writes the tables one under the other with one header</li>
  * </ul>
- * The count is 300 by default; 0 means all rows. The shards are 8 by default.
+ * The count is 300 by default; 0 means all rows. The default 300 is the sample size of {@code greedy_check.py}, so
+ * that the results can be compared with earlier ones on the same rows. When {@code --per-band} is above 0, the count
+ * is ignored. {@code --max-source-len} is in code points; without it no row is left out for its length.
+ * The shards, the number of {@code conversion-dump} processes that run in parallel, are 8 by default; the measurement
+ * plan for the shared host allowed at most 8 processes.
  */
 public final class EvaluateEngineOp implements Operation {
+    /** Creates the operation; it keeps no state. */
+    public EvaluateEngineOp() {
+    }
+
     @Override
     public String name() {
         return "evaluate-engine";
     }
 
+    /**
+     * Runs one of the three forms.
+     *
+     * @param args the form ({@code engine}, {@code external} or {@code combine}) followed by its arguments
+     * @return 0 on success, 2 when an option has no value
+     * @throws IllegalArgumentException when a required option is missing, or an option or form is not known
+     * @throws Exception                when the evaluation fails
+     */
     @Override
     public int run(String[] args) throws Exception {
         if (args.length < 1) {
@@ -95,10 +112,10 @@ public final class EvaluateEngineOp implements Operation {
     }
 
     /**
-     * Prints the usage and the message on the standard error.
+     * Prints the usage and the message on standard error.
      *
      * @param message what is wrong with the arguments
-     * @return 2
+     * @return 2, the exit status of a usage error
      */
     private int usageError(String message) {
         System.err.println("usage: evaluate-engine " + usage());

@@ -9,10 +9,23 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * FineWeb-2 pages: {@code select} is {@code fineweb/select_pages.py} and {@code chunks} is
- * {@code fineweb/make_chunks.py}.
+ * FineWeb-2 pages: {@code select} is {@code fineweb/select_pages.py} (see {@link SelectPages}) and {@code chunks} is
+ * {@code fineweb/make_chunks.py} (see {@link MakeChunks}).
  */
 public final class SelectPagesOp implements Operation {
+    /** Creates the operation; it keeps no state. */
+    public SelectPagesOp() {
+    }
+
+    /**
+     * Parses the options of {@code chunks} and writes the chunk files, reading the dataset from a local directory when
+     * {@code --local-dir} is given and from Hugging Face otherwise.
+     *
+     * @param args {@code OUT_DIR} and the options of {@link #usage()}, as {@code --name=value} or {@code --name value}
+     * @return 0 on success, 2 (with a message on standard error) when the arguments are wrong
+     * @throws NumberFormatException when a numeric option is not an integer
+     * @throws Exception             when the dataset cannot be read or a chunk cannot be written
+     */
     private static int chunks(String[] args) throws Exception {
         MakeChunks.Config cfg = new MakeChunks.Config();
         String localDir = null;
@@ -74,6 +87,13 @@ public final class SelectPagesOp implements Operation {
         return "select-pages";
     }
 
+    /**
+     * Runs {@code select} or {@code chunks}.
+     *
+     * @param args the sub-command followed by its arguments
+     * @return 0 on success, 2 when no or an unknown sub-command is given, or the arguments of {@code chunks} are wrong
+     * @throws Exception when the sub-command fails
+     */
     @Override
     public int run(String[] args) throws Exception {
         if (args.length == 0) {
@@ -92,6 +112,17 @@ public final class SelectPagesOp implements Operation {
         }
     }
 
+    /**
+     * Selects the pages from the files at the fixed places of {@link #usage()} and writes {@code select_P.json} and
+     * {@code select_pages.tsv} in the current directory. The target, the number of rows that each band of reading
+     * length is expected to have, is 650 by default.
+     * Chosen by hand; no measurement is recorded.
+     *
+     * @param args {@code [TARGET]}
+     * @return 0
+     * @throws NumberFormatException when {@code TARGET} is not an integer
+     * @throws Exception             when a file cannot be read or written
+     */
     private static int select(String[] args) throws Exception {
         int target = args.length > 0 ? Integer.parseInt(args[0]) : 650;
         Path home = Path.of(System.getProperty("user.home"));

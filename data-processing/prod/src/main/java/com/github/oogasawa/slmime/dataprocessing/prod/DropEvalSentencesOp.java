@@ -12,8 +12,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
-/** Java version of {@code prep/drop_eval_sentences.py}. */
+/**
+ * Java version of {@code prep/drop_eval_sentences.py}: removes from the training sentence files every row whose
+ * sentence occurs in the evaluation files, so that the model is not trained on the sentences it is measured with.
+ */
 public final class DropEvalSentencesOp implements Operation {
+    /** The usage text printed when too few arguments are given. */
     private static final String DOC = """
             Drop the evaluation sentences from the training sentence files.
 
@@ -21,7 +25,16 @@ public final class DropEvalSentencesOp implements Operation {
                 drop-eval-sentences EVAL_WIKI_DIR EVAL_FW_DIR INPUT_DIR [INPUT_DIR ...] OUT_DIR
             """;
 
-    /** The chunk name of a file name: the name without {@code .tsv} and without a trailing {@code _pairs}. */
+    /** Creates the operation; it keeps no state. */
+    public DropEvalSentencesOp() {
+    }
+
+    /**
+     * Returns the chunk name of a file name: the name without {@code .tsv} and without a trailing {@code _pairs}.
+     *
+     * @param fileName a name that ends in {@code .tsv}
+     * @return the chunk name
+     */
     static String chunkName(String fileName) {
         String stem = fileName.substring(0, fileName.length() - ".tsv".length());
         if (stem.endsWith("_pairs")) {
@@ -30,6 +43,14 @@ public final class DropEvalSentencesOp implements Operation {
         return stem;
     }
 
+    /**
+     * Counts the rows of a file, without its header line, whose sentence is an evaluation sentence.
+     *
+     * @param path          the file
+     * @param evalSentences the evaluation sentences
+     * @return the number of such rows
+     * @throws IOException when the file cannot be read
+     */
     private static int countEvalRows(Path path, Set<String> evalSentences) throws IOException {
         int n = 0;
         try (PyText.Lines in = PyText.open(path)) {
@@ -50,19 +71,29 @@ public final class DropEvalSentencesOp implements Operation {
         return "drop-eval-sentences";
     }
 
+    /**
+     * Runs the operation on standard output and standard error.
+     *
+     * @param args see {@link #usage()}
+     * @return the status of {@link #run(String[], PrintStream, PrintStream)}
+     * @throws IOException when a file cannot be read or written
+     */
     @Override
     public int run(String[] args) throws IOException {
         return run(args, System.out, System.err);
     }
 
     /**
-     * Copies the training files with the evaluation sentences removed.
+     * Copies the training files with the evaluation sentences removed. Only the {@code .tsv} files whose names start
+     * with {@code wiki_} or {@code fw_} are copied, and a chunk that is in the evaluation directories is left out. A
+     * progress line is printed every 10000 files. A run that stops because an output file exists leaves the files
+     * written before.
      *
      * @param args the arguments of the operation (see {@link #usage()})
      * @param out  receives the progress and summary lines
      * @param err  receives the usage text and the error message
-     * @return 0 when no evaluation sentence is left in the output, 1 when some is, 2 on a usage error or when an
-     *         output file already exists
+     * @return 0 when no evaluation sentence is left in the output, 1 when some is, 2 on a usage error or when an output
+     *         file already exists
      * @throws IOException when a file cannot be read or written
      */
     public static int run(String[] args, PrintStream out, PrintStream err) throws IOException {
@@ -167,7 +198,13 @@ public final class DropEvalSentencesOp implements Operation {
         return col.replace("|", "");
     }
 
-    /** The names of the {@code .tsv} files directly in {@code dir}, in code point order. */
+    /**
+     * Returns the names of the {@code .tsv} files directly in a directory, in code point order.
+     *
+     * @param dir the directory
+     * @return the file names
+     * @throws IOException when the directory cannot be listed
+     */
     static List<String> tsvFiles(Path dir) throws IOException {
         List<String> names = new ArrayList<>();
         try (Stream<Path> s = Files.list(dir)) {

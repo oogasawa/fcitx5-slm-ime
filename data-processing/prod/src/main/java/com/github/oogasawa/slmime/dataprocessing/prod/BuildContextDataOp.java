@@ -6,10 +6,26 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Java version of {@code prep/build_dataset_g.py}. */
+/**
+ * Java version of {@code prep/build_dataset_g.py}: parses the command line and calls {@link ContextDataBuilder}, which
+ * reads the {@code <chunk>_pairs.tsv} files of a directory and writes {@code train.tsv}, {@code valid.tsv} and
+ * {@code test.tsv}. Options are given as {@code --name=value} or {@code --name value}; an option that is absent keeps
+ * the default of {@link ContextDataBuilder.Options}.
+ */
 public final class BuildContextDataOp implements Operation {
+    /** Creates the operation; it keeps no state. */
+    public BuildContextDataOp() {
+    }
+
     @Override public String name() { return "build-context-data"; }
 
+    /**
+     * Runs the operation.
+     *
+     * @param args see {@link #usage()}
+     * @return 0 when the files were written, 2 (with a message on standard error) when the arguments are wrong
+     * @throws Exception when the data cannot be read or written
+     */
     @Override public int run(String[] args) throws Exception {
         ContextDataBuilder.Options o = new ContextDataBuilder.Options();
         List<String> positional = new ArrayList<>();
@@ -78,6 +94,12 @@ public final class BuildContextDataOp implements Operation {
                 + "[--hiragana-source]  (reads <chunk>_pairs.tsv, writes train.tsv valid.tsv test.tsv)";
     }
 
+    /**
+     * Prints the message and then the usage on standard error.
+     *
+     * @param message what is wrong with the arguments
+     * @return 2, the exit status of a usage error
+     */
     private int usageError(String message) {
         System.err.println("build-context-data: error: " + message);
         System.err.println("usage: " + usage());
