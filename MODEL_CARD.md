@@ -12,8 +12,8 @@ text before the cursor, and it runs on a CPU. The conversion server computes it 
 | `fcitx5-slm-ime-model-extended-torchscript` (unofficial, extended) | 1 | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 |
 
 The parameters are the trained weights (the fixed table of position encodings, `pos_enc.pe`, is not counted).
-Both have the same layers, input and output. Both were trained further to copy hints, the words of a dictionary
-(`reading=word`) written in front of the reading.
+Both have the same layers, input and output. Both were trained with hints in part of the training rows: a hint is a word of a
+dictionary (`reading=word`) written in front of the reading, which the model learns to copy.
 
 ## Files
 
@@ -48,10 +48,34 @@ kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Dec
 - `data-processing/src/main/shell/train_from_scratch.sh` (on the `main` branch) makes a model without hints from the raw
   corpora, with readings written by Gemma 4; see the section "Train" of the `README.md` of that branch.
 
-## Accuracy and speed
+## Accuracy
 
-The sections "Accuracy" and "Speed" of the `README.md` of the `main` branch report the model of version 2. The two models
-of this card have not been measured in the same way.
+The share of sentences converted without any error (exact match), with greedy decoding, on benchmark test sentences:
+36,116 from the Japanese Wikipedia and 41,787 from the Japanese part of FineWeb-2. The model is given the reading and
+the text before the cursor. Strict scoring counts every different character as an error. Loose scoring also accepts
+another way of writing the same words (okurigana, kana or kanji, character width, numerals and symbols).
+
+| Model | Hints | Wikipedia, strict | Wikipedia, loose | FineWeb-2, strict | FineWeb-2, loose |
+|---|---|---|---|---|---|
+| standard | none | 80.6 % | 86.2 % | 70.3 % | 84.7 % |
+| standard | yes (1) | 81.9 % | 87.6 % | 71.3 % | 86.0 % |
+| extended | none | 84.1 % | 89.8 % | 81.2 % | 93.2 % |
+| extended | yes (2) | 84.7 % | 90.4 % | 81.5 % | 93.5 % |
+
+The two rows with hints were not measured under the same conditions and cannot be compared with each other.
+
+1. The hint table held only the words of the hint dictionary that occur in the correct texts of the test sentences
+   (11,771 words). This imitates a user who has registered the words that they write; the words were chosen by looking
+   at the correct texts, so the figures are favorable.
+2. The hint table was the dictionary that made the hints of the training data (`hard_words2b_jmed.tsv`), with at most
+   4 hints for one conversion.
+
+The figures were measured with the C++ engine, not with the conversion server of version 1.5. With the standard
+model, the two gave the same conversion on all of 1,000 sentences in each of four sets (Wikipedia and FineWeb-2,
+each with and without hints).
+
+For the speed, see the section "Speed" of the `README.md` of the `main` branch; its times were measured with the model
+of version 2.0.0, not with these models.
 
 ## License and attribution
 
