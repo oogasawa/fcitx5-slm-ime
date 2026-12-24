@@ -6,10 +6,12 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdlib>
+#include <exception>
 #include <functional>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 
 namespace llmime::model {
 
@@ -72,7 +74,8 @@ public:
         return pool;
     }
 
-    // Calls task(i) for i in [0, count), on the workers and on the calling thread, and returns when all are done.
+    // Calls task(i) for i in [0, count), on the workers and on the calling thread, and returns when all are done. An
+    // exception of a part, on whichever thread, is thrown here after the other parts have ended (the first one).
     void run(size_t count, const std::function<void(size_t)> &task) {
         if (count <= 1 || workers_.empty()) {
             for (size_t i = 0; i < count; i++) {
@@ -94,6 +97,11 @@ public:
         std::unique_lock<std::mutex> lock(mutex_);
         done_.wait(lock, [this] { return pending_ == 0; });
         task_ = nullptr;
+        if (error_) {
+            std::exception_ptr error = std::exchange(error_, nullptr);
+            lock.unlock();
+            std::rethrow_exception(error);
+        }
     }
 
     size_t size() const { return workers_.size() + 1; }
@@ -114,6 +122,7 @@ private:
         }
     }
     const std::function<void(size_t)> *task_ = nullptr;
+    std::exception_ptr error_; // of the first part that failed, guarded by mutex_
 
     // Takes the parts one by one until none is left.
     void work() {
@@ -128,8 +137,16 @@ private:
                 i = next_++;
                 task = task_;
             }
-            (*task)(i);
+            std::exception_ptr error;
+            try {
+                (*task)(i);
+            } catch (...) {
+                error = std::current_exception();
+            }
             std::lock_guard<std::mutex> lock(mutex_);
+            if (error && !error_) {
+                error_ = error;
+            }
             if (--pending_ == 0) {
                 done_.notify_one();
             }
