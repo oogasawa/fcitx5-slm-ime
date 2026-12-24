@@ -71,6 +71,11 @@ public final class AddWikiTitle {
         return found >= MIN_SHARE * pieces;
     }
 
+    /** Whether a pair was left out of the training; the other columns of such a row can be broken. */
+    private static boolean isSkipped(String[] columns) {
+        return columns.length == 5 && columns[4].equals("skip");
+    }
+
     /**
      * Runs the tool; the class comment says what the arguments are.
      *
@@ -98,7 +103,10 @@ public final class AddWikiTitle {
         try (BufferedReader in = open(pairs)) {
             String line;
             while ((line = in.readLine()) != null) {
-                wanted.add(chunkOf(columns(line)[3]));
+                String[] c = columns(line);
+                if (!isSkipped(c)) {
+                    wanted.add(chunkOf(c[3]));
+                }
             }
         }
     }
@@ -175,7 +183,7 @@ public final class AddWikiTitle {
             String line;
             while ((line = in.readLine()) != null) {
                 String[] c = columns(line);
-                if (c.length == 5 && c[4].equals("skip")) {
+                if (isSkipped(c)) {
                     skipped++;
                     continue;
                 }

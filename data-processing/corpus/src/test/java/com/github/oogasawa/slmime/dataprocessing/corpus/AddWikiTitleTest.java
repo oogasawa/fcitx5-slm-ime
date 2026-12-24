@@ -41,6 +41,7 @@ class AddWikiTitleTest {
         String out = run("やまの|はなし。\t山の|話。\t2\twiki_0000001.tsv\n"
                 + "さいしょの|ぶん。\t最初の|文。\t1\twiki_0000000.tsv\n"
                 + "すてる。\t最初の文。\t1\twiki_0000000.tsv\tskip\n"
+                + "こわれた|ぎょう。\t壊れた|\t行。\t124\tskip\n"
                 + "ごていじ|ください。\tご提示|ください。\t1\twiki_0000001.tsv\n");
         assertEquals("reading\ttext\ttitle\n"
                 + "やまの|はなし。\t山の|話。\tT201\n"
