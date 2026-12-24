@@ -99,10 +99,15 @@ public class ChunkMaker {
     }
 
     // The workflow's states, in order. False where the workflow ends at its catch-all transition.
+    /** The writer of the pairs of one chunk; a test replaces it with one whose disk is full. */
+    PairWriter newWriter() {
+        return new PairWriter();
+    }
+
     private boolean pairs(Path chunk, Path part) {
         VllmClient llm = new VllmClient(url, model);
         OcrPages pages = new OcrPages();
-        PairWriter writer = new PairWriter();
+        PairWriter writer = newWriter();
         if (!pages.loadFile(chunk.toString()).isSuccess() || !writer.openOutput(part.toString()).isSuccess()) {
             writer.closeOutput();
             return false;
@@ -122,11 +127,12 @@ public class ChunkMaker {
                     return false;
                 }
                 ActionResult readings = llm.toHiragana(segmented.getResult());
-                if (readings.isSuccess()) {
-                    writer.writePairs(readings.getResult());  // step 2 failed: the page is skipped
+                if (readings.isSuccess() && !writer.writePairs(readings.getResult()).isSuccess()) {
+                    return false;  // the pairs could not be written (a full disk): the chunk is not saved
                 }
+                // step 2 failed: the page is skipped
             }
-            return true;
+            return writer.closeOutput().isSuccess();  // the last bytes are written when the file is closed
         } finally {
             writer.closeOutput();
         }
