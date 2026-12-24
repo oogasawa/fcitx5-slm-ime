@@ -31,7 +31,12 @@ public final class BuildContextDataOp implements Operation {
                         }
                         value = args[i];
                     }
-                    int n = Integer.parseInt(value.trim());
+                    int n;
+                    try {
+                        n = Integer.parseInt(value.trim());
+                    } catch (NumberFormatException e) {
+                        return usageError("argument " + key + ": invalid int value: '" + value + "'");
+                    }
                     switch (key) {
                         case "--valid-percent" -> o.validPercent = n;
                         case "--test-percent" -> o.testPercent = n;

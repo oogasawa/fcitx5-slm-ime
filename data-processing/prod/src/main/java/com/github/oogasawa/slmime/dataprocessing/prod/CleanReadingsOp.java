@@ -5,7 +5,6 @@ import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.Segmenter;
 import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.SudachiSegmenter;
 import com.github.oogasawa.slmime.dataprocessing.prod.cleanreadings.ReadingCleaner;
 import java.io.BufferedWriter;
-import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.PrintStream;
 import java.math.BigDecimal;
@@ -13,9 +12,7 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +28,6 @@ import java.util.stream.Stream;
  * {@code PAIRS_DIR OUT_DIR --kanjidic F --jmdict F [--checker DIR] [--workers 8] [--limit 0]}, plus
  * {@code --sudachi-dict system.dic} (the Python takes the dictionary of the sudachidict_full package).
  * {@code --checker} is accepted and ignored (the checker is {@code cleanreadings.Checker}).
- * A rerun keeps the change log of the earlier runs, and logs a chunk cleaned again only once.
  * Differences by design: {@code changes.tsv} is always in the order of the sorted chunk names (the order the Python
  * program gives with {@code --workers 1}); with more workers the Python order is not defined.
  */
@@ -70,20 +66,9 @@ public final class CleanReadingsOp implements Operation {
         Map<Integer, Set<Checker.Reading>> readings = Checker.loadReadings(kanjidic);
         Map<String, Set<String>> words = Checker.loadWords(jmdict);
 
-        // The log of the earlier runs is kept, except for the chunks cleaned now, which are logged again below.
-        // It is written to a temporary file that replaces the log when this run has finished.
-        Set<String> names = new HashSet<>();
-        for (Path in : files) {
-            names.add(in.getFileName().toString());
-        }
-        List<String> kept = keptChanges(changes, names);
-        Path partialLog = changes.resolveSibling(changes.getFileName() + ".tmp");
         Map<String, Long> total = new LinkedHashMap<>();
         try (BufferedWriter log = new BufferedWriter(new OutputStreamWriter(
-                Files.newOutputStream(partialLog), StandardCharsets.UTF_8))) {
-            for (String line : kept) {
-                log.write(line + "\n");
-            }
+                Files.newOutputStream(changes), StandardCharsets.UTF_8))) {
             ThreadLocal<ReadingCleaner> cleaners = ThreadLocal
                     .withInitial(() -> new ReadingCleaner(readings, words, segmenters.get()));
             ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, workers));
@@ -113,7 +98,6 @@ public final class CleanReadingsOp implements Operation {
                 pool.shutdownNow();
             }
         }
-        Files.move(partialLog, changes, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         List<String> pairs = new ArrayList<>();
         for (Map.Entry<String, Long> e : total.entrySet()) {
             pairs.add(e.getKey() + "=" + e.getValue());
@@ -134,31 +118,25 @@ public final class CleanReadingsOp implements Operation {
         return new BigDecimal(value).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
     }
 
-    /**
-     * Reads the lines of an earlier change log, without those of the chunks that are cleaned again.
-     *
-     * @param changes the change log; it may not exist
-     * @param cleaned the names of the chunks that are cleaned now
-     * @return the lines to keep, without line ends
-     * @throws IOException if the log cannot be read
-     */
-    private static List<String> keptChanges(Path changes, Set<String> cleaned) throws IOException {
-        List<String> kept = new ArrayList<>();
-        if (!Files.exists(changes)) {
-            return kept;
-        }
-        for (String line : Files.readAllLines(changes, StandardCharsets.UTF_8)) {
-            int tab = line.indexOf('\t');
-            if (!cleaned.contains(tab < 0 ? line : line.substring(0, tab))) {
-                kept.add(line);
-            }
-        }
-        return kept;
-    }
-
     @Override
     public String name() {
         return "clean-readings";
+    }
+
+    /**
+     * Reads the value of an integer option.
+     *
+     * @param option the name of the option, for the message
+     * @param value  the text given
+     * @return the integer
+     * @throws IllegalArgumentException if {@code value} is not an integer
+     */
+    private static int parseInt(String option, String value) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("argument " + option + ": invalid int value: '" + value + "'", e);
+        }
     }
 
     @Override
@@ -196,8 +174,14 @@ public final class CleanReadingsOp implements Operation {
                 return usageError("the following arguments are required: " + required);
             }
         }
-        int workers = Integer.parseInt(options.getOrDefault("--workers", "8"));
-        int limit = Integer.parseInt(options.getOrDefault("--limit", "0"));
+        int workers;
+        int limit;
+        try {
+            workers = parseInt("--workers", options.getOrDefault("--workers", "8"));
+            limit = parseInt("--limit", options.getOrDefault("--limit", "0"));
+        } catch (IllegalArgumentException e) {
+            return usageError(e.getMessage());
+        }
         Path pairsDir = Path.of(positional.get(0));
         Path outDir = Path.of(positional.get(1));
 
