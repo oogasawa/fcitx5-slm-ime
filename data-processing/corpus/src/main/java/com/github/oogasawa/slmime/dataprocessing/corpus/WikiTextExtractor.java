@@ -104,6 +104,10 @@ public class WikiTextExtractor {
             pages = articles.pages();
         }
         out.flush();
+        // System.out swallows write errors, and so does the PrintStream over it; both keep the flag
+        if (out.checkError() || System.out.checkError()) {
+            throw new IOException("writing the paragraphs failed");
+        }
         LOG.info("pages=" + pages + " articles=" + emitted + " paragraphs=" + paras);
     }
 
