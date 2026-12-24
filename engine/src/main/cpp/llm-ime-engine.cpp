@@ -37,28 +37,54 @@ namespace {
 
 using namespace fcitx;
 using namespace llmime;
+/** The JSON type of the requests and answers of the conversion. */
 using json = nlohmann::json;
 
-// Segment from the /api/segment-convert answer
+/**
+ * One bunsetsu of the conversion shown: its reading, its candidates and which of them is selected.
+ *
+ * It is made from the answer of {@code /api/segment-convert} (or, for the model's conversion of the whole reading, of
+ * {@code /api/convert}) and changed by the keys of the converting mode.
+ */
 struct Segment {
+    /** The hiragana this bunsetsu converts. */
     std::string reading;
+    /** The texts to choose from, in the order of the list; the preedit and the commit need at least one. */
     std::vector<std::string> candidates;
+    /** Index into {@code candidates} of the text shown and committed. */
     int selectedIndex = 0;
+    /**
+     * Whether the model's candidates were asked for (also when that request failed); the candidate list is shown only
+     * then.
+     */
     bool llmFetched = false;
-    // While the candidates of one kanji are shown (SingleKanji): the candidates and the selection to go back to
+    /** Whether {@code candidates} holds the candidates of one kanji (SingleKanji) instead of all of them. */
     bool singleKanji = false;
+    /** While {@code singleKanji}: the candidates to go back to; empty otherwise. */
     std::vector<std::string> allCandidates;
+    /** While {@code singleKanji}: the selection in {@code allCandidates} to go back to. */
     int allSelectedIndex = 0;
 };
 
-// The number of candidates on one page of the candidate list
+/**
+ * The number of candidates on one page of the candidate list. It is 9 because the number keys 1 to 9 choose a candidate
+ * on the page shown; a change also needs the selection keys and the number key loop to change.
+ */
 constexpr int kPageSize = 9;
 
-// Takes the candidates of a bunsetsu from the /api/segment-candidates answer. The text shown for the bunsetsu comes
-// first, so that it stays what it is; then the candidates in the order the model gives them after the text before
-// the bunsetsu, so that the next candidate is the model's best other one; then the candidates it does not have.
-// The candidate list is shown only after this (updateConversionDisplay): the list the user sees is the list the keys
-// act on.
+/**
+ * Puts the candidates of an {@code /api/segment-candidates} answer into a bunsetsu.
+ *
+ * The text shown for the bunsetsu comes first, so that it stays what it is; then the candidates in the order the model
+ * gives them after the text before the bunsetsu, so that the next candidate is the model's best other one; then the
+ * candidates the answer does not have. Duplicates are dropped and the first candidate is selected. The candidate list
+ * is shown only after this ({@link LlmImeEngine#updateConversionDisplay}): the list the user sees is the list the keys
+ * act on.
+ *
+ * @param seg the bunsetsu to change; it is left as it is when the answer has no {@code "candidates"}
+ * @param resp the answer; {@code "candidates"}, when present, is an array of strings
+ * @throws nlohmann::json::exception when an element of {@code "candidates"} is not a string
+ */
 static void takeCandidates(Segment &seg, const nlohmann::json &resp) {
     if (!resp.contains("candidates")) {
         return;
@@ -85,139 +111,245 @@ static void takeCandidates(Segment &seg, const nlohmann::json &resp) {
     seg.selectedIndex = 0;
 }
 
-// A candidate for the candidate list UI
+/** One entry of the candidate list shown by fcitx5, with the bunsetsu and the candidate it stands for. */
 class LlmCandidate : public CandidateWord {
+    /** Index of the bunsetsu the entry belongs to. */
     int segIndex_;
+    /** Index of the entry within the candidates of its bunsetsu. */
     int candIndex_;
 public:
-    // Builds a list entry for candidate `candIndex` of segment `segIndex`, shown as `text`
+    /**
+     * Builds one entry of the candidate list.
+     *
+     * @param text the text the list shows
+     * @param segIndex index of the bunsetsu the entry belongs to
+     * @param candIndex index of the entry within the candidates of that bunsetsu
+     */
     LlmCandidate(Text text, int segIndex, int candIndex)
         : CandidateWord(std::move(text)), segIndex_(segIndex),
           candIndex_(candIndex) {}
-    // Index of this candidate within the candidates of its segment
+    /**
+     * Returns the index of this candidate within the candidates of its bunsetsu.
+     *
+     * @return the index given to the constructor
+     */
     int candIndex() const { return candIndex_; }
 
-    // Index of the segment this candidate belongs to
+    /**
+     * Returns the index of the bunsetsu this candidate belongs to.
+     *
+     * @return the index given to the constructor
+     */
     int segIndex() const { return segIndex_; }
 
-    // Does nothing: the keys of the engine choose the candidate, not the candidate list UI
+    /**
+     * Does nothing: the keys of the engine choose the candidate, not the candidate list UI. A choice made in the list
+     * UI therefore changes nothing.
+     */
     void select(InputContext * /*ic*/) const override {}
 };
 
-// The state of the IME in one input context: the reading, the conversion, the waiting keys and the live conversion
+/**
+ * The state of the IME in one input context: the reading, the conversion, the waiting keys and the live conversion.
+ *
+ * One is made for each input context by the factory of {@link LlmImeEngine}. It is used only on the thread of the
+ * fcitx5 event loop.
+ */
 class LlmImeState : public InputContextProperty {
 public:
-    // The last commit of a conversion, with the conversion as it was just before the commit, so that
-    // Ctrl+Shift+Insert can show it again. It is forgotten at the next key, at a reset and at the next commit.
+    /**
+     * The last commit of a conversion, with the conversion as it was just before the commit, so that the TakeBack key
+     * (Ctrl+Shift+Insert in the profiles) can show it again. It is forgotten at the next key that is not a modifier, at
+     * a reset and at the next commit of a conversion, and on the events of {@link LlmImeEngine#watchCursor}.
+     */
     struct LastCommit {
+        /** Whether there is a commit that can be taken back; the other members mean nothing when it is false. */
         bool valid = false;
+        /** The text that was committed. */
         std::string text;
+        /** The bunsetsu as they were at the commit. */
         std::vector<Segment> segments;
+        /** Index of the bunsetsu that was active. */
         int activeSegment = 0;
+        /** Whether the conversion was the model's conversion of the whole reading. */
         bool llmMode = false;
+        /** The whole reading of the conversion, in hiragana. */
         std::string fullHiragana;
+        /** The text before the cursor that the conversion started with. */
         std::string textBefore;
-        std::string input;  // the letters typed, the reading that Escape goes back to
-        std::chrono::steady_clock::time_point at;  // when it was committed
+        /** The letters typed: the reading that BackToReading goes back to. */
+        std::string input;
+        /** When the text was committed. */
+        std::chrono::steady_clock::time_point at;
     };
-    // Romaji input buffer (user types ASCII, we convert to hiragana)
+    /** The reading as typed: ASCII letters, turned into hiragana when it is shown or converted. */
     fcitx::InputBuffer buffer_{
         fcitx::InputBufferOption::AsciiOnly};
-    // Segments after conversion
+    /** The bunsetsu of the conversion shown; empty while there is none. */
     std::vector<Segment> segments_;
-    // Currently active segment index
+    /** Index into {@code segments_} of the bunsetsu the keys act on. */
     int activeSegment_ = 0;
-    // Whether we are in conversion mode (showing segments)
+    /** Whether a conversion is shown (the converting mode), as opposed to the reading being typed. */
     bool converting_ = false;
-    // Counts the conversions, so that an answer fetched in the background for an earlier one is dropped
+    /** Counts the conversions, so that candidates fetched in the background for an earlier one are dropped. */
     unsigned conversionId_ = 0;
-    // Whether current conversion was initiated by LLM (Ctrl+Enter)
+    /** Whether the conversion shown is the model's conversion of the whole reading (ModelConvert). */
     bool llmMode_ = false;
-    // Full hiragana string (for re-segmentation)
+    /** The whole reading of the conversion in hiragana, for converting it again. */
     std::string fullHiragana_;
-    // Text before the cursor when the conversion started (sent with every request of this conversion)
+    /**
+     * The text before the cursor when the conversion started; it is the context of every request of this conversion.
+     */
     std::string textBefore_;
-    // The text committed in this input context (the last characters). It stands for the text before the cursor
-    // when the application does not tell it, and Ctrl+Shift+Insert takes the last commit back from its end.
+    /**
+     * The text committed in this input context (the last characters). It stands for the text before the cursor when the
+     * application does not tell it, and the take-back removes the last commit from its end.
+     */
     std::string committed_;
+    /** What the TakeBack key would take back. */
     LastCommit lastCommit_;
-    // Live conversion: the conversion of the start of the reading, shown in its place; how long the reading was when
-    // it was last asked for, and what it was; whether an answer is still to come
+    /** Live conversion: the conversion of the start of the reading, shown in place of that start. */
     LiveConversion live_;
+    /** Length of the reading in characters when the live conversion was last asked for; 0 when none. */
     size_t liveAskedAt_ = 0;
+    /** The reading the live conversion was last asked for; empty when none. */
     std::string liveAskedFor_;
+    /** Whether an answer of a live conversion is still to come. */
     bool liveAsking_ = false;
-    // The timer of the pause after the last key (LiveConversionPauseMs), for the reading it was set for; whether it
-    // ran out while another conversion was being asked for, the reading then being asked for when that answer comes
+    /** The timer of the pause after the last key ({@code LiveConversionPauseMs}); null when none is set. */
     std::unique_ptr<fcitx::EventSourceTime> livePause_;
+    /** The reading the pause timer was last considered for, so that a redraw without a key does not set it again. */
     std::string livePauseFor_;
+    /**
+     * Whether the pause ran out while another live conversion was being asked for; the reading is then asked for when
+     * that answer comes.
+     */
     bool livePausePending_ = false;
 
-    // The keys wait here while the model computes an answer one of them needs, and are handled in order when it
-    // comes. The answers of the key being handled, by request.
+    /**
+     * Whether the keys wait for an answer of the model. A key that needs one waits, with the keys typed after it, and
+     * they are handled in order when it comes.
+     */
     bool waiting_ = false;
-    unsigned waitId_ = 0;  // counts the waits, so that an answer for a wait given up (reset) is dropped
+    /** Counts the waits, so that an answer for a wait given up (reset) is dropped. */
+    unsigned waitId_ = 0;
+    /** The keys waiting, the one that needs the answer first. */
     std::deque<Key> queued_;
-    std::set<KeySym> passed_;  // the keys whose press the application got: it gets their release too
+    /** The keys whose press the application got, so that it gets their release too. */
+    std::set<KeySym> passed_;
+    /**
+     * The answers fetched so far for the key being handled, by path and request; an empty value is a failed request.
+     */
     std::map<std::string, std::optional<nlohmann::json>> answers_;
 };
 
-// The input method engine: turns the keys of every input context into a reading, converts it through the
-// in-process conversion and shows the result in the preedit and the candidate list
+/**
+ * The input method engine: turns the keys of every input context into a reading, converts it through the in-process
+ * conversion and shows the result in the preedit and the candidate list.
+ *
+ * fcitx5 calls it on the thread of its event loop. Conversions that take long run on other threads
+ * ({@link LlmImeEngine#runInBackground}), and their results come back to the event loop through the event dispatcher.
+ */
 class LlmImeEngine : public InputMethodEngineV2 {
 public:
-    // A request of the model whose answer is not there yet. Not a std::exception, so that the handlers of failed
-    // requests let it through up to handleOrWait.
+    /**
+     * Thrown for a request of the model whose answer is not there yet. It is not a {@code std::exception}, so that the
+     * handlers of failed requests let it through up to {@link LlmImeEngine#handleOrWait}.
+     */
     struct Waiting {
+        /** The path of the request, such as {@code /api/segment-convert}. */
         std::string path;
+        /** The body of the request. */
         json request;
     };
 
-    // What a key may change before it finds that it needs the model, put back when it waits. The committed text and
-    // the last commit are not in it: they change only after the model has answered.
+    /**
+     * What a key may change before it finds that it needs the model, put back when it waits. The committed text and the
+     * last commit are not in it: they change only after the model has answered.
+     */
     struct Conversion {
+        /** The typed letters of the reading. */
         std::string input;
+        /** The cursor, as an offset into the typed letters. */
         size_t cursor;
+        /** The bunsetsu. */
         std::vector<Segment> segments;
+        /** Index of the active bunsetsu. */
         int activeSegment;
+        /** Whether a conversion is shown. */
         bool converting;
+        /** The number of the conversion. */
         unsigned conversionId;
+        /** Whether it is the model's conversion of the whole reading. */
         bool llmMode;
+        /** The whole reading in hiragana. */
         std::string fullHiragana;
+        /** The text before the cursor that the conversion started with. */
         std::string textBefore;
     };
 private:
 
-    // How many characters before the cursor are read from the application or kept from the commits. The conversion
-    // gives the model the last context_chars of them (in the header of the weights), which is at most this many.
+    /**
+     * How many characters before the cursor are read from the application or kept from the commits. The conversion
+     * gives the model at most the last {@code context_chars} of them, a number stored in the weights; if the weights
+     * name more than this, the model gets only this many. Commit {@code ed65e7a} set it to 100 (the engine read 500
+     * before). Chosen by hand; no measurement is recorded.
+     */
     static constexpr size_t kContextChars = 100;
 
-    // Number of characters of committed text kept for each input context
+    /**
+     * Number of characters of committed text kept for each input context. It equals {@code kContextChars} because the
+     * committed text stands for the text before the cursor, of which no more than that is used.
+     */
     static constexpr size_t kCommittedChars = kContextChars;
 
-    // The configuration file of the engine, relative to the fcitx5 user configuration directory
+    /**
+     * The configuration file of the engine, relative to the fcitx5 user configuration directory. It is {@code conf/}
+     * followed by the addon name, {@code llm-ime}.
+     */
     static constexpr const char *kConfigFile = "conf/llm-ime.conf";
 
-    // The cursor moves a while after a commit, when the application shows the committed text. A later move is the
-    // user's (a click of the mouse), and the take-back would then delete other text.
+    /**
+     * How long after a commit a move of the cursor is still taken for the application showing the committed text. A
+     * later move is the user's (a click of the mouse), and the take-back would then delete other text. A larger value
+     * risks that deletion; a smaller one forgets the commit when a slow application shows it late. Chosen by hand; no
+     * measurement is recorded.
+     */
     static constexpr std::chrono::milliseconds kCommitShown{500};
 
+    /** The fcitx5 instance the engine runs in; not owned. */
     Instance *instance_;
+    /** The configuration as last read or saved. */
     SlmImeConfig config_;
+    /** The keys of every operation, indexed by {@code Action}, taken from {@code config_} by {@code applyKeys}. */
     std::vector<KeyList> keys_;
+    /** The model and the dictionary, in this process. */
     llm_ime::LocalConversion conversion_;
+    /** Makes the {@link LlmImeState} of each input context. */
     FactoryFor<LlmImeState> factory_;
+    /** Brings the results of the other threads back to the event loop. */
     EventDispatcher dispatcher_;
+    /** The handlers of {@code watchCursor}; they stop when this is destroyed. */
     std::vector<std::unique_ptr<HandlerTableEntry<EventHandler>>> eventHandlers_;
-    bool prefetching_ = false;                          // a fetch of candidates runs in the background
-    bool handlingKey_ = false;                          // a key is handled now: ask() does not make the request here
-    TrackableObjectReference<InputContext> prefetchNext_;  // the input context to fetch for when it ends
+    /** Whether a fetch of candidates runs in the background. */
+    bool prefetching_ = false;
+    /** Whether a key is being handled now; {@code ask} then does not make the request on this thread. */
+    bool handlingKey_ = false;
+    /** The input context to fetch candidates for when the running fetch ends; empty when none. */
+    TrackableObjectReference<InputContext> prefetchNext_;
+    /** Guards {@code backgroundRunning_}. */
     std::mutex backgroundMutex_;
+    /** Signalled when {@code backgroundRunning_} becomes 0. */
     std::condition_variable backgroundDone_;
-    int backgroundRunning_ = 0;  // work running on other threads (runInBackground)
+    /** The number of pieces of work running on other threads ({@code runInBackground}). */
+    int backgroundRunning_ = 0;
 public:
-    // Registers the per-input-context state, attaches the event dispatcher, watches the cursor and loads the
-    // configuration
+    /**
+     * Registers the per-input-context state, attaches the event dispatcher, watches the cursor and loads the
+     * configuration. The model starts to be read in the background.
+     *
+     * @param instance the fcitx5 instance; it must outlive the engine
+     */
     LlmImeEngine(Instance *instance)
         : instance_(instance),
           factory_([](InputContext & /*ic*/) {
@@ -230,15 +362,27 @@ public:
         reloadConfig();
     }
 
-    // Waits for the work still running on other threads: it uses the engine.
+    /** Waits for the work still running on other threads, because that work uses the engine. */
     ~LlmImeEngine() override {
         std::unique_lock<std::mutex> lock(backgroundMutex_);
         backgroundDone_.wait(lock, [this] { return backgroundRunning_ == 0; });
     }
 
-    // The answer of the model to a request made while handling a key: the answer already fetched for this key,
-    // or Waiting thrown to fetch it on another thread. A failed request throws std::runtime_error, as post() does.
-    // Outside the handling of a key the request is made here.
+    /**
+     * Returns the answer of the model to a request.
+     *
+     * While a key is handled, the answer is the one already fetched for this key; when there is none, {@code Waiting}
+     * is thrown so that it is fetched on another thread. Outside the handling of a key the request is made here and
+     * blocks.
+     *
+     * @param state the state of the input context that holds the fetched answers
+     * @param path the path of the request, such as {@code /api/convert}
+     * @param request the body of the request
+     * @return the answer
+     * @throws Waiting when a key is being handled and the answer is not there yet
+     * @throws std::runtime_error when the fetched answer is a failed request; outside the handling of a key, whatever
+     *         {@code post} throws
+     */
     json ask(LlmImeState *state, const std::string &path, const json &request) {
         if (!handlingKey_) {
             return conversion_.post(path, request);
@@ -253,15 +397,26 @@ public:
         return *it->second;
     }
 
-    // Takes a copy of the part of the state a key may change, to put it back if the key has to wait
+    /**
+     * Takes a copy of the part of the state a key may change, to put it back if the key has to wait.
+     *
+     * @param state the state to copy from
+     * @return the copy
+     */
     static Conversion conversionOf(LlmImeState *state) {
         return {state->buffer_.userInput(), state->buffer_.cursor(), state->segments_, state->activeSegment_,
                 state->converting_, state->conversionId_, state->llmMode_, state->fullHiragana_,
                 state->textBefore_};
     }
 
-    // Switching to another input method (the trigger key turning the IME off, among others) commits what is shown,
-    // as Enter does, instead of throwing it away; reset then clears the rest
+    /**
+     * Commits what is shown when the user switches to another input method (the trigger key turning the IME off, among
+     * others), as Enter does, instead of throwing it away; {@code reset} then clears the rest. Other reasons of
+     * deactivation commit nothing.
+     *
+     * @param entry the input method being left
+     * @param event the deactivation; its type and its input context are used
+     */
     void deactivate(const InputMethodEntry &entry, InputContextEvent &event) override {
         if (event.type() == EventType::InputContextSwitchInputMethod) {
             auto *ic = event.inputContext();
@@ -274,11 +429,25 @@ public:
         }
         reset(entry, event);
     }
-    // The configuration shown by the configuration tool
+    /**
+     * Returns the configuration shown by the configuration tool.
+     *
+     * @return the configuration of the engine, owned by the engine
+     */
     const Configuration *getConfig() const override { return &config_; }
 
-    // Handles one key: the take-back and commit bookkeeping first, then the key of the converting or of the typing
-    // mode. It may throw Waiting through ask() when it needs an answer that is not there yet.
+    /**
+     * Handles one key: the take-back and commit bookkeeping first, then the key of the converting or of the typing
+     * mode.
+     *
+     * The TakeBack key is always taken from the application, even when there is nothing to take back, because
+     * applications bind keys like it to deletions.
+     *
+     * @param ic the input context the key was typed in
+     * @param state its state
+     * @param event the key; it is filtered when the engine takes it
+     * @throws Waiting when it needs an answer of the model that is not there yet
+     */
     void handleKey(InputContext *ic, LlmImeState *state, KeyEvent &event) {
         // The take-back key (Ctrl+Shift+Insert) right after a commit takes the commit back; any other key forgets the
         // commit.
@@ -311,9 +480,20 @@ public:
         }
     }
 
-    // Handles the key; false when it needs an answer of the model that is not there yet. The conversion is then as it
-    // was before the key, the request runs on another thread, and the key is handled again from the start when the
-    // answer comes (resume), with every answer fetched for it so far. A key that needs two answers waits twice.
+    /**
+     * Handles the key, or makes it wait for the model.
+     *
+     * When the key needs an answer that is not there yet, the state is put back as it was before the key, the request
+     * runs on another thread, and the key is handled again from the start when the answer comes ({@code resume}), with
+     * every answer fetched for it so far. A key that needs two answers waits twice. The caller keeps the key in the
+     * queue.
+     *
+     * @param ic the input context the key was typed in
+     * @param state its state
+     * @param event the key
+     * @return true when the key was handled; false when it now waits
+     * @throws std::exception whatever other than {@code Waiting} the handling of the key lets through
+     */
     bool handleOrWait(InputContext *ic, LlmImeState *state, KeyEvent &event) {
         Conversion before = conversionOf(state);
         handlingKey_ = true;
@@ -357,8 +537,15 @@ public:
             throw;
         }
     }
-    // The model never runs on this thread, which handles the keys of every application: a key that needs an answer
-    // of the model waits for it, and the keys typed meanwhile wait behind it (see handleOrWait).
+    /**
+     * Receives a key from fcitx5.
+     *
+     * The model never runs on this thread, which handles the keys of every application: a key that needs an answer of
+     * the model waits for it, and the keys typed meanwhile wait behind it (see {@code handleOrWait}). A release is
+     * taken from the application while keys wait, unless the application got the press.
+     *
+     * @param event the key event; it is filtered when the engine takes or delays the key
+     */
     void keyEvent(const InputMethodEntry & /*entry*/, KeyEvent &event) override {
         auto *ic = event.inputContext();
         auto *state = ic->propertyFor(&factory_);
@@ -386,9 +573,12 @@ public:
         }
     }
 
-    // The configuration: the key binding profile and the keys of the Custom profile
-    // The list of keys always holds the keys in effect. Read from the file, a profile other than Custom gives its
-    // keys to the list.
+    /**
+     * Reads the configuration file again and marks the user dictionary to be read again before the next conversion.
+     *
+     * The list of keys always holds the keys in effect: read from the file, a profile other than Custom gives its keys
+     * to the list. The user dictionary editor also asks for this through ReloadAddonConfig after saving.
+     */
     void reloadConfig() override {
         readAsIni(config_, kConfigFile);
         if (*config_.profile != KeyProfile::Custom) {
@@ -399,7 +589,12 @@ public:
         conversion_.reloadHints();
     }
 
-    // Gives up the waiting keys, clears the reading and the conversion
+    /**
+     * Gives up the waiting keys and clears the reading and the conversion; nothing is committed. The last commit can no
+     * longer be taken back.
+     *
+     * @param event the event whose input context is reset
+     */
     void reset(const InputMethodEntry & /*entry*/,
                InputContextEvent &event) override {
         auto *ic = event.inputContext();
@@ -413,7 +608,12 @@ public:
         state->lastCommit_.valid = false;
     }
 
-    // Puts back the copy of the state made by conversionOf
+    /**
+     * Puts back the copy of the state made by {@code conversionOf}.
+     *
+     * @param state the state to change
+     * @param c the copy; its contents are moved into the state
+     */
     static void restore(LlmImeState *state, Conversion c) {
         state->buffer_.clear();
         state->buffer_.type(c.input);
@@ -427,8 +627,13 @@ public:
         state->textBefore_ = std::move(c.textBefore);
     }
 
-    // Handles the keys that waited, in order, until one of them waits again. A key the engine does not take goes to
-    // the application, as it would have gone when it was typed.
+    /**
+     * Handles the keys that waited, in order, until one of them waits again. A key the engine does not take goes to the
+     * application, as it would have gone when it was typed.
+     *
+     * @param ic the input context whose answer arrived
+     * @param state its state
+     */
     void resume(InputContext *ic, LlmImeState *state) {
         while (!state->queued_.empty()) {
             Key key = state->queued_.front();
@@ -443,8 +648,12 @@ public:
             }
         }
     }
-    // Saved from the configuration tool: a profile just chosen puts its keys into the list; keys changed by hand
-    // under a profile make it Custom.
+    /**
+     * Takes the configuration saved in the configuration tool, writes it to the file and applies its keys. A profile
+     * just chosen puts its keys into the list; keys changed by hand under a profile make it Custom.
+     *
+     * @param raw the values the tool sends
+     */
     void setConfig(const RawConfig &raw) override {
         KeyProfile before = *config_.profile;
         config_.load(raw, true);
@@ -459,11 +668,15 @@ public:
         safeSaveAsIni(config_, kConfigFile);
         applyKeys();
     }
-    // Puts the keys of `profile` into the list of keys of the configuration
+    /**
+     * Puts the keys of a profile into the list of keys of the configuration.
+     *
+     * @param profile the profile whose keys are taken
+     */
     void takeKeysOf(KeyProfile profile) { configTakeKeysOf(config_, profile); }
 private:
 
-    // The keys of every operation in the chosen profile
+    /** Takes the keys of every operation in the chosen profile from the configuration into {@code keys_}. */
     void applyKeys() {
         keys_.assign(actionInfos().size(), KeyList());
         for (size_t i = 0; i < actionInfos().size(); i++) {
@@ -472,8 +685,15 @@ private:
         }
     }
 
-    // Puts the reading of bunsetsu `idx` in the kind of characters of `kind` among its candidates and selects it.
-    // Pressing F9 or F10 again changes the letters: lower case, upper case, the first letter in upper case.
+    /**
+     * Puts the reading of a bunsetsu in another kind of characters among its candidates and selects it.
+     *
+     * Pressing the key of the letters again changes their case: lower case, upper case, the first letter in upper case.
+     *
+     * @param state the state that holds the conversion
+     * @param idx index of the bunsetsu; an index outside the conversion does nothing
+     * @param kind one of ToHiragana, ToKatakana, ToHalfKatakana, ToWideLatin and ToLatin
+     */
     void applyKind(LlmImeState *state, int idx, Action kind) {
         if (idx < 0 || idx >= (int)state->segments_.size()) return;
         auto &seg = state->segments_[idx];
@@ -519,9 +739,16 @@ private:
         seg.selectedIndex = (int)(at - seg.candidates.begin());
     }
 
-    // Sets the timer of the pause after the last key for the reading `hiragana`, when it is not the one it is set for
-    // already (the preedit is also redrawn when no key was typed: a conversion came). When it runs out
-    // with the reading unchanged, the reading is converted (see wantsPausedConversion).
+    /**
+     * Sets the timer of the pause after the last key for a reading, unless it was already set for that reading (the
+     * preedit is also redrawn when no key was typed: a conversion came). When the timer runs out with the reading
+     * unchanged, the reading is converted. No timer is set when the pause is configured as 0, when the cursor is not at
+     * the end, or when {@code wantsPausedConversion} declines the reading.
+     *
+     * @param ic the input context
+     * @param state its state
+     * @param hiragana the reading as it is now
+     */
     void awaitPause(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
         const int ms = *config_.liveConversionPauseMs;
         if (ms <= 0 || hiragana == state->livePauseFor_) {
@@ -548,7 +775,14 @@ private:
             });
     }
 
-    // Byte offset of the n-th UTF-8 character of s (s.size() if s has fewer characters)
+    /**
+     * Returns the byte offset of a character of a UTF-8 string.
+     *
+     * @param s the string, in UTF-8
+     * @param n the number of characters before the wanted place
+     * @return the offset in bytes of the character with index {@code n}; {@code s.size()} when {@code s} has no more
+     *         than {@code n} characters
+     */
     static size_t byteOffsetOfChar(const std::string &s, size_t n) {
         size_t i = 0;
         while (n > 0 && i < s.size()) {
@@ -559,8 +793,13 @@ private:
         return std::min(i, s.size());
     }
 
-    // Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, remembers the text as
-    // committed, and clears the state
+    /**
+     * Commits the selected candidate of every bunsetsu, keeps the conversion for the take-back, remembers the text as
+     * committed, and clears the state. In a private field nothing is kept.
+     *
+     * @param ic the input context to commit to
+     * @param state its state, holding a conversion
+     */
     void commitConversion(InputContext *ic, LlmImeState *state) {
         std::string result;
         for (auto &seg : state->segments_) {
@@ -580,7 +819,13 @@ private:
         resetState(ic, state);
     }
 
-    // Commits the reading as it is shown (with its live conversion, if any)
+    /**
+     * Commits the reading as it is shown (with its live conversion, if any) and clears the state. It cannot be taken
+     * back.
+     *
+     * @param ic the input context to commit to
+     * @param state its state
+     */
     void commitReading(InputContext *ic, LlmImeState *state) {
         std::string shown = shownReading(state);
         ic->commitString(shown);
@@ -592,9 +837,14 @@ private:
         resetState(ic, state);
     }
 
-    // Fetches the model's candidates for the active bunsetsu through ask(): the answer may be there already, or
-    // Waiting is thrown and the key is handled again when the answer arrives. Called by the keys that need the
-    // list (NextCandidate, PrevCandidate, NextPage, PrevPage, SingleKanji and the number keys).
+    /**
+     * Fetches the model's candidates for the active bunsetsu. It is called by the keys that need the list
+     * (NextCandidate, PrevCandidate, NextPage, PrevPage, SingleKanji and the number keys). When the request fails, the
+     * candidates of the bunsetsu stay as they were and the list is shown with them.
+     *
+     * @param state the state that holds the conversion
+     * @throws Waiting when the answer is not there yet
+     */
     void fetchLlmCandidates(LlmImeState *state) {
         int idx = state->activeSegment_;
         if (idx < 0 || idx >= (int)state->segments_.size()) return;
@@ -616,8 +866,14 @@ private:
         }
     }
 
-    // Get the last `maxChars` characters before the cursor from the input context, so that the conversion can use
-    // what the user has already written
+    /**
+     * Returns the last characters before the cursor as the application tells them, so that the conversion can use what
+     * the user has already written.
+     *
+     * @param ic the input context to ask
+     * @param maxChars the most characters (not bytes) to return
+     * @return the text before the cursor, in UTF-8; empty when the application does not tell the surrounding text
+     */
     std::string getSurroundingContext(InputContext *ic, size_t maxChars = kContextChars) {
         if (ic->capabilityFlags().test(CapabilityFlag::SurroundingText)) {
             auto &st = ic->surroundingText();
@@ -635,8 +891,16 @@ private:
         return "";
     }
 
-    // Handles a key while a conversion is shown: choosing candidates, moving between and resizing bunsetsu,
-    // converting by kind, going back to the reading, and committing
+    /**
+     * Handles a key while a conversion is shown: choosing candidates, moving between and resizing bunsetsu, converting
+     * by kind, going back to the reading, and committing. A letter commits and starts the next reading. Releases are
+     * ignored.
+     *
+     * @param ic the input context
+     * @param state its state, holding a conversion
+     * @param event the key; a key that means nothing here is left unfiltered, for the application
+     * @throws Waiting when the key needs an answer of the model that is not there yet
+     */
     void handleConvertingKey(InputContext *ic, LlmImeState *state,
                              KeyEvent &event) {
         if (event.isRelease()) return;
@@ -824,8 +1088,15 @@ private:
             typeLetter(ic, state, key, event);
         }
     }
-    // Handles a key while the reading is being typed (no conversion shown): starts a conversion, commits or
-    // forgets the reading, moves the cursor in it, or types a letter
+    /**
+     * Handles a key while the reading is being typed (no conversion shown): starts a conversion, commits or forgets the
+     * reading, moves the cursor in it, or types a letter. Releases are ignored.
+     *
+     * @param ic the input context
+     * @param state its state
+     * @param event the key; a key that means nothing here is left unfiltered, for the application
+     * @throws Waiting when the key needs an answer of the model that is not there yet
+     */
     void handleInputKey(InputContext *ic, LlmImeState *state,
                         KeyEvent &event) {
         if (event.isRelease()) return;
@@ -920,26 +1191,47 @@ private:
         typeLetter(ic, state, key, event);
     }
 
-    // Whether the key is one of the keys bound to the action in the chosen profile
+    /**
+     * Returns whether the key is one of the keys bound to an operation in the chosen profile.
+     *
+     * @param key the key pressed
+     * @param action the operation
+     * @return true when the key is bound to the operation
+     */
     bool is(const Key &key, Action action) const {
         size_t i = static_cast<size_t>(action);
         return i < keys_.size() && key.checkKeyList(keys_[i]);
     }
 
-    // A printable ASCII key without modifiers: it goes into the reading
+    /**
+     * Returns whether the key is one that goes into the reading: a printable ASCII key without modifiers.
+     *
+     * @param key the key pressed
+     * @return true for such a key
+     */
     static bool isLetter(const Key &key) {
         if (!key.isSimple() || key.hasModifier()) return false;
         auto ch = Key::keySymToUnicode(key.sym());
         return ch > 0 && ch < 128;
     }
 
-    // A password field, or a field the application marks as sensitive: what is typed there is not kept as the text
-    // before the cursor, and not read from the application.
+    /**
+     * Returns whether the field is a password field or one the application marks as sensitive. What is typed there is
+     * not kept as the text before the cursor, and not read from the application.
+     *
+     * @param ic the input context of the field
+     * @return true for such a field
+     */
     static bool isPrivate(InputContext *ic) {
         return ic->capabilityFlags().testAny(CapabilityFlag::PasswordOrSensitive);
     }
 
-    // Which of F6 to F10 (in the chosen profile) the key is
+    /**
+     * Returns which conversion by kind of characters (F6 to F10 in the Default profile) the key asks for.
+     *
+     * @param key the key pressed
+     * @return the operation in the chosen profile; empty when the key is none of them
+     */
     std::optional<Action> kindAction(const Key &key) const {
         for (Action a : {Action::ToHiragana, Action::ToKatakana, Action::ToHalfKatakana, Action::ToWideLatin,
                          Action::ToLatin}) {
@@ -950,7 +1242,11 @@ private:
         return std::nullopt;
     }
 
-    // Back from the candidates of one kanji to all of them, with the selection there before
+    /**
+     * Goes back from the candidates of one kanji to all of them, with the selection there before.
+     *
+     * @param seg a bunsetsu showing the candidates of one kanji ({@code singleKanji})
+     */
     static void leaveSingleKanji(Segment &seg) {
         seg.candidates = std::move(seg.allCandidates);
         seg.selectedIndex = seg.allSelectedIndex;
@@ -958,19 +1254,32 @@ private:
         seg.singleKanji = false;
     }
 
-    // Whether the candidate list of the active bunsetsu is on the screen. It is shown once the model's candidates
-    // are in it: shown before, it would change under the user when they come (the key would pick another word than
-    // the one the user saw). The model's conversion of the whole reading (llmMode_) has only the model's candidates.
+    /**
+     * Returns whether the candidate list of the active bunsetsu is on the screen.
+     *
+     * It is shown once the model's candidates are in it: shown before, it would change under the user when they come,
+     * and the key would pick another word than the one the user saw. The model's conversion of the whole reading has
+     * only the model's candidates.
+     *
+     * @param state a state holding a conversion
+     * @return true when the list is shown
+     */
     static bool listShown(const LlmImeState *state) {
         return state->llmMode_ || state->segments_[state->activeSegment_].llmFetched;
     }
 
-    // Fetches the candidates of the active bunsetsu in the background, so that the first Space finds them in order.
-    // The answer is taken on the main thread, and only if the conversion and the reading of the bunsetsu are the
-    // same and its candidates were not fetched meanwhile. One fetch runs at a time: fetches asked for while moving
-    // across the bunsetsu would otherwise queue up, and the one the user waits for would come after all of them (0.8 s
-    // behind six). A fetch asked for while one runs is made when it ends, for the bunsetsu active then; the bunsetsu
-    // passed by in between are not fetched.
+    /**
+     * Fetches the candidates of the active bunsetsu in the background, so that the first Space finds them in order.
+     *
+     * The answer is taken on the main thread, and only if the conversion and the reading of the bunsetsu are the same,
+     * no key waits for the model and the candidates were not fetched meanwhile. One fetch runs at a time: fetches asked
+     * for while moving across the bunsetsu would otherwise queue up, and the one the user waits for would come after
+     * all of them (0.8 s behind six). A fetch asked for while one runs is made when it ends, for the bunsetsu active
+     * then; the bunsetsu passed by in between are not fetched.
+     *
+     * @param ic the input context
+     * @param state its state; nothing is done without a conversion or when the candidates are there already
+     */
     void prefetchCandidates(InputContext *ic, LlmImeState *state) {
         int idx = state->activeSegment_;
         if (!state->converting_ || idx < 0 || idx >= (int)state->segments_.size() ||
@@ -1024,11 +1333,20 @@ private:
         });
     }
 
-    // Convert again everything after segment 'idx', in one request. The text before the cursor is what the
-    // conversion started with plus what was chosen up to and including segment 'idx'. After a border was moved
-    // the segments behind it begin where the user put the border, often inside a word, and the model converts
-    // them better as one stretch of reading, which it cuts into bunsetsu itself, than one segment at a time.
-    // False when the request fails or the answer is not of this reading: the segments are then left as they were.
+    /**
+     * Converts again everything after a bunsetsu, in one request.
+     *
+     * The text before the cursor is what the conversion started with plus what was chosen up to and including that
+     * bunsetsu. After a border was moved, the bunsetsu behind it begin where the user put the border, often inside a
+     * word, and the model converts them better as one stretch of reading, which it cuts into bunsetsu itself, than one
+     * at a time.
+     *
+     * @param state the state that holds the conversion
+     * @param idx index of the last bunsetsu to keep
+     * @return true when the bunsetsu after {@code idx} were replaced or there are none; false when the request fails or
+     *         the answer is not of this reading, and the bunsetsu are then left as they were
+     * @throws Waiting when the answer is not there yet
+     */
     bool reconvertRest(LlmImeState *state, int idx) {
         if (idx + 1 >= (int)state->segments_.size()) return true;
         std::string rest;
@@ -1079,7 +1397,15 @@ private:
         }
     }
 
-    // Re-fetch candidates for a segment after its reading changed. False when the request fails or has no candidates.
+    /**
+     * Fetches the candidates of a bunsetsu again after its reading changed, and selects the first.
+     *
+     * @param state the state that holds the conversion
+     * @param segIdx index of the bunsetsu
+     * @return false, leaving the bunsetsu as it was, when the index is outside the conversion, the request fails or the
+     *         answer has no {@code "candidates"}; true otherwise
+     * @throws Waiting when the answer is not there yet
+     */
     bool reconvertSegment(LlmImeState *state, int segIdx) {
         if (segIdx < 0 || segIdx >= (int)state->segments_.size()) return false;
         auto &seg = state->segments_[segIdx];
@@ -1114,7 +1440,13 @@ private:
         }
     }
 
-    // Appends the committed text to what is kept as the text before the cursor, except in a private field
+    /**
+     * Appends committed text to what is kept as the text before the cursor, except in a private field.
+     *
+     * @param ic the input context it was committed to
+     * @param state its state
+     * @param text the committed text, in UTF-8
+     */
     static void rememberCommitted(InputContext *ic, LlmImeState *state, const std::string &text) {
         if (isPrivate(ic)) {
             return;
@@ -1122,9 +1454,19 @@ private:
         state->committed_ = appendCommitted(state->committed_, text, kCommittedChars);
     }
 
-    // Asks the server, on another thread, for the conversion of the reading once it is long enough, or when it ends
-    // with a punctuation mark, or when the user has stopped typing (`paused`; see live-conversion.h), one request at a
-    // time; shown when it comes, if the reading still starts with what was asked.
+    /**
+     * Asks for the live conversion of the reading on another thread, when one is due.
+     *
+     * It is due when the reading has grown enough or ends with a punctuation mark, or, with {@code paused}, when the
+     * user has stopped typing (see {@code live-conversion.h}). One request runs at a time. The answer is shown when it
+     * comes, if the reading still starts with what was asked. A reading that ends in a letter still waiting for the
+     * rest of its kana is not asked for, and a failed request shows nothing.
+     *
+     * @param ic the input context
+     * @param state its state
+     * @param hiragana the reading as it is now
+     * @param paused whether the pause timer ran out; while a request runs it is then remembered and made afterwards
+     */
     void requestLiveConversion(InputContext *ic, LlmImeState *state, const std::string &hiragana,
                                bool paused = false) {
         size_t chars = utf8CharCount(hiragana);
@@ -1205,7 +1547,13 @@ private:
         });
     }
 
-    // Clears the reading, the conversion and the live conversion, and empties the input panel
+    /**
+     * Clears the reading, the conversion and the live conversion, and empties the input panel. The committed text, the
+     * last commit and the waiting keys stay.
+     *
+     * @param ic the input context
+     * @param state its state
+     */
     void resetState(InputContext *ic, LlmImeState *state) {
         state->buffer_.clear();
         state->segments_.clear();
@@ -1226,9 +1574,17 @@ private:
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
 
-    // Resize the active segment by moving the boundary by 'delta' characters.
-    // delta > 0: extend active segment (take chars from next segment)
-    // delta < 0: shrink active segment (give chars to next segment)
+    /**
+     * Makes the active bunsetsu longer or shorter by moving its end, then converts it and everything after it again.
+     * When either conversion fails, the bunsetsu are put back as they were.
+     *
+     * @param ic the input context
+     * @param state its state, holding a conversion
+     * @param delta positive takes one character from the next bunsetsu; otherwise one character is given to the next
+     *         bunsetsu. A bunsetsu of one character is not made shorter, and the last one is not made longer. Only one
+     *         character moves, whatever the size of {@code delta}.
+     * @throws Waiting when an answer is not there yet
+     */
     void resizeSegment(InputContext *ic, LlmImeState *state, int delta) {
         int idx = state->activeSegment_;
         if (idx >= (int)state->segments_.size()) return;
@@ -1284,8 +1640,14 @@ private:
         updateConversionDisplay(ic, state);
     }
 
-    // Runs `work` on another thread. The engine counts such work and waits for it when it is destroyed. When the
-    // system gives no more threads, `work` runs here before this returns: the keys wait, but no answer is lost.
+    /**
+     * Runs work on another thread. The engine counts such work and waits for it when it is destroyed.
+     *
+     * When the system gives no more threads, the work runs here before this returns: the keys wait, but no answer is
+     * lost.
+     *
+     * @param work the work; it must not throw
+     */
     void runInBackground(std::function<void()> work) {
         {
             std::lock_guard<std::mutex> lock(backgroundMutex_);
@@ -1306,8 +1668,13 @@ private:
         }
     }
 
-    // What the reading is shown as: with the live conversion of its start when the cursor is at its end (a cursor
-    // inside it edits the kana, which are then shown)
+    /**
+     * Returns what the reading is shown as: with the live conversion of its start when the cursor is at its end (a
+     * cursor inside it edits the kana, which are then shown).
+     *
+     * @param state the state that holds the reading
+     * @return the text to show, in UTF-8
+     */
     std::string shownReading(LlmImeState *state) const {
         std::string hiragana = romajiToHiragana(state->buffer_.userInput());
         if (state->buffer_.cursor() != state->buffer_.userInput().size()) {
@@ -1316,9 +1683,17 @@ private:
         return liveShown(hiragana, state->live_);
     }
 
-    // Every candidate of the dictionary for the reading of a bunsetsu, not only the first ones the list shows: the
-    // kanji of a reading like kou are more than a hundred. The model puts the first of them in order after the text
-    // before the bunsetsu. Without an answer, the candidates the bunsetsu has.
+    /**
+     * Returns every candidate of the dictionary for the reading of a bunsetsu, not only the first ones the list shows:
+     * the kanji of a reading like kou are more than a hundred. The model puts the first of them in order after the text
+     * before the bunsetsu.
+     *
+     * @param state the state that holds the conversion
+     * @param idx index of the bunsetsu; it must be in the conversion
+     * @return the candidates, not yet filtered to single kanji; the candidates the bunsetsu has when the request fails
+     *         or the answer has none
+     * @throws Waiting when the answer is not there yet
+     */
     std::vector<std::string> singleKanjiOf(LlmImeState *state, int idx) {
         auto &seg = state->segments_[idx];
         std::string context = state->textBefore_;
@@ -1337,8 +1712,14 @@ private:
         return seg.candidates;
     }
 
-    // Converts the whole reading into bunsetsu with /api/segment-convert and shows the first candidates. On a
-    // failed request the reading is committed as hiragana; Waiting from ask() passes through.
+    /**
+     * Converts the whole reading into bunsetsu with {@code /api/segment-convert} and shows the first candidates. When
+     * the request fails, the reading is committed as hiragana.
+     *
+     * @param ic the input context
+     * @param state its state
+     * @throws Waiting when the answer is not there yet
+     */
     void startConversion(InputContext *ic, LlmImeState *state) {
         std::string hiragana = romajiToHiragana(state->buffer_.userInput());
         state->fullHiragana_ = hiragana;
@@ -1391,8 +1772,14 @@ private:
         }
     }
 
-    // The whole reading as one bunsetsu in another kind of characters, without asking the model: the conversion
-    // starts with that one candidate, and Space then gives the other candidates of the reading.
+    /**
+     * Starts a conversion with the whole reading as one bunsetsu in another kind of characters, without asking the
+     * model: the conversion starts with that one candidate, and Space then gives the other candidates of the reading.
+     *
+     * @param ic the input context
+     * @param state its state
+     * @param kind the kind of characters, as for {@code applyKind}
+     */
     void startKindConversion(InputContext *ic, LlmImeState *state, Action kind) {
         std::string hiragana = romajiToHiragana(state->buffer_.userInput());
         state->fullHiragana_ = hiragana;
@@ -1411,8 +1798,15 @@ private:
         prefetchCandidates(ic, state);
     }
 
-    // LLM full-sentence conversion: send entire hiragana to /api/convert
-    // and show result as a single segment with the LLM result as first candidate
+    /**
+     * Converts the whole reading with {@code /api/convert} and shows the result as one bunsetsu: the model's
+     * candidates, then the hiragana. When the request fails while no conversion is shown, the conversion in bunsetsu is
+     * started instead; while one is shown, it stays.
+     *
+     * @param ic the input context
+     * @param state its state
+     * @throws Waiting when the answer is not there yet
+     */
     void startLlmConversion(InputContext *ic, LlmImeState *state) {
         std::string hiragana;
         if (state->converting_) {
@@ -1470,9 +1864,18 @@ private:
         }
     }
 
-    // Take the last commit back (Ctrl+Shift+Insert right after it): delete the committed text in the application and
-    // show the conversion again as it was just before the commit. False, and nothing is changed, when the text before
-    // the cursor no longer ends with the commit.
+    /**
+     * Takes the last commit back: deletes the committed text in the application and shows the conversion again as it
+     * was just before the commit.
+     *
+     * An application that tells the surrounding text is asked to delete the characters; one that does not gets one
+     * BackSpace for each character. The commit is forgotten in either case.
+     *
+     * @param ic the input context
+     * @param state its state, with the last commit in {@code lastCommit_}
+     * @return false, with nothing deleted or shown, when the text before the cursor no longer ends with the commit;
+     *         true otherwise
+     */
     bool takeBackLastCommit(InputContext *ic, LlmImeState *state) {
         LlmImeState::LastCommit last = state->lastCommit_;
         state->lastCommit_.valid = false;
@@ -1502,13 +1905,24 @@ private:
         return true;
     }
 
-    // Whether the application tells the text around the cursor
+    /**
+     * Returns whether the application tells the text around the cursor.
+     *
+     * @param ic the input context
+     * @return true when it declares the capability and its surrounding text is valid
+     */
     static bool tellsSurroundingText(InputContext *ic) {
         return ic->capabilityFlags().test(CapabilityFlag::SurroundingText) && ic->surroundingText().isValid();
     }
 
-    // The text before the cursor for a conversion: what the application tells, or, when it tells nothing,
-    // the text committed in this input context
+    /**
+     * Returns the text before the cursor for a conversion: what the application tells, or, when it tells nothing, the
+     * text committed in this input context.
+     *
+     * @param ic the input context
+     * @param state its state
+     * @return the text, in UTF-8; empty in a private field
+     */
     std::string textBeforeCursor(InputContext *ic, LlmImeState *state) {
         if (isPrivate(ic)) {
             return "";
@@ -1516,7 +1930,14 @@ private:
         return tellsSurroundingText(ic) ? getSurroundingContext(ic) : state->committed_;
     }
 
-    // Adds the key to the reading when it is a printable ASCII letter; any other key is left to the application
+    /**
+     * Adds the key to the reading when it is a printable ASCII key; any other key is left to the application.
+     *
+     * @param ic the input context
+     * @param state its state
+     * @param key the key pressed
+     * @param event the event of the key; it is filtered when the key is added
+     */
     void typeLetter(InputContext *ic, LlmImeState *state, const Key &key, KeyEvent &event) {
         if (isLetter(key)) {
             state->buffer_.type(Key::keySymToUnicode(key.sym()));
@@ -1525,8 +1946,13 @@ private:
         }
     }
 
-    // Shows the selected candidate of every bunsetsu as the preedit, the active one highlighted, and the candidate
-    // list of the active bunsetsu when it is on the screen (listShown)
+    /**
+     * Shows the selected candidate of every bunsetsu as the preedit, the active one highlighted, and the candidate list
+     * of the active bunsetsu when it is on the screen ({@code listShown}).
+     *
+     * @param ic the input context
+     * @param state its state, holding a conversion with at least one bunsetsu
+     */
     void updateConversionDisplay(InputContext *ic, LlmImeState *state) {
         auto &panel = ic->inputPanel();
         panel.reset();
@@ -1580,8 +2006,13 @@ private:
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
 
-    // Shows the reading (with its live conversion) as the underlined preedit, asks for the live conversion if due,
-    // and refreshes the input panel
+    /**
+     * Shows the reading (with its live conversion) as the underlined preedit, asks for the live conversion if it is
+     * due, sets the pause timer and refreshes the input panel.
+     *
+     * @param ic the input context
+     * @param state its state
+     */
     void updatePreedit(InputContext *ic, LlmImeState *state) {
         auto &panel = ic->inputPanel();
         panel.reset();
@@ -1616,9 +2047,13 @@ private:
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
 
-    // The last commit is forgotten when the input context loses the focus, and, in an application that does not
-    // tell the text around the cursor (so that the take-back cannot check what it deletes), when the cursor moves
-    // after the commit was shown.
+    /**
+     * Forgets the last commit when an input context loses the focus, and, in an application that does not tell the text
+     * around the cursor (so that the take-back cannot check what it deletes), when the cursor moves after the commit
+     * was shown. At the loss of focus the committed text is forgotten too.
+     *
+     * @param instance the fcitx5 instance whose events are watched
+     */
     void watchCursor(Instance *instance) {
         eventHandlers_.push_back(instance->watchEvent(
             EventType::InputContextFocusOut, EventWatcherPhase::Default, [this](Event &event) {
@@ -1639,10 +2074,15 @@ private:
     }
 };
 
-// The factory fcitx5 uses to create the engine addon
+/** The factory fcitx5 uses to create the engine addon. */
 class LlmImeEngineFactory : public AddonFactory {
 public:
-    // Registers the gettext domain and creates the engine
+    /**
+     * Registers the gettext domain and creates the engine.
+     *
+     * @param manager the addon manager of fcitx5
+     * @return the new engine; the caller owns it
+     */
     AddonInstance *create(AddonManager *manager) override {
         registerDomain(FCITX_GETTEXT_DOMAIN, FCITX_INSTALL_LOCALEDIR);
         return new LlmImeEngine(manager->instance());
