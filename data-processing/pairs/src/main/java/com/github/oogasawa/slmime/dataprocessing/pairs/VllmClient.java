@@ -273,7 +273,8 @@ public class VllmClient {
 
     /**
      * Checks whether a response line is acceptable for the given input line.
-     * Lines with Japanese kanji must have a hiragana reading in the left column.
+     * Lines with Japanese kanji must have a hiragana reading in the left column, and the right column must be the
+     * input line itself (a rewritten line is not accepted); a reply of more than two columns is not accepted either.
      * Purely ASCII/numeric lines are always acceptable.
      */
     private boolean isAcceptable(String inputLine, String responseLine) {
@@ -283,8 +284,17 @@ public class VllmClient {
         if (responseLine.isBlank() || !responseLine.contains("\t")) {
             return false;
         }
-        String[] columns = responseLine.split("\t", 2);
-        return containsHiragana(columns[0]) && BunsetsuCheck.sameBoundaryCount(columns[0], columns[1]);
+        String[] columns = responseLine.split("\t", -1);
+        if (columns.length != 2) {
+            return false; // A third column (or more) is not a pair
+        }
+        return containsHiragana(columns[0]) && BunsetsuCheck.sameBoundaryCount(columns[0], columns[1])
+                && withoutMarks(columns[1]).equals(withoutMarks(inputLine));
+    }
+
+    /** The text without white space and without the phrase boundary marks, to tell whether two lines are the same text. */
+    private static String withoutMarks(String line) {
+        return line.replaceAll("[\\s|]", "");
     }
 
     /**
@@ -334,7 +344,8 @@ public class VllmClient {
                 japaneseIndices.add(i);
                 japaneseLines.add(line);
             } else {
-                // Non-Japanese: pass through as kanji-only pair
+                // Non-Japanese: a kanji-only pair (empty reading), which PairWriter does not write because the line has no tab
+                // left after strip()
                 results[i] = "\t" + line;
             }
         }
@@ -388,7 +399,8 @@ public class VllmClient {
                 return line;
             }
         }
-        // Give up: return input as kanji-only pair (empty hiragana)
+        // Give up: return the input as a kanji-only pair (empty hiragana); PairWriter does not write it because the
+        // line has no tab left after strip(), so the line is dropped
         logger.warning("Giving up on line after " + MAX_LINE_RETRIES + " retries: " + inputLine);
         return "\t" + inputLine;
     }

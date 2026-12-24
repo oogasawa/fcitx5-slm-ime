@@ -81,6 +81,74 @@ class VllmClientTest {
         }
     }
 
+    /** Answers the request that holds all the lines with {@code batchAnswer}, and a request of one line with its pair. */
+    private static String answer(String request, List<String> all, List<String> batchAnswer) {
+        List<String> present = all.stream().filter(request::contains).toList();
+        if (present.size() == all.size()) {
+            return "\"" + String.join("\\n", batchAnswer) + "\"";
+        }
+        return "\"" + String.join("\\n", present.stream().map(l -> "あ|い\\t" + l).toList()) + "\"";
+    }
+
+    @Test
+    void aReplyWhoseRightColumnIsNotTheInputLineIsAskedAgain() throws IOException {
+        String l1 = "今日は|晴れ";
+        String l2 = "明日は|雨";
+        List<String> all = List.of(l1, l2);
+        List<String> requests = new CopyOnWriteArrayList<>();
+        // The batch answer rewrites the second line (same number of boundaries, so only the text differs).
+        HttpServer server = server(requests,
+                request -> answer(request, all, List.of("あ|い\t" + l1, "あ|い\t別の|文")));
+        try {
+            VllmClient client = new VllmClient("http://127.0.0.1:" + server.getAddress().getPort()
+                    + "/v1/chat/completions", "m");
+            ActionResult result = client.toHiragana(l1 + "\n" + l2);
+            assertTrue(result.isSuccess());
+            assertEquals(List.of("あ|い\t" + l1, "あ|い\t" + l2), result.getResult().lines().toList());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void aReplyLineWithTwoTabsIsAskedAgain() throws IOException {
+        String l1 = "今日は|晴れ";
+        String l2 = "明日は|雨";
+        List<String> all = List.of(l1, l2);
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = server(requests,
+                request -> answer(request, all, List.of("あ|い\t" + l1, "あ|い\t" + l2 + "\t余分")));
+        try {
+            VllmClient client = new VllmClient("http://127.0.0.1:" + server.getAddress().getPort()
+                    + "/v1/chat/completions", "m");
+            ActionResult result = client.toHiragana(l1 + "\n" + l2);
+            assertTrue(result.isSuccess());
+            assertEquals(List.of("あ|い\t" + l1, "あ|い\t" + l2), result.getResult().lines().toList());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void anExtraReplyLineDoesNotBreakTheLinesThatMatch() throws IOException {
+        String l1 = "今日は|晴れ";
+        String l2 = "明日は|雨";
+        List<String> all = List.of(l1, l2);
+        List<String> requests = new CopyOnWriteArrayList<>();
+        // The batch answer has a line of its own before the pairs, which shifts both of them.
+        HttpServer server = server(requests,
+                request -> answer(request, all, List.of("あ|い\t前置き|です", "あ|い\t" + l1, "あ|い\t" + l2)));
+        try {
+            VllmClient client = new VllmClient("http://127.0.0.1:" + server.getAddress().getPort()
+                    + "/v1/chat/completions", "m");
+            ActionResult result = client.toHiragana(l1 + "\n" + l2);
+            assertTrue(result.isSuccess());
+            assertEquals(List.of("あ|い\t" + l1, "あ|い\t" + l2), result.getResult().lines().toList());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static HttpServer server(List<String> requests, java.util.function.Function<String, String> content)
             throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

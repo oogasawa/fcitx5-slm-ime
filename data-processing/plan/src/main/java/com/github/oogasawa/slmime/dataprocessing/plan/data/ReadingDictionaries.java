@@ -40,7 +40,7 @@ public record ReadingDictionaries(Path kanjidic, Path jmdict, Path sudachiDict) 
     private static final Logger LOG = Logger.getLogger(ReadingDictionaries.class.getName());
 
     /** Where KANJIDIC2 is downloaded from. */
-    public static final String KANJIDIC_URL = "http://www.edrdg.org/kanjidic/kanjidic2.xml.gz";
+    public static final String KANJIDIC_URL = "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz";
 
     /** The version of SudachiDict full. */
     public static final String SUDACHI_VERSION = "20261015";

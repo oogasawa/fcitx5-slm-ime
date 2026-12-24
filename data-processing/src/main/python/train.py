@@ -400,15 +400,16 @@ def train(args: argparse.Namespace) -> None:
             "args": vars(args),
             "vocab_size": tokenizer.vocab_size,
         }
-        save_replacing(ckpt, last_ckpt_path)
-        # Every epoch is kept, so that a later epoch that converts worse can be gone back from. Only the weights:
-        # last.pt alone is enough to resume, and the optimizer state would double the size.
-        torch.save({k: v for k, v in ckpt.items() if k not in ("optimizer_state", "scheduler_state")},
-                   os.path.join(ckpt_dir, f"epoch_{epoch:02d}.pt"))
-
+        # The order is best.pt, epoch_NN.pt, last.pt: a run that stops in the middle resumes from the last.pt of the
+        # epoch before, runs this epoch again and writes all three again, so no file is left missing or stale.
         if is_best:
             save_replacing(ckpt, os.path.join(ckpt_dir, "best.pt"))
             log(f"  -> Best model saved (val_loss={val_loss:.4f})")
+        # Every epoch is kept, so that a later epoch that converts worse can be gone back from. Only the weights:
+        # last.pt alone is enough to resume, and the optimizer state would double the size.
+        save_replacing({k: v for k, v in ckpt.items() if k not in ("optimizer_state", "scheduler_state")},
+                       os.path.join(ckpt_dir, f"epoch_{epoch:02d}.pt"))
+        save_replacing(ckpt, last_ckpt_path)
 
     if distributed:
         dist.barrier()

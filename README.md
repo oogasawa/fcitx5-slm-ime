@@ -316,7 +316,7 @@ units that differ; it changes nothing.
 ### Clean the readings
 
 ```bash
-curl -O http://www.edrdg.org/kanjidic/kanjidic2.xml.gz
+curl -O https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
 java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.JmdictPairs jmdict_pairs.tsv
 java --enable-native-access=ALL-UNNAMED -jar PROD_JAR clean-readings PAIRS_DIR CLEAN_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv \
         --sudachi-dict SUDACHI_SYSTEM_DIC --workers 12
@@ -370,11 +370,11 @@ runs in bfloat16 by default (`--amp bf16`). On an RTX 4080, one epoch of 5.4 mil
 ### Export the model
 
 ```bash
-python3 data-processing/src/main/python/export_weights.py checkpoints/NAME/epoch_08.pt MODEL_DIR/model.safetensors 100
+python3 data-processing/src/main/python/export_weights.py checkpoints/NAME/best.pt MODEL_DIR/model.safetensors 100
 cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 
-The releases are the weights after the last epoch. The engine computes the model in C++ and does not read a PyTorch
+The releases are made from `best.pt`. The engine computes the model in C++ and does not read a PyTorch
 checkpoint, so the script writes the weights in a
 simple file of its own: a JSON header with the size of the model and the place of every tensor, then the tensors as
 float32. `engine/src/test/cpp/model-check.cpp` compares the C++ computation with PyTorch on cases that

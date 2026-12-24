@@ -15,7 +15,7 @@
 #   WORKERS     how many chunks are sent to the LLM server at a time (default 20)
 #   LLM_BACKGROUND=1  when LLM_URL is a GPU broker (quarkus-gpu-broker) shared with others: the requests are marked
 #               as background work, which the broker serves after interactive requests
-#   WIKI_DUMP   the date of the Wikipedia dump (default latest; the releases used a dump of October 2026)
+#   WIKI_DUMP   the date of the Wikipedia dump (default latest; the releases used the dump of 2026-07-01, jawiki-20260701)
 #   SMOKE=1     a trial run on a few chunks and a tiny model, to check the stages from end to end in an hour
 # Needs: bash, curl, git, Python 3 with data-processing/src/main/python/requirements.txt, a JDK 21 or later (GraalVM
 # CE 25 was used) and Maven, and a GPU for the stage train (it runs on a CPU as well, but the full training would take
@@ -124,7 +124,11 @@ stage_pairs() {
     local background=()
     [ "${LLM_BACKGROUND:-0}" = 1 ] && background=(-Dpairs.background=true)
     java "${background[@]}" -jar "$(pairs_jar)" "$LLM_URL" "$LLM_MODEL" "$WORKERS" "$WORK/chunks/order.txt" \
-        "$P/pairs" > "$P/make_pairs.log" 2>&1
+        "$P/pairs" > "$P/make_pairs.log" 2>&1 || {
+        log "pairs: stopped or some chunks failed, see $P/make_pairs.log; run again to make only the missing chunks," \
+            "or give the stages dicts clean dataset train export as arguments to go on without them"
+        return 1
+    }
     log "pairs: $(ls "$P"/pairs/*_pairs.tsv | wc -l) of $(wc -l < "$WORK/chunks/order.txt") chunks made"
 }
 
@@ -133,7 +137,7 @@ stage_dicts() {
     mkdir -p "$D"
     if [ ! -e "$D/kanjidic2.xml.gz" ]; then
         log "dicts: KANJIDIC2"
-        curl -fsSL -o "$D/kanjidic2.xml.gz" http://www.edrdg.org/kanjidic/kanjidic2.xml.gz
+        curl -fsSL -o "$D/kanjidic2.xml.gz" https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
     fi
     if [ ! -e "$D/jmdict_pairs.tsv" ]; then
         log "dicts: JMdict and JMnedict"
@@ -154,8 +158,12 @@ stage_clean() {
 stage_dataset() {
     [ -e "$WORK/data/train.tsv" ] && return
     log "dataset: the training rows"
-    prod build-context-data "$WORK/clean" "$WORK/data" --context-chars 100 --partial-end-percent 20 \
+    # Built under another name and renamed when complete, so a run that stopped in the middle is not taken as done
+    rm -rf "$WORK/data.partial"
+    prod build-context-data "$WORK/clean" "$WORK/data.partial" --context-chars 100 --partial-end-percent 20 \
         --hiragana-source
+    rm -rf "$WORK/data"
+    mv "$WORK/data.partial" "$WORK/data"
 }
 
 stage_train() {
@@ -163,16 +171,17 @@ stage_train() {
     [ "$SMOKE" = 1 ] && size=(--epochs 1 --batch-size 16 --d-model 64 --nhead 4 --enc-layers 1 --dec-layers 1 --d-ff 128
         --max-len 192 --amp none)
     log "train: ${size[*]}"
-    (cd "$ROOT" && python3 -u "$PY_SRC/train.py" --data-dir "$WORK/data" --run-name from-scratch "${size[@]}")
+    (cd "$ROOT" && python3 -u "$PY_SRC/train.py" --data-dir "$WORK/data" --run-name from-scratch \
+        --checkpoint-dir "$WORK/checkpoints" "${size[@]}")
 }
 
 stage_export() {
-    local M="$WORK/model" last
+    local M="$WORK/model" best
     mkdir -p "$M"
-    # The releases are the weights after the last epoch (epoch 8), not those of the lowest validation loss
-    last=$(ls "$ROOT"/checkpoints/from-scratch/epoch_*.pt | sort | tail -1)
-    log "export: $last"
-    python3 "$PY_SRC/export_weights.py" "$last" "$M/model.safetensors" 100
+    # The weights of the lowest validation loss (best.pt), which the releases are made from as well
+    best="$WORK/checkpoints/from-scratch/best.pt"
+    log "export: $best"
+    python3 "$PY_SRC/export_weights.py" "$best" "$M/model.safetensors" 100
     cp "$WORK/data/tokenizer.json" "$M/tokenizer.json"
     log "export: $M holds model.safetensors and tokenizer.json, the files of /usr/share/slm-ime/model"
 }

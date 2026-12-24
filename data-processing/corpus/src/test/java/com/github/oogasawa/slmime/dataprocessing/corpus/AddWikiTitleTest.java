@@ -49,6 +49,15 @@ class AddWikiTitleTest {
                 + "ごていじ|ください。\tご提示|ください。\t\n", out);
     }
 
+    @Test
+    void theNumberOfParagraphsInAChunkCanBeGiven() throws IOException {
+        Path a = Files.writeString(dir.resolve("articles.tsv"), "T0\t最初の文。\nT1\t次の文。\nT2\t山の話。\n");
+        Path in = Files.writeString(dir.resolve("pairs.tsv"), HEADER + "やまの|はなし。\t山の|話。\t1\twiki_0000001.tsv\n");
+        Path out = dir.resolve("out.tsv");
+        AddWikiTitle.main(new String[] {"--pages-per-chunk", "2", a.toString(), in.toString(), out.toString()});
+        assertEquals("reading\ttext\ttitle\nやまの|はなし。\t山の|話。\tT2\n", Files.readString(out));
+    }
+
     /** Runs the tool on 202 paragraphs, titled T0 to T201, and gives the output. */
     private String run(String pairs) throws IOException {
         StringBuilder articles = new StringBuilder("T0\t最初の 文。\n\nblank\t \n");

@@ -4,6 +4,7 @@
 set -u
 DATA="${DATA:-/data}"; WORKERS="${WORKERS:-20}"
 ORDER="$DATA/order_pod.txt"
+mkdir -p "$DATA/logs"
 [ -e "$ORDER" ] || { echo "missing $ORDER"; exit 1; }
 pids=()
 for i in $(seq 1 "$WORKERS"); do
