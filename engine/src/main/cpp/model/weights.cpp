@@ -17,12 +17,30 @@
 namespace llmime::model {
 
 namespace {
-// No dimension of the model is larger than this; larger numbers in a header are damage.
+/**
+ * The largest size that the header may give for a dimension of a tensor or for a model size (2^24 = 16,777,216).
+ *
+ * No dimension of the model is larger than this; larger numbers in a header are damage. A smaller limit would refuse
+ * a larger model; a larger one lets a damaged header ask for more memory before it is found out. Chosen by hand; no
+ * measurement is recorded.
+ */
 constexpr int kLargestDimension = 1 << 24;
-// The numbers of the file are little-endian, whatever machine wrote it.
+/**
+ * Whether the bytes of every float must be turned: true on a big-endian machine.
+ *
+ * The numbers of the file are little-endian, whatever machine wrote it.
+ */
 constexpr bool kTurnBytes = std::endian::native == std::endian::big;
 
-// The size `value` of the header, which must be positive and not above kLargestDimension; `what` names it.
+/**
+ * Returns a size of the header as an {@code int}.
+ *
+ * @param value the JSON number; it must be positive and not above {@code kLargestDimension}
+ * @param what the name of the size, put in the message of the exception
+ * @return the size
+ * @throws std::runtime_error when the size is not in the range
+ * @throws nlohmann::json::type_error when {@code value} is not a number
+ */
 int dimension(const nlohmann::json &value, const char *what) {
     long long n = value.get<long long>();
     if (n <= 0 || n > kLargestDimension) {
@@ -31,7 +49,15 @@ int dimension(const nlohmann::json &value, const char *what) {
     return static_cast<int>(n);
 }
 
-// A model size of __metadata__, which safetensors keeps as a string.
+/**
+ * Returns a model size of __metadata__, which safetensors keeps as a string.
+ *
+ * @param metadata the {@code __metadata__} object of the header
+ * @param key the name of the size, such as {@code d_model}
+ * @return the size, as {@link dimension} accepts it
+ * @throws std::runtime_error when the key is missing, its value is not a string, or the string is not a whole number
+ *         (a number followed by other characters is refused, a leading space is allowed), or the number is out of range
+ */
 int metadataDimension(const nlohmann::json &metadata, const char *key) {
     if (!metadata.contains(key) || !metadata.at(key).is_string()) {
         throw std::runtime_error(std::string("the weights have no ") + key);
@@ -50,7 +76,12 @@ int metadataDimension(const nlohmann::json &metadata, const char *key) {
     return dimension(nlohmann::json(n), key);
 }
 
-// The 8 bytes at `p` as a little-endian number.
+/**
+ * Returns the 8 bytes at {@code p} as a little-endian number.
+ *
+ * @param p the first of 8 readable bytes; it needs no alignment
+ * @return the number
+ */
 uint64_t littleEndian64(const char *p) {
     const auto *b = reinterpret_cast<const unsigned char *>(p);
     uint64_t n = 0;
@@ -60,7 +91,12 @@ uint64_t littleEndian64(const char *p) {
     return n;
 }
 
-// The floats of a tensor, written little-endian, in the order of this machine.
+/**
+ * Reverses the bytes of every float of a tensor in place, from little-endian to the order of this machine.
+ *
+ * @param data the first float; the memory must be writable and aligned for a 32-bit integer
+ * @param count the number of floats
+ */
 void turnBytes(float *data, size_t count) {
     auto *words = reinterpret_cast<uint32_t *>(data);
     for (size_t i = 0; i < count; i++) {
@@ -71,6 +107,7 @@ void turnBytes(float *data, size_t count) {
 } // namespace
 
 Weights::Weights(const std::string &path) {
+    // read() may throw after it has mapped the file; the destructor does not run for a constructor that throws
     try {
         read(path);
     } catch (...) {
