@@ -11,23 +11,47 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Java version of {@code eval/accuracy_by_length.py}: per system and per band of reading lengths, the mean number of
- * places to correct per sentence and the share of sentences with nothing to correct.
- * Arguments: {@code PER_SENTENCE.tsv [--fold]}. The table goes to standard output (UTF-8, "\n").
+ * Java version of {@code eval/accuracy_by_length.py}: per system and per band of reading lengths (see
+ * {@link ReadingBands}), the mean number of places to correct per sentence and the share of sentences with nothing to
+ * correct.
+ *
+ * <p>Arguments: {@code PER_SENTENCE.tsv [--fold]}. The first line of the file is a header; the columns are a first
+ * column that is not used, the reading, the reference, and one column per system. The table goes to standard output
+ * (UTF-8, lines ended by "\n"). With {@code --fold} the reference and the outputs are folded (NFKC, quotation marks,
+ * commas and full stops) before they are compared.
  */
 public final class AccuracyByLengthOp implements Operation {
-    /** Python {@code format(x, '.Nf')}: the exact binary value rounded half to even. */
+    /**
+     * Formats a number as Python {@code format(x, '.Nf')} does: the exact binary value rounded half to even.
+     *
+     * @param x      the value; it must be finite
+     * @param digits the number of digits after the decimal point
+     * @return the formatted number
+     */
     static String fixed(double x, int digits) {
         return ReadingBands.fixed(x, digits);
     }
 
     @Override public String name() { return "accuracy-by-length"; }
 
-    /** Number of opcodes other than equal (Python: places()). */
+    /**
+     * Counts the opcodes other than {@code equal} between the two texts (Python: {@code places()}).
+     *
+     * @param reference the correct text without bunsetsu marks
+     * @param output    the converted text without bunsetsu marks
+     * @return the number of places to correct
+     */
     static int places(String reference, String output) {
         return ReadingBands.places(reference, output);
     }
 
+    /**
+     * Runs the operation and prints the table to standard output.
+     *
+     * @param args {@code PER_SENTENCE.tsv [--fold]}
+     * @return 0
+     * @throws Exception when the file cannot be read or is malformed
+     */
     @Override
     public int run(String[] args) throws Exception {
         PrintStream out = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), false, "UTF-8");
@@ -40,11 +64,15 @@ public final class AccuracyByLengthOp implements Operation {
     }
 
     /**
-     * Reads the per-sentence table and prints the table by reading length to {@code out}.
+     * Reads the per-sentence table and prints the table by reading length to {@code out}. Each cell holds the mean
+     * number of places, the share of clean sentences in percent and the number of sentences; a band without sentences
+     * shows zeros. Readings under 20 code points are not counted.
      *
-     * @param args {@code PER_SENTENCE.tsv [--fold]}
+     * @param args {@code PER_SENTENCE.tsv [--fold]}; other arguments are ignored
      * @param out  receives the table
-     * @throws IOException when the file cannot be read
+     * @throws IOException              when the file cannot be read
+     * @throws IllegalArgumentException when the file name is missing
+     * @throws IllegalStateException    when a data row has fewer than 3 columns
      */
     public void run(String[] args, PrintStream out) throws IOException {
         // Python: sys.argv[1] raises IndexError when absent

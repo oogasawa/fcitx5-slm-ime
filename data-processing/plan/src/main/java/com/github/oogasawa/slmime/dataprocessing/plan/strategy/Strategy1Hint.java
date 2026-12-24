@@ -31,13 +31,19 @@ public final class Strategy1Hint {
     /** The name of the model of version 4 of strategy 1, trained with dictionary hints. */
     public static final String RUN_NAME = "strategy1-v4";
 
-    /** The shortest reading of a hint, in kana: the limit of the engine of version 4. */
+    /**
+     * The shortest reading of a hint, in kana: the limit of the engine of version 4 ({@code kShortestReading}, 5 since
+     * commit 953e832 of 2026-12-22).
+     */
     public static final int SHORTEST = 5;
 
-    /** The fewest characters of a hinted word: the limit of the engine of version 4. */
+    /** The fewest characters of a hinted word: the limit of the engine of version 4 ({@code kFewestWordChars}). */
     public static final int FEWEST_CHARS = 3;
 
-    /** The most hints in a row: the limit of the engine of version 4. */
+    /**
+     * The most hints in a row: the limit of the engine of version 4 ({@code kMostHints}, 10 since commit 51961b3 of
+     * 2026-12-22).
+     */
     public static final int MOST = 10;
 
     /** The longest source, in characters; the same as the {@code max-len} of {@link TrainingSettings#SHARED}. */
@@ -52,10 +58,16 @@ public final class Strategy1Hint {
     /** The number of threads that make hints; the computer has 16 cores and is used by others. */
     public static final int WORKERS = 8;
 
-    /** The number of parts in which the rows of one step are computed ({@code --accum-steps}). */
+    /**
+     * The number of parts in which the rows of one step are computed ({@code --accum-steps}): the 1,024 rows of a step
+     * in parts of 128 rows, which the GPU of 16 GB takes.
+     */
     public static final int ACCUM_STEPS = 8;
 
-    /** The steps between two writings of {@code last.pt}, from which a stopped run goes on. */
+    /**
+     * The steps between two writings of {@code last.pt}, from which a stopped run goes on.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int SAVE_EVERY_STEPS = 500;
 
     /**
@@ -66,8 +78,10 @@ public final class Strategy1Hint {
     public static final TrainingSettings SETTINGS =
             new TrainingSettings(8, 1024, "0.001", 512, 8, 6, 6, 2048, "0.1", 192, "bf16", 8);
 
+    /** The logger of the hint data and the training of version 4. */
     private static final Logger logger = Logger.getLogger(Strategy1Hint.class.getName());
 
+    /** No instance is made; every member is static. */
     private Strategy1Hint() {
     }
 
@@ -92,6 +106,12 @@ public final class Strategy1Hint {
         return counts;
     }
 
+    /**
+     * Returns the directory of the hint data.
+     *
+     * @param root the root of the files
+     * @return {@code ROOT/strategy1/hint/}
+     */
     private static Path hintDir(Path root) {
         return root.resolve("strategy1").resolve("hint");
     }

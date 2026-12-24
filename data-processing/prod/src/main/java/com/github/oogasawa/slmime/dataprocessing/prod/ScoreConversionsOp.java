@@ -73,12 +73,23 @@ import java.util.logging.Logger;
  * to N rows per band ({@code bandN}); the table does not say which, the file name does.
  */
 public final class ScoreConversionsOp implements Operation {
-    /** The header of the metrics table. */
+    /** The header of the metrics table; the columns are described in the class comment. */
     public static final String HEADER = "system\tbenchmark\tscoring\trows\tchars\tconversion_cer_percent\texact_match_percent"
             + "\tboundary_cer_percent\tms_per_row\tband\terrors_per_sentence\tclean_share_percent";
 
+    /** The logger of this operation. */
     private static final Logger LOG = Logger.getLogger(ScoreConversionsOp.class.getName());
 
+    /**
+     * Appends the line for all rows and one line for each band of reading length.
+     *
+     * @param sb        receives the lines, each ended by a newline
+     * @param system    the value of the {@code system} column
+     * @param benchmark the value of the {@code benchmark} column
+     * @param scoring   {@code strict} or {@code loose}
+     * @param rows      the scored rows
+     * @param boundary  whether the boundary error rate is written
+     */
     private static void appendGroups(StringBuilder sb, String system, String benchmark, String scoring,
             List<Row> rows, boolean boundary) {
         List<List<Row>> groups = new ArrayList<>();
@@ -98,6 +109,18 @@ public final class ScoreConversionsOp implements Operation {
         }
     }
 
+    /**
+     * Makes one line of the table from the rows of one group. A rate whose denominator is 0 is left empty; the time
+     * column is empty when the first row has no time.
+     *
+     * @param system    the value of the {@code system} column
+     * @param benchmark the value of the {@code benchmark} column
+     * @param scoring   {@code strict} or {@code loose}
+     * @param band      the value of the {@code band} column
+     * @param rows      the rows of the group
+     * @param boundary  whether the boundary error rate is written
+     * @return the line, without a newline
+     */
     private static String line(String system, String benchmark, String scoring, String band, List<Row> rows,
             boolean boundary) {
         boolean loose = scoring.equals("loose");
@@ -135,7 +158,13 @@ public final class ScoreConversionsOp implements Operation {
                 exactMatch, boundaryCer, perRow, band, perSentence, cleanShare);
     }
 
-    /** The text with every character but {@code |} replaced by one symbol (greedy_check.py: marks()). */
+    /**
+     * Returns a text with every character but {@code |} replaced by one symbol ({@code marks()} of
+     * {@code greedy_check.py}), so that only the bunsetsu boundaries are compared.
+     *
+     * @param text the text with bunsetsu marks
+     * @return the masked text
+     */
     static String marks(String text) {
         StringBuilder sb = new StringBuilder();
         text.codePoints().forEach(c -> sb.append(c == '|' ? '|' : '.'));
@@ -147,7 +176,16 @@ public final class ScoreConversionsOp implements Operation {
         return "score-conversions";
     }
 
-    /** The output and the time of every answer line of {@code conversion-dump}. */
+    /**
+     * Reads the output and the time of every answer line of {@code conversion-dump}; empty lines are skipped. The
+     * output is the first candidate of every segment joined with {@code |}; a missing time is 0.
+     *
+     * @param path    the answer file
+     * @param outputs receives the outputs
+     * @param times   receives the times in milliseconds
+     * @throws IOException           when the file cannot be read or a line is not JSON
+     * @throws IllegalStateException when an answer has no segments
+     */
     private static void readAnswers(Path path, List<String> outputs, List<Double> times) throws IOException {
         ObjectMapper mapper = new ObjectMapper();
         for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
@@ -168,7 +206,16 @@ public final class ScoreConversionsOp implements Operation {
         }
     }
 
-    /** The outputs of a hypotheses file, checked against the reference rows. */
+    /**
+     * Reads the outputs of a hypotheses file and checks each row against the reference row of the same number.
+     *
+     * @param path    the hypotheses file, in one of the two forms of the class comment
+     * @param refs    the reference rows
+     * @param outputs receives the outputs
+     * @throws IOException           when the file cannot be read
+     * @throws IllegalStateException when a row differs from the reference, has a wrong number of columns, or there are
+     *                               more rows than in the reference
+     */
     private static void readHypotheses(Path path, List<String[]> refs, List<String> outputs) throws IOException {
         List<String> lines = new ArrayList<>();
         for (String raw : PyText.readLines(path)) {
@@ -200,7 +247,13 @@ public final class ScoreConversionsOp implements Operation {
         }
     }
 
-    /** The rows of the reference as {@code {source, target}}. */
+    /**
+     * Reads the rows of the reference; lines without a tab are skipped.
+     *
+     * @param path the reference file
+     * @return the rows as {@code {source, target}}
+     * @throws IOException when the file cannot be read
+     */
     private static List<String[]> readReference(Path path) throws IOException {
         List<String[]> rows = new ArrayList<>();
         for (String raw : PyText.readLines(path)) {
@@ -213,6 +266,16 @@ public final class ScoreConversionsOp implements Operation {
         return rows;
     }
 
+    /**
+     * Scores the output of one system and writes the metrics table, and on request the outputs and the places per row.
+     *
+     * @param args see {@link #usage()}
+     * @return 0
+     * @throws IllegalArgumentException when the arguments are wrong or both or neither of {@code --answers} and
+     *                                  {@code --hypotheses} are given
+     * @throws IllegalStateException    when the files do not have matching rows
+     * @throws Exception                when a file cannot be read or written
+     */
     @Override
     public int run(String[] args) throws Exception {
         String system = null;
@@ -326,7 +389,15 @@ public final class ScoreConversionsOp implements Operation {
         return 0;
     }
 
-    /** The metrics table: the header, the line for all rows, and a line for each band of reading length. */
+    /**
+     * Makes the metrics table: the header, then for each scoring the line for all rows and a line for each band.
+     *
+     * @param system    the value of the {@code system} column
+     * @param benchmark the value of the {@code benchmark} column
+     * @param rows      the scored rows
+     * @param boundary  whether the boundary error rate is written
+     * @return the table, each line ended by a newline
+     */
     static String table(String system, String benchmark, List<Row> rows, boolean boundary) {
         StringBuilder sb = new StringBuilder(HEADER).append('\n');
         for (String scoring : new String[] {"strict", "loose"}) {
@@ -342,6 +413,13 @@ public final class ScoreConversionsOp implements Operation {
                 + "  writes the metrics table";
     }
 
-    /** One scored sentence. {@code ms} is negative when the time is not known. */
+    /**
+     * One scored sentence.
+     *
+     * @param reading the hiragana reading
+     * @param target  the correct conversion with bunsetsu marks
+     * @param output  the output of the system with bunsetsu marks, when it writes them
+     * @param ms      the conversion time in milliseconds; negative when it is not known
+     */
     record Row(String reading, String target, String output, double ms) {}
 }

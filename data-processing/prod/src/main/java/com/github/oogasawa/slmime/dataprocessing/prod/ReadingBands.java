@@ -20,15 +20,23 @@ import java.math.RoundingMode;
  * per sentence) or 1 decimal (shares).
  */
 public final class ReadingBands {
+    /**
+     * The bands of reading length as inclusive ranges of code points, from 20 in steps of ten. The last upper bound,
+     * 1000000000, stands for "no upper limit" (see {@link #label(int)}).
+     * Chosen by hand; no measurement is recorded.
+     */
     private static final long[][] BANDS = {{20, 29}, {30, 39}, {40, 49}, {50, 59}, {60, 1_000_000_000L}};
 
+    /** Prevents instantiation; the class only has static members. */
     private ReadingBands() {
     }
 
     /**
-     * The band of a reading length given in code points.
+     * Returns the band of a reading length given in code points.
      *
-     * @return the index of the band, or -1 when the length is under 20
+     * @param length the number of code points of the hiragana reading
+     * @return the index of the band, from 0 to {@code count() - 1}; -1 when the length is under 20 (or above the upper
+     *         bound of the last band)
      */
     public static int bandOf(long length) {
         for (int i = 0; i < BANDS.length; i++) {
@@ -39,24 +47,45 @@ public final class ReadingBands {
         return -1;
     }
 
-    /** The number of bands (readings under 20 code points belong to none). */
+    /**
+     * Returns the number of bands; readings under 20 code points belong to none.
+     *
+     * @return the number of bands
+     */
     public static int count() {
         return BANDS.length;
     }
 
-    /** Python {@code format(x, '.Nf')}: the exact binary value rounded half to even. */
+    /**
+     * Formats a number as Python {@code format(x, '.Nf')} does: the exact binary value rounded half to even.
+     *
+     * @param x      the value; it must be finite
+     * @param digits the number of digits after the decimal point, 0 or more
+     * @return the formatted number
+     * @throws NumberFormatException when {@code x} is infinite or not a number
+     */
     public static String fixed(double x, int digits) {
         return new BigDecimal(x).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
     }
 
-    /** The name of band {@code index}: {@code 20-29}, {@code 30-39}, {@code 40-49}, {@code 50-59} or {@code 60+}. */
+    /**
+     * Returns the name of a band: {@code 20-29}, {@code 30-39}, {@code 40-49}, {@code 50-59} or {@code 60+}.
+     *
+     * @param index the band index, from 0 to {@code count() - 1}
+     * @return the name; a band whose upper bound is above 100000000 is written as its lower bound followed by "+"
+     * @throws ArrayIndexOutOfBoundsException when the index is outside the bands
+     */
     public static String label(int index) {
         return BANDS[index][1] > 100_000_000L ? BANDS[index][0] + "+" : BANDS[index][0] + "-" + BANDS[index][1];
     }
 
     /**
-     * The number of opcodes other than {@code equal} that turn the reference into the output (Python:
-     * {@code places()}). Both texts are given without the bunsetsu marks.
+     * Counts the places to correct: the opcodes other than {@code equal} that turn the reference into the output
+     * (Python: {@code places()}). The caller removes the bunsetsu marks from both texts.
+     *
+     * @param reference the correct text
+     * @param output    the converted text
+     * @return the number of runs of differing code points; 0 when the texts are equal
      */
     public static int places(String reference, String output) {
         int n = 0;

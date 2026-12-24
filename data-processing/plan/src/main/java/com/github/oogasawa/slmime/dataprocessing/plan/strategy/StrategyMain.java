@@ -38,6 +38,8 @@ import java.util.stream.Stream;
  *   <li>{@code strategy1-train ROOT}: step 8 of strategy 1 on the context data under {@code ROOT}.</li>
  *   <li>{@code hint-compat ROOT CONVERSION_DUMP}, {@code hint-most ROOT CONVERSION_DUMP}: how dictionary hints change
  *       the conversions of the engine of version 4 ({@link HintCompatibility}).</li>
+ *   <li>{@code hint-v4 ROOT CONVERSION_DUMP}: measures {@code strategy1-v4}, trained with hints, against the
+ *       earlier run of {@code strategy1-v2} ({@link HintCompatibility}).</li>
  *   <li>{@code zenzai-local-build WORK}, {@code zenzai-local-check WORK ITEMS PREVIOUS}, {@code zenzai-inputs ROOT IN_DIR},
  *       {@code zenzai-local-run WORK IN_DIR}, {@code zenzai-local-collect WORK IN_DIR OUT_DIR}: build, check and run
  *       Zenzai on this machine and collect its output ({@link Strategy2#zenzaiLocalBuild}).</li>
@@ -48,6 +50,7 @@ import java.util.stream.Stream;
  */
 public final class StrategyMain {
 
+    /** No instance is made; every method is static. */
     private StrategyMain() {
     }
 
@@ -83,7 +86,9 @@ public final class StrategyMain {
      *
      * @param args the command and its arguments
      * @param out  where the results and the usage are printed
-     * @return the exit status: 0 on success, 2 on wrong arguments
+     * @return the exit status: 0 on success and for {@code help}; 1 when the build or the run of Zenzai failed or
+     *         the check found items that differ; 2 on an unknown command or a wrong number of arguments; for
+     *         {@code hint-compat}, {@code hint-most} and {@code hint-v4} the status of {@link HintCompatibility#run}
      * @throws IOException          if a step fails to read or write its data, or a job fails
      * @throws InterruptedException if a step is interrupted
      */

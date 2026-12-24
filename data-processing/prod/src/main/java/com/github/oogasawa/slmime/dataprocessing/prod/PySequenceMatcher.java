@@ -9,19 +9,35 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * A faithful port of CPython 3.12 {@code difflib.SequenceMatcher} (the parts get_matching_blocks and get_opcodes
- * need). Elements are compared with {@code equals}/{@code hashCode}, as Python does with {@code ==}/{@code hash}.
- * A {@code String} is handled by code point, as a Python {@code str} is.
+ * A faithful port of CPython 3.12 {@code difflib.SequenceMatcher} (the parts that {@code get_matching_blocks} and
+ * {@code get_opcodes} need). Elements are compared with {@code equals}/{@code hashCode}, as Python does with
+ * {@code ==}/{@code hash}. A {@code String} is handled by code point, as a Python {@code str} is. An instance caches
+ * its matching blocks and is not thread-safe.
+ *
+ * @param <T> the element type of the two sequences
  */
 public final class PySequenceMatcher<T> {
+    /** The first sequence, each element replaced by a number; equal elements have equal numbers. */
     private final int[] a;
+    /** The second sequence, numbered like {@link #a}. */
     private final int[] b;
+    /** Whether popular elements of a long second sequence are ignored. */
     private final boolean autojunk;
+    /** The positions in {@link #b} of every element that is neither junk nor popular. */
     private final Map<Integer, int[]> b2j = new HashMap<>();
+    /** The elements of {@link #b} that {@code isjunk} declares junk. */
     private final Set<Integer> bjunk = new HashSet<>();
+    /** The cached result of {@link #getMatchingBlocks()}; null until it is computed. */
     private List<Match> matchingBlocks;
 
-    /** Same as Python {@code SequenceMatcher(isjunk, a, b, autojunk)}; {@code isjunk} may be null. */
+    /**
+     * Creates a matcher, as Python {@code SequenceMatcher(isjunk, a, b, autojunk)}.
+     *
+     * @param isjunk   tells whether an element is junk; null when none is
+     * @param a        the first sequence
+     * @param b        the second sequence
+     * @param autojunk whether to ignore popular elements when {@code b} has 200 or more
+     */
     public PySequenceMatcher(Predicate<T> isjunk, List<T> a, List<T> b, boolean autojunk) {
         Map<T, Integer> ids = new HashMap<>();
         this.a = toIds(a, ids);
@@ -32,6 +48,14 @@ public final class PySequenceMatcher<T> {
         chainB(isjunk, elements);
     }
 
+    /**
+     * Builds {@link #b2j} and {@link #bjunk} ({@code __chain_b}). With {@code autojunk} and a second sequence of 200 or
+     * more elements, an element that occurs more than {@code n / 100 + 1} times is left out; both numbers are those of
+     * CPython.
+     *
+     * @param isjunk   tells whether an element is junk; may be null
+     * @param elements the element for every number
+     */
     private void chainB(Predicate<T> isjunk, Map<Integer, T> elements) {
         Map<Integer, List<Integer>> tmp = new HashMap<>();
         for (int i = 0; i < b.length; i++) {
@@ -55,21 +79,38 @@ public final class PySequenceMatcher<T> {
         }
     }
 
-    /** Code points of a string, as a list (what Python indexing of a str sees). */
+    /**
+     * Returns the code points of a string as a list, which is what Python indexing of a {@code str} sees.
+     *
+     * @param s the string
+     * @return the code points
+     */
     public static List<Integer> codePoints(String s) {
         List<Integer> out = new ArrayList<>(s.length());
         s.codePoints().forEach(out::add);
         return out;
     }
 
-    /** The longest matching block of the whole of both sequences ({@code find_longest_match(0, len(a), 0, len(b))}). */
+    /**
+     * Returns the longest matching block of the whole of both sequences
+     * ({@code find_longest_match(0, len(a), 0, len(b))}).
+     *
+     * @return the block; its size is 0 when the sequences have no common element
+     */
     public Match findLongestMatch() {
         return findLongestMatch(0, a.length, 0, b.length);
     }
 
     /**
-     * The longest block {@code a[i..i+k) == b[j..j+k)} inside {@code a[alo..ahi)} and {@code b[blo..bhi)}; of
-     * several, the one that starts first in {@code a}, then first in {@code b}.
+     * Returns the longest block {@code a[i..i+k) == b[j..j+k)} inside {@code a[alo..ahi)} and {@code b[blo..bhi)}; of
+     * several, the one that starts first in {@code a}, then first in {@code b}. The block is extended over equal
+     * popular and junk elements next to it, as CPython does.
+     *
+     * @param alo start in {@code a}
+     * @param ahi end in {@code a}, exclusive
+     * @param blo start in {@code b}
+     * @param bhi end in {@code b}, exclusive
+     * @return the block; {@code Match(alo, blo, 0)} when there is none
      */
     public Match findLongestMatch(int alo, int ahi, int blo, int bhi) {
         int besti = alo, bestj = blo, bestsize = 0;
@@ -110,8 +151,10 @@ public final class PySequenceMatcher<T> {
     }
 
     /**
-     * The matching blocks in increasing order, adjacent ones merged, ending with the sentinel
+     * Returns the matching blocks in increasing order, adjacent ones merged, ending with the sentinel
      * {@code Match(len(a), len(b), 0)}.
+     *
+     * @return the blocks
      */
     public List<Match> getMatchingBlocks() {
         if (matchingBlocks != null) return matchingBlocks;
@@ -148,8 +191,10 @@ public final class PySequenceMatcher<T> {
     }
 
     /**
-     * The opcodes ({@code replace}, {@code delete}, {@code insert}, {@code equal}) that turn {@code a} into
+     * Returns the opcodes ({@code replace}, {@code delete}, {@code insert}, {@code equal}) that turn {@code a} into
      * {@code b}.
+     *
+     * @return the opcodes in order; empty when both sequences are empty
      */
     public List<Opcode> getOpcodes() {
         int i = 0, j = 0;
@@ -168,11 +213,26 @@ public final class PySequenceMatcher<T> {
         return answer;
     }
 
-    /** {@code SequenceMatcher(None, a, b, autojunk=...)} on two strings. */
+    /**
+     * Creates a matcher of two strings by code point, as {@code SequenceMatcher(None, a, b, autojunk=...)}.
+     *
+     * @param a        the first string
+     * @param b        the second string
+     * @param autojunk whether to ignore popular characters when {@code b} has 200 or more
+     * @return the matcher
+     */
     public static PySequenceMatcher<Integer> ofStrings(String a, String b, boolean autojunk) {
         return new PySequenceMatcher<>(null, codePoints(a), codePoints(b), autojunk);
     }
 
+    /**
+     * Replaces every element with a number, giving a new number to an element not seen before.
+     *
+     * @param <T> the element type
+     * @param seq the sequence
+     * @param ids the numbers given so far; new ones are added
+     * @return the numbers of the elements
+     */
     private static <T> int[] toIds(List<T> seq, Map<T, Integer> ids) {
         int[] out = new int[seq.size()];
         for (int i = 0; i < out.length; i++) {
@@ -186,7 +246,13 @@ public final class PySequenceMatcher<T> {
         return out;
     }
 
-    /** A matching block (Python: Match(a, b, size)). */
+    /**
+     * A matching block (Python: {@code Match(a, b, size)}); blocks are ordered by {@code a}, then {@code b}, then size.
+     *
+     * @param a    the start in the first sequence
+     * @param b    the start in the second sequence
+     * @param size the number of matching elements
+     */
     public record Match(int a, int b, int size) implements Comparable<Match> {
         @Override
         public int compareTo(Match o) {
@@ -197,7 +263,15 @@ public final class PySequenceMatcher<T> {
         }
     }
 
-    /** An opcode (tag, i1, i2, j1, j2). */
+    /**
+     * One step from the first sequence to the second.
+     *
+     * @param tag {@code replace}, {@code delete}, {@code insert} or {@code equal}
+     * @param i1  the start in the first sequence
+     * @param i2  the end in the first sequence, exclusive
+     * @param j1  the start in the second sequence
+     * @param j2  the end in the second sequence, exclusive
+     */
     public record Opcode(String tag, int i1, int i2, int j1, int j2) {
         @Override
         public String toString() {

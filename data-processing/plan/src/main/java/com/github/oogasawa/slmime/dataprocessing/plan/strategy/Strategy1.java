@@ -64,7 +64,10 @@ public final class Strategy1 {
     /** The number of threads of {@code clean-readings}, few enough not to take all the cores of the computer. */
     public static final int CLEAN_READINGS_WORKERS = 8;
 
-    /** The characters of context in the context data; the weight file of the model carries it to the engine. */
+    /**
+     * The characters of context in the context data; the weight file of the model carries it to the engine.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final int CONTEXT_CHARS = 100;
 
     /**
@@ -314,8 +317,6 @@ public final class Strategy1 {
      * Step 4: makes the bunsetsu data by having Gemma 4 write the readings and the bunsetsu boundaries of the 1/5 of
      * the hiragana-kanji pair intermediate data.
      *
-     * @param oneFifth the 1/5 of the hiragana-kanji pair intermediate data, made by
-     *                 {@link #step3(PairIntermediateChunks)}
      * <p>The requests go through the GPU broker {@value #GPU_BROKER_URL} to {@value #GEMMA_MODEL}, from
      * {@value #PAIR_MAKERS} makers at a time, and are marked as background work so that the broker serves
      * conversations first. For each paragraph, Gemma 4 is asked once to cut it into bunsetsu and once for every 20
@@ -323,6 +324,8 @@ public final class Strategy1 {
      * {@code ROOT/wikipedia/3-bunsetsu/strategy1-wiki_0000010_pairs.tsv}. A chunk whose bunsetsu data is already there
      * is skipped, so the step can be run again after a failure and does only the rest.</p>
      *
+     * @param oneFifth the 1/5 of the hiragana-kanji pair intermediate data, made by
+     *                 {@link #step3(PairIntermediateChunks)}
      * @return the 1/5 of the bunsetsu data
      * @throws IOException if the directory cannot be made, or the bunsetsu data of some chunk was not made; running
      *                     the step again makes only the missing chunks
@@ -353,7 +356,6 @@ public final class Strategy1 {
      * Step 5: makes the dictionary-fixed bunsetsu data by fixing the obvious errors of the 1/5 of the bunsetsu data
      * with dictionaries.
      *
-     * @param bunsetsu the 1/5 of the bunsetsu data, made by {@link #step4(PairIntermediateChunks)}
      * <p>The reading of each bunsetsu is checked with KANJIDIC2 and JMdict. A reading they cannot explain is replaced
      * by the reading of Sudachi. A row that still has a bunsetsu they cannot explain gets {@code skip} in its fifth
      * column; it is not made into a row of the context data, but is used as the sentence before the cursor of the
@@ -362,6 +364,7 @@ public final class Strategy1 {
      * {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/strategy1-wiki_0000010_pairs.tsv}, and every changed reading is
      * written to {@code ROOT/wikipedia/4-dict-fixed-bunsetsu/strategy1-changes.tsv}.</p>
      *
+     * @param bunsetsu the 1/5 of the bunsetsu data, made by {@link #step4(PairIntermediateChunks)}
      * @return the 1/5 of the dictionary-fixed bunsetsu data
      * @throws IOException if a dictionary or a chunk cannot be read, or a chunk cannot be written
      */
@@ -420,12 +423,12 @@ public final class Strategy1 {
      * bunsetsu data. This is done for each of the training data, the training-loss data and the benchmark test
      * data.
      *
-     * @param split the training data, the training-loss data and the benchmark test data of the dictionary-fixed
-     *              bunsetsu data, made by {@link #step6(DictFixedBunsetsuChunks)}
      * <p>The options are those of the release in the README: 100 characters of context, and 20 percent of the
      * training rows get a twin that stops inside the kana tail of the last bunsetsu. The readings are made
      * hiragana.</p>
      *
+     * @param split the training data, the training-loss data and the benchmark test data of the dictionary-fixed
+     *              bunsetsu data, made by {@link #step6(DictFixedBunsetsuChunks)}
      * @return the training data, the training-loss data and the benchmark test data of the context data
      * @throws IOException if a file cannot be read or written
      */

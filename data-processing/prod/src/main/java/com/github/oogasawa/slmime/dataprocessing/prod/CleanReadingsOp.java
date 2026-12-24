@@ -28,23 +28,47 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
- * Java version of {@code prep/clean_readings.py}. Arguments as in Python:
- * {@code PAIRS_DIR OUT_DIR --kanjidic F --jmdict F [--checker DIR] [--workers 8] [--limit 0]}, plus
- * {@code --sudachi-dict system.dic} (the Python takes the dictionary of the sudachidict_full package).
- * {@code --checker} is accepted and ignored (the checker is {@code cleanreadings.Checker}).
+ * Java version of {@code prep/clean_readings.py}: checks the reading of every bunsetsu of the {@code *_pairs.tsv}
+ * files, corrects what it can, and writes the cleaned files and a log of the changes ({@code changes.tsv}).
+ *
+ * <p>Arguments as in Python: {@code PAIRS_DIR OUT_DIR --kanjidic F --jmdict F [--checker DIR] [--workers 8]
+ * [--limit 0]}, plus {@code --sudachi-dict system.dic} (the Python takes the dictionary of the sudachidict_full
+ * package). {@code --checker} is accepted and ignored (the checker is {@code cleanreadings.Checker}). The default of 8
+ * workers is that of the Python program. Chosen by hand; no measurement is recorded.
+ * A limit of 0 means all files.
  * A rerun keeps the change log of the earlier runs, and logs a chunk cleaned again only once.
- * Differences by design: {@code changes.tsv} is always in the order of the sorted chunk names (the order the Python
+ *
+ * <p>Differences by design: {@code changes.tsv} is always in the order of the sorted chunk names (the order the Python
  * program gives with {@code --workers 1}); with more workers the Python order is not defined.
  */
 public final class CleanReadingsOp implements Operation {
-    /** Python sorts str by code point. */
+    /**
+     * Compares two strings by code point, the order in which Python sorts {@code str}.
+     *
+     * @param a the first string
+     * @param b the second string
+     * @return a negative number, zero or a positive number as {@code a} is before, equal to or after {@code b}
+     */
     private static int compareCodePoints(String a, String b) {
         int[] x = a.codePoints().toArray();
         int[] y = b.codePoints().toArray();
         return java.util.Arrays.compare(x, y);
     }
 
-    /** The body of clean_readings.main; the segmenter supplier is called once per worker thread. */
+    /**
+     * Cleans every {@code *_pairs.tsv} file of a directory; the log goes to {@code outDir/changes.tsv}. This is the
+     * body of {@code clean_readings.main}.
+     *
+     * @param pairsDir   the directory of the pair files
+     * @param outDir     the directory of the cleaned files; it is created when absent
+     * @param kanjidic   the KANJIDIC2 file
+     * @param jmdict     the JMdict pair file
+     * @param workers    the number of worker threads; values under 1 count as 1
+     * @param limit      the number of files to clean, in name order; 0 means all
+     * @param segmenters supplies a segmenter; called once per worker thread
+     * @param stdout     receives the progress and summary lines
+     * @throws Exception when a file cannot be read or written or a worker fails
+     */
     public static void execute(Path pairsDir, Path outDir, Path kanjidic, Path jmdict, int workers, int limit,
             Supplier<Segmenter> segmenters, PrintStream stdout) throws Exception {
         List<Path> inputs;
@@ -55,9 +79,20 @@ public final class CleanReadingsOp implements Operation {
     }
 
     /**
-     * As {@link #execute(Path, Path, Path, Path, int, int, Supplier, PrintStream)} for the pairs files given, the
-     * caller deciding which files and where the log of the changes goes; each file is written to {@code outDir} under
-     * its own name.
+     * As {@link #execute(Path, Path, Path, Path, int, int, Supplier, PrintStream)} for the pair files given, the caller
+     * deciding which files and where the log of the changes goes; each file is written to {@code outDir} under its own
+     * name. A file gets its final name only after its changes are in the log. Progress is printed every 200 files.
+     *
+     * @param inputs     the pair files
+     * @param outDir     the directory of the cleaned files; it is created when absent
+     * @param changes    the change log; it may exist from an earlier run
+     * @param kanjidic   the KANJIDIC2 file
+     * @param jmdict     the JMdict pair file
+     * @param workers    the number of worker threads; values under 1 count as 1
+     * @param limit      the number of files to clean, in name order; 0 means all
+     * @param segmenters supplies a segmenter; called once per worker thread
+     * @param stdout     receives the progress and summary lines
+     * @throws Exception when a file cannot be read or written or a worker fails
      */
     public static void execute(List<Path> inputs, Path outDir, Path changes, Path kanjidic, Path jmdict, int workers,
             int limit, Supplier<Segmenter> segmenters, PrintStream stdout) throws Exception {
@@ -132,7 +167,13 @@ public final class CleanReadingsOp implements Operation {
         stdout.flush();
     }
 
-    /** Python format(x, ".Nf"): round half even on the exact binary value. */
+    /**
+     * Formats a number as Python {@code format(x, ".Nf")} does: round half even on the exact binary value.
+     *
+     * @param value  the value; it must be finite
+     * @param digits the number of digits after the decimal point
+     * @return the formatted number
+     */
     private static String fixed(double value, int digits) {
         return new BigDecimal(value).setScale(digits, RoundingMode.HALF_EVEN).toPlainString();
     }
@@ -180,11 +221,24 @@ public final class CleanReadingsOp implements Operation {
         }
     }
 
-    /** Moves a finished file to its final name, over an earlier one. */
+    /**
+     * Moves a finished file to its final name, atomically and over an earlier one.
+     *
+     * @param finished the temporary file
+     * @param to       the final name
+     * @throws IOException when the file cannot be moved
+     */
     private static void replace(Path finished, Path to) throws IOException {
         Files.move(finished, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
+    /**
+     * Parses the arguments, loads the Sudachi dictionary and cleans the directory.
+     *
+     * @param args see {@link #usage()}
+     * @return 0 on success, 2 (with a message on standard error) when the arguments are wrong
+     * @throws Exception when the cleaning fails
+     */
     @Override
     public int run(String[] args) throws Exception {
         List<String> positional = new ArrayList<>();
@@ -239,7 +293,12 @@ public final class CleanReadingsOp implements Operation {
         return 0;
     }
 
-    /** The name a file has until it is finished. */
+    /**
+     * Returns the name a file has until it is finished.
+     *
+     * @param file the final name
+     * @return the name with {@code .tmp} appended
+     */
     private static Path temporary(Path file) {
         return file.resolveSibling(file.getFileName() + ".tmp");
     }
@@ -250,6 +309,12 @@ public final class CleanReadingsOp implements Operation {
                 + " [--checker DIR] [--workers 8] [--limit 0]";
     }
 
+    /**
+     * Prints the usage and the message on standard error.
+     *
+     * @param message what is wrong with the arguments
+     * @return 2, the exit status of a usage error
+     */
     private static int usageError(String message) {
         System.err.println("usage: clean-readings " + new CleanReadingsOp().usage());
         System.err.println("clean-readings: error: " + message);

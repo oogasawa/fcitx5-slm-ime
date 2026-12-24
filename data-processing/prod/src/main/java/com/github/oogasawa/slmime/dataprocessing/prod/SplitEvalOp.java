@@ -15,8 +15,13 @@ import java.util.stream.Stream;
 import java.util.zip.CRC32;
 
 /**
- * Java version of {@code prep/split_eval.py} (and {@code split_of} of {@code prep/build_dataset_g.py}).
- * Reads the environment variable {@code W}; takes no arguments.
+ * Java version of {@code prep/split_eval.py} (and {@code split_of} of {@code prep/build_dataset_g.py}): takes the
+ * chunks of {@code W/wiki_input} whose names end in {@code 0.tsv} or {@code 5.tsv} and separates the ones kept for
+ * evaluation from the ones used for training.
+ *
+ * <p>The directory {@code W} is given by the environment variable {@code W}; the operation takes no arguments. An
+ * evaluation chunk is copied to {@code W/eval/wiki_input}; every other chosen chunk is linked (symbolically) into
+ * {@code W/wiki_input_ends05}. Both directories must exist already.
  */
 public final class SplitEvalOp implements Operation {
     @Override
@@ -24,6 +29,14 @@ public final class SplitEvalOp implements Operation {
         return "split-eval";
     }
 
+    /**
+     * Runs the operation on the directory named by the environment variable {@code W}.
+     *
+     * @param args ignored
+     * @return 0
+     * @throws IOException           when a file cannot be listed, copied or linked
+     * @throws IllegalStateException when {@code W} is not set
+     */
     @Override
     public int run(String[] args) throws IOException {
         String w = System.getenv("W");
@@ -34,7 +47,13 @@ public final class SplitEvalOp implements Operation {
         return 0;
     }
 
-    /** Does the work for the directory {@code w} and prints the one result line to {@code out}. */
+    /**
+     * Separates the chosen chunks of a directory and prints one line with the two counts.
+     *
+     * @param w   the directory that holds {@code wiki_input}, {@code eval/wiki_input} and {@code wiki_input_ends05}
+     * @param out receives the line "eval chunks N selected chunks M"
+     * @throws IOException when a file cannot be listed, copied or linked, or a target directory does not exist
+     */
     public static void run(String w, PrintStream out) throws IOException {
         int nEval = 0;
         int nSelected = 0;
@@ -67,7 +86,16 @@ public final class SplitEvalOp implements Operation {
         out.flush();
     }
 
-    /** CRC32 of the UTF-8 bytes of the chunk name, modulo 100, mapped to valid, test or train. */
+    /**
+     * Assigns a chunk to a split: the CRC32 of the UTF-8 bytes of the chunk name, modulo 100, is below {@code
+     * validPercent} for valid, below {@code validPercent + testPercent} for test, and train otherwise. The result
+     * depends on the name only, so a chunk keeps its split between runs.
+     *
+     * @param chunkName    the name of the pair file of the chunk, such as {@code x_pairs.tsv}
+     * @param validPercent the share of chunks for validation, in percent
+     * @param testPercent  the share of chunks for testing, in percent
+     * @return {@code "valid"}, {@code "test"} or {@code "train"}
+     */
     public static String splitOf(String chunkName, int validPercent, int testPercent) {
         CRC32 crc = new CRC32();
         crc.update(chunkName.getBytes(StandardCharsets.UTF_8));

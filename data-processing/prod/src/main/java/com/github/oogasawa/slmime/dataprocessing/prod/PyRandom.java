@@ -5,16 +5,26 @@ import java.util.List;
 /**
  * The random number generator of Python 3.12 ({@code random.Random}): Mersenne Twister MT19937 with the same seeding
  * from an integer and the same {@code getrandbits}, {@code randrange}, {@code randint}, {@code shuffle},
- * {@code choice} and {@code sample}, so that the same seed gives the same numbers as Python.
+ * {@code choice} and {@code sample}, so that the same seed gives the same numbers as Python. An instance keeps the
+ * generator state and is not thread-safe.
  */
 public final class PyRandom {
+    /** The number of 32-bit words of the MT19937 state, fixed by the definition of the algorithm. */
     private static final int N = 624;
+    /** The offset of the MT19937 twist, fixed by the definition of the algorithm. */
     private static final int M = 397;
 
+    /** The generator state. */
     private final int[] mt = new int[N];
+    /** The next word of the state to give out; {@link #N} when the state must be regenerated. */
     private int index;
 
-    /** Same as {@code random.Random(seed)} for a non-negative integer seed. */
+    /**
+     * Creates the generator of {@code random.Random(seed)}.
+     *
+     * @param seed the seed, 0 or more
+     * @throws IllegalArgumentException when the seed is negative
+     */
     public PyRandom(long seed) {
         if (seed < 0) {
             throw new IllegalArgumentException("negative seed is not supported: " + seed);
@@ -24,7 +34,14 @@ public final class PyRandom {
         initByArray(key);
     }
 
-    /** {@code choice(seq)}. */
+    /**
+     * Returns a random element, as {@code choice(seq)}.
+     *
+     * @param <T> the element type
+     * @param seq the list
+     * @return one element
+     * @throws IllegalArgumentException when the list is empty
+     */
     public <T> T choice(List<T> seq) {
         if (seq.isEmpty()) {
             throw new IllegalArgumentException("cannot choose from an empty sequence");
@@ -32,6 +49,11 @@ public final class PyRandom {
         return seq.get((int) randbelow(seq.size()));
     }
 
+    /**
+     * Returns the next 32-bit word of MT19937, regenerating the state when it is used up.
+     *
+     * @return 32 random bits
+     */
     private int genrandInt32() {
         if (index >= N) {
             int kk;
@@ -56,7 +78,13 @@ public final class PyRandom {
         return y;
     }
 
-    /** {@code getrandbits(k)} for 0 < k <= 63. */
+    /**
+     * Returns a random number of {@code k} bits, as {@code getrandbits(k)}.
+     *
+     * @param k the number of bits, from 1 to 63
+     * @return a number in [0, 2^k)
+     * @throws IllegalArgumentException when {@code k} is out of range
+     */
     public long getrandbits(int k) {
         if (k <= 0 || k > 63) {
             throw new IllegalArgumentException("k out of range: " + k);
@@ -69,6 +97,11 @@ public final class PyRandom {
         return low | (high << 32);
     }
 
+    /**
+     * Seeds the state from a key of 32-bit words ({@code init_by_array} of the reference implementation).
+     *
+     * @param key the key, least significant word first
+     */
     private void initByArray(int[] key) {
         initGenrand(19650218);
         int i = 1, j = 0;
@@ -96,6 +129,11 @@ public final class PyRandom {
         index = N;
     }
 
+    /**
+     * Fills the state from one 32-bit seed ({@code init_genrand} of the reference implementation).
+     *
+     * @param s the seed
+     */
     private void initGenrand(int s) {
         mt[0] = s;
         for (int i = 1; i < N; i++) {
@@ -104,7 +142,14 @@ public final class PyRandom {
         index = N;
     }
 
-    /** {@code _randbelow(n)}: an integer in [0, n). */
+    /**
+     * Returns a number in [0, n), as {@code _randbelow(n)}: numbers of the bit length of {@code n} are drawn until one
+     * is below {@code n}.
+     *
+     * @param n the upper bound, exclusive; it must be positive
+     * @return the number
+     * @throws IllegalArgumentException when {@code n} is 0 or less
+     */
     public long randbelow(long n) {
         if (n <= 0) {
             throw new IllegalArgumentException("empty range");
@@ -117,29 +162,61 @@ public final class PyRandom {
         return r;
     }
 
-    /** {@code randint(a, b)}: an integer in [a, b]. */
+    /**
+     * Returns a number in [a, b], as {@code randint(a, b)}.
+     *
+     * @param a the lower bound
+     * @param b the upper bound, inclusive
+     * @return the number
+     * @throws IllegalArgumentException when {@code b} is less than {@code a}
+     */
     public long randint(long a, long b) {
         return randrange(a, b + 1);
     }
 
-    /** {@code random.random()}. */
+    /**
+     * Returns a number in [0, 1) with 53 random bits, as {@code random.random()}.
+     *
+     * @return the number
+     */
     public double random() {
         long a = (genrandInt32() & 0xffffffffL) >>> 5;
         long b = (genrandInt32() & 0xffffffffL) >>> 6;
         return (a * 67108864.0 + b) * (1.0 / 9007199254740992.0);
     }
 
-    /** {@code randrange(stop)}. */
+    /**
+     * Returns a number in [0, stop), as {@code randrange(stop)}.
+     *
+     * @param stop the upper bound, exclusive
+     * @return the number
+     * @throws IllegalArgumentException when {@code stop} is 0 or less
+     */
     public long randrange(long stop) {
         return randbelow(stop);
     }
 
-    /** {@code randrange(start, stop)}. */
+    /**
+     * Returns a number in [start, stop), as {@code randrange(start, stop)}.
+     *
+     * @param start the lower bound
+     * @param stop  the upper bound, exclusive
+     * @return the number
+     * @throws IllegalArgumentException when the range is empty
+     */
     public long randrange(long start, long stop) {
         return start + randbelow(stop - start);
     }
 
-    /** {@code sample(population, k)}. */
+    /**
+     * Returns {@code k} elements from different positions of the list, as {@code sample(population, k)}.
+     *
+     * @param <T>        the element type
+     * @param population the list; it is not changed
+     * @param k          the number of elements, from 0 to the size of the list
+     * @return the chosen elements in the order of choice
+     * @throws IllegalArgumentException when {@code k} is negative or larger than the list
+     */
     public <T> java.util.ArrayList<T> sample(List<T> population, int k) {
         int n = population.size();
         if (k < 0 || k > n) {
@@ -174,7 +251,12 @@ public final class PyRandom {
         return result;
     }
 
-    /** {@code shuffle(x)}. */
+    /**
+     * Shuffles a list in place, as {@code shuffle(x)}.
+     *
+     * @param <T> the element type
+     * @param x   the list
+     */
     public <T> void shuffle(List<T> x) {
         for (int i = x.size() - 1; i >= 1; i--) {
             int j = (int) randbelow(i + 1);

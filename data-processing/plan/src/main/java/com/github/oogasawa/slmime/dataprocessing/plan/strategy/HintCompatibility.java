@@ -40,12 +40,16 @@ import java.util.logging.Logger;
  */
 public final class HintCompatibility {
 
+    /** The logger of the runs. */
     private static final Logger LOG = Logger.getLogger(HintCompatibility.class.getName());
 
     /** The number of {@code conversion-dump} processes: one, so that the cores are left to the other work. */
     static final int PROCESSES = 1;
 
-    /** The number of examples of changed rows that are written for a pair of variants and a benchmark. */
+    /**
+     * The number of examples of changed rows that are written for a pair of variants and a benchmark.
+     * Chosen by hand; no measurement is recorded.
+     */
     static final int EXAMPLES = 10;
 
     /** The name of the variant of the engine of version 2, whose files are those of step 10. */
@@ -55,6 +59,7 @@ public final class HintCompatibility {
     static final String CHANGED_HEADER = "benchmark\tfrom\tto\trows\tchanged_rows\tchanged_percent"
             + "\tstrict_correct_from\tstrict_correct_to\tloose_correct_from\tloose_correct_to";
 
+    /** No instance is made; every method is static. */
     private HintCompatibility() {
     }
 
@@ -126,7 +131,16 @@ public final class HintCompatibility {
                 examples);
     }
 
-    /** The hypotheses file of a variant: an earlier run or a run of this class. */
+    /**
+     * Returns the hypotheses file of a variant: that of an earlier run or that of a run of this class.
+     *
+     * @param outDir        the directory of the runs of this class
+     * @param earlierDir    the directory of the earlier run
+     * @param earlierSystem the variant whose file is in {@code earlierDir}
+     * @param system        the variant whose file is asked for
+     * @param benchmark     the benchmark name
+     * @return {@code SYSTEM__BENCHMARK.full.hypotheses.tsv} in one of the two directories; it may not exist
+     */
     private static Path hypotheses(Path outDir, Path earlierDir, String earlierSystem, String system,
             String benchmark) {
         Path dir = system.equals(earlierSystem) ? earlierDir : outDir;
@@ -170,7 +184,13 @@ public final class HintCompatibility {
         EngineEvaluation.combine(tables, table);
     }
 
-    /** The output column of a hypotheses file of {@code source TAB output} rows. */
+    /**
+     * Reads the output column of a hypotheses file of {@code source TAB output} rows.
+     *
+     * @param file the hypotheses file
+     * @return the outputs in the order of the rows
+     * @throws IOException if the file cannot be read or a row does not have 2 columns
+     */
     private static List<String> outputs(Path file) throws IOException {
         List<String> outputs = new ArrayList<>();
         for (String raw : PyText.readLines(file)) {
@@ -282,8 +302,13 @@ public final class HintCompatibility {
     }
 
     /**
-     * The outputs of the scored rows. A hypotheses file of an earlier run may hold the rows that are not scored too
-     * (an empty reading or correct text); then those are dropped.
+     * Returns the outputs of the scored rows. A hypotheses file of an earlier run may hold the rows that are not scored
+     * too (an empty reading or correct text); then those are dropped.
+     *
+     * @param outputs the outputs of a hypotheses file
+     * @param scored  whether each row of the benchmark is scored
+     * @return the outputs of the scored rows if {@code outputs} has one for every row of the benchmark, and otherwise
+     *         {@code outputs} unchanged
      */
     private static List<String> scoredOutputs(List<String> outputs, List<Boolean> scored) {
         if (outputs.size() != scored.size()) {
@@ -348,7 +373,12 @@ public final class HintCompatibility {
     public record Changed(String benchmark, String from, String to, int rows, int changed, int strictFrom,
             int strictTo, int looseFrom, int looseTo, List<String> examples) {
 
-        /** Returns the line of the table of changed rows. */
+        /**
+         * Returns the line of the table of changed rows.
+         *
+         * @return the columns of {@link HintCompatibility#CHANGED_HEADER} separated by tabs, without the line end; the
+         *         share of changed rows is 0 when there is no scored row
+         */
         String line() {
             return String.join("\t", benchmark, from, to, Integer.toString(rows), Integer.toString(changed),
                     ReadingBands.fixed(rows == 0 ? 0 : 100.0 * changed / rows, 2), Integer.toString(strictFrom),

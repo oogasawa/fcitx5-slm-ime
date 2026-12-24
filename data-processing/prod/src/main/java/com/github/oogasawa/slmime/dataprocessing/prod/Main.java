@@ -8,6 +8,7 @@ import java.util.List;
  */
 public final class Main {
 
+    /** The operations that can be run, in the order in which the usage text lists them. */
     private static final List<Operation> OPERATIONS = List.of(
             new SplitEvalOp(),
             new DropEvalSentencesOp(),
@@ -22,6 +23,7 @@ public final class Main {
             new ScoreConversionsOp(),
             new EvaluateEngineOp());
 
+    /** Prevents instantiation; the class only has static members. */
     private Main() {
     }
 

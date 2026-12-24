@@ -44,13 +44,19 @@ import java.util.logging.Logger;
  */
 public final class ZenzAloneRunner {
 
+    /** The logger of the runner. */
     private static final Logger LOG = Logger.getLogger(ZenzAloneRunner.class.getName());
 
-    /** The number of items that the check converts. */
+    /**
+     * The number of items that the check converts: the first 100 items of the earlier input, as the plan of step 10 of
+     * strategy 2 sets for the comparison with the earlier output.
+     */
     public static final int CHECK_ITEMS = 100;
 
+    /** Reads and writes the JSON of the files and of the server. */
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    /** No instance is made; the entry points are static. */
     private ZenzAloneRunner() {
     }
 
@@ -93,6 +99,12 @@ public final class ZenzAloneRunner {
         }
     }
 
+    /**
+     * Fails if a file is not the model that is measured.
+     *
+     * @param gguf the model file
+     * @throws IOException if the file cannot be read or its sha256 is not {@link Strategy2#ZENZAI_MODEL_SHA256}
+     */
     private static void requireModel(Path gguf) throws IOException {
         String actual = sha256(gguf);
         if (!actual.equals(Strategy2.ZENZAI_MODEL_SHA256)) {
@@ -216,15 +228,25 @@ public final class ZenzAloneRunner {
         }
     }
 
-    /** What the model wrote for a row, or that the row does not fit the context of the model. */
+    /**
+     * What the model wrote for a row, or that the row does not fit the context of the model.
+     *
+     * @param output       the answer without {@code |}; empty when the row was skipped
+     * @param skipped      whether the row was not converted because the prompt and the longest answer do not fit the
+     *                     context of the model
+     * @param promptTokens the number of tokens of the prompt
+     */
     public record Answer(String output, boolean skipped, int promptTokens) {
     }
 
     /** A running {@code llama-server} and the calls to it. */
     public static final class Server implements AutoCloseable {
 
+        /** The server process, or {@code null} for a server that was only attached to. */
         private final Process process;
+        /** The client of the calls to the server. */
         private final HttpClient client = HttpClient.newHttpClient();
+        /** The address of the server, {@code http://127.0.0.1:PORT}. */
         private final String base;
 
         /**
@@ -237,6 +259,12 @@ public final class ZenzAloneRunner {
             return new Server(null, port);
         }
 
+        /**
+         * Makes the object; nothing is started or checked.
+         *
+         * @param process the server process to end at {@link #close()}, or {@code null}
+         * @param port    the port on 127.0.0.1
+         */
         private Server(Process process, int port) {
             this.process = process;
             this.base = "http://127.0.0.1:" + port;
@@ -250,7 +278,8 @@ public final class ZenzAloneRunner {
          * @param port   the port on 127.0.0.1
          * @param log    the file for the output of the server
          * @return the running server
-         * @throws IOException if it cannot be started or does not answer in two minutes
+         * @throws IOException if it cannot be started, ends, or does not answer 200 on {@code /health} in 120 looks
+         *                     made 1 s apart (each look waits up to 2 s)
          */
         public static Server start(Path server, Path gguf, int port, Path log) throws IOException {
             List<String> command = new ArrayList<>(List.of("nice", "-n", "19", server.toString()));
@@ -269,6 +298,12 @@ public final class ZenzAloneRunner {
             return started;
         }
 
+        /**
+         * Looks at {@code /health} until the server answers 200: at most 120 looks, 1 s apart, each with a timeout of
+         * 2 s. The numbers were chosen by hand; no measurement is recorded.
+         *
+         * @throws IOException if the process ended, the looks are used up, or the wait is interrupted
+         */
         private void waitUntilHealthy() throws IOException {
             for (int i = 0; i < 120; i++) {
                 if (!process.isAlive()) {
@@ -296,6 +331,15 @@ public final class ZenzAloneRunner {
             throw new IOException("llama-server did not answer in two minutes");
         }
 
+        /**
+         * Posts a JSON body to the server and reads the JSON answer. A call waits up to 300 s for the answer (chosen by
+         * hand; no measurement is recorded).
+         *
+         * @param path the path, such as {@code /completion}
+         * @param body the request
+         * @return the answer
+         * @throws IOException if the call fails, the status is not 200, or the wait is interrupted
+         */
         private JsonNode post(String path, ObjectNode body) throws IOException {
             try {
                 HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create(base + path))

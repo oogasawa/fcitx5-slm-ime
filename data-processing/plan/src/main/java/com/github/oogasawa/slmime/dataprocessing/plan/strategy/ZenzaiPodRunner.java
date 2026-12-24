@@ -28,22 +28,40 @@ import java.util.List;
  */
 public final class ZenzaiPodRunner {
 
-    /** The name of the W206 pod that builds and runs Zenzai. */
+    /**
+     * The name of the W206 pod that builds and runs Zenzai.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final String POD = "zenzai-261221";
 
-    /** The image of the pod. */
+    /**
+     * The image of the pod: Swift, to build the package of Zenzai.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final String IMAGE = "swift:6.4.3-noble";
 
-    /** The CPU the pod asks for. */
+    /**
+     * The CPU the pod asks for, in cores.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final String CPU_REQUEST = "4";
 
-    /** The memory the pod asks for. */
+    /**
+     * The memory the pod asks for, as a k8s quantity.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final String MEMORY_REQUEST = "8Gi";
 
-    /** The CPU limit of the pod. */
+    /**
+     * The CPU limit of the pod, in cores.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final String CPU_LIMIT = "8";
 
-    /** The memory limit of the pod. */
+    /**
+     * The memory limit of the pod, as a k8s quantity.
+     * Chosen by hand; no measurement is recorded.
+     */
     public static final String MEMORY_LIMIT = "16Gi";
 
     /** The work directory in the pod. */
@@ -52,9 +70,13 @@ public final class ZenzaiPodRunner {
     /** The package directory in the pod, the working directory of {@code CliTool}. */
     public static final String PACKAGE = Strategy2.zenzaiPackage(WORK);
 
-    /** The number of looks in a row that may fail before {@link #await} gives up. */
+    /**
+     * The number of looks in a row that may fail before {@link #await} gives up, so that a lasting failure ends the
+     * wait. The number was chosen by hand; no measurement is recorded.
+     */
     private static final int MAX_FAILED_LOOKS = 10;
 
+    /** No instance is made; every method is static. */
     private ZenzaiPodRunner() {
     }
 
@@ -130,6 +152,15 @@ public final class ZenzaiPodRunner {
         };
     }
 
+    /**
+     * Runs {@code kubectl}.
+     *
+     * @param stdin what is written to its standard input, or {@code null} to write nothing
+     * @param args  the arguments
+     * @return the exit status and the standard output and standard error together
+     * @throws IOException          if the command cannot be run or its streams fail
+     * @throws InterruptedException if the wait for the command is interrupted
+     */
     private static Kubectl kubectl(String stdin, String... args) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>();
         command.add("kubectl");
@@ -144,6 +175,15 @@ public final class ZenzaiPodRunner {
         return new Kubectl(process.waitFor(), output);
     }
 
+    /**
+     * Runs {@code kubectl} and fails unless it succeeds.
+     *
+     * @param stdin what is written to its standard input, or {@code null} to write nothing
+     * @param args  the arguments
+     * @return what the call printed
+     * @throws IOException          if the command cannot be run or ends with a status other than 0
+     * @throws InterruptedException if the wait for the command is interrupted
+     */
     private static String kubectlOk(String stdin, String... args) throws IOException, InterruptedException {
         Kubectl result = kubectl(stdin, args);
         if (result.status() != 0) {
@@ -199,6 +239,14 @@ public final class ZenzaiPodRunner {
                 "");
     }
 
+    /**
+     * Reads the status file of a detached script in the pod.
+     *
+     * @param name the name of the script
+     * @return the result of the call; its output is empty while there is no status file
+     * @throws IOException          if {@code kubectl} cannot be run
+     * @throws InterruptedException if the call is interrupted
+     */
     private static Kubectl readStatus(String name) throws IOException, InterruptedException {
         String file = WORK + "/" + name + ".status";
         return kubectl(null, "exec", POD, "--", "bash", "-c", "if [ -f " + file + " ]; then cat " + file + "; fi");
@@ -286,7 +334,12 @@ public final class ZenzaiPodRunner {
         startDetached("run", Strategy2.zenzaiRunScript(WORK));
     }
 
-    /** The result of a {@code kubectl} call. */
+    /**
+     * The result of a {@code kubectl} call.
+     *
+     * @param status the exit status of {@code kubectl}
+     * @param output what the call printed
+     */
     record Kubectl(int status, String output) {
     }
 

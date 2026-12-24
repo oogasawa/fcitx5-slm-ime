@@ -17,6 +17,7 @@ import java.util.TreeSet;
  */
 public final class AnswerHintTable {
 
+    /** No instance is made; the only method is static. */
     private AnswerHintTable() {
     }
 
@@ -74,7 +75,13 @@ public final class AnswerHintTable {
         return written;
     }
 
-    /** The word of a line of the table, or an empty string for a comment and for a line without a word. */
+    /**
+     * Returns the word of a line of the table.
+     *
+     * @param line a line of the table
+     * @return the second column, or an empty string for a comment ({@code #} at the head) and for a line without a
+     *         second column
+     */
     private static String word(String line) {
         if (line.startsWith("#")) {
             return "";

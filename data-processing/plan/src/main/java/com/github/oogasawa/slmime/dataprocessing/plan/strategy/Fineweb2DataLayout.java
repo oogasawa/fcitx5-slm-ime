@@ -79,14 +79,34 @@ public final class Fineweb2DataLayout {
         this.hint = new Hint(dir.resolve("6-hint"));
     }
 
+    /**
+     * Returns the name of a chunk without the extension.
+     *
+     * @param chunk the number of the chunk
+     * @return {@code fw_0000010} for 10
+     */
     private static String chunkName(int chunk) {
         return String.format(Locale.ROOT, "fw_%07d", chunk);
     }
 
+    /**
+     * Returns the name of the file of a strategy and a purpose.
+     *
+     * @param strategy the strategy
+     * @param purpose  the purpose
+     * @return {@code strategy2-train.tsv} and so on
+     */
     private static String fileName(Strategy strategy, Purpose purpose) {
         return strategy.fileName + "-" + purpose.name().toLowerCase(Locale.ROOT) + ".tsv";
     }
 
+    /**
+     * Returns the name of the bunsetsu data file of a chunk.
+     *
+     * @param strategy the strategy
+     * @param chunk    the number of the chunk
+     * @return {@code strategy2-fw_0000010_pairs.tsv} for strategy 2 and 10
+     */
     private static String pairsName(Strategy strategy, int chunk) {
         return strategy.fileName + "-" + chunkName(chunk) + "_pairs.tsv";
     }
@@ -97,6 +117,11 @@ public final class Fineweb2DataLayout {
         /** The directory of this form. */
         public final Path dir;
 
+        /**
+         * Names the directory; it is not created.
+         *
+         * @param dir {@code ROOT/fineweb2/1-original/}
+         */
         Original(Path dir) {
             this.dir = dir;
         }
@@ -117,6 +142,11 @@ public final class Fineweb2DataLayout {
         /** The directory of this form. */
         public final Path dir;
 
+        /**
+         * Names the directory; it is not created.
+         *
+         * @param dir {@code ROOT/fineweb2/2-pair-intermediate/}
+         */
         PairIntermediate(Path dir) {
             this.dir = dir;
         }
@@ -149,6 +179,11 @@ public final class Fineweb2DataLayout {
         /** The directory of this form. */
         public final Path dir;
 
+        /**
+         * Names the directory; it is not created.
+         *
+         * @param dir {@code ROOT/fineweb2/3-bunsetsu/}
+         */
         Bunsetsu(Path dir) {
             this.dir = dir;
         }
@@ -182,6 +217,11 @@ public final class Fineweb2DataLayout {
         /** The directory of this form. */
         public final Path dir;
 
+        /**
+         * Names the directory; it is not created.
+         *
+         * @param dir {@code ROOT/fineweb2/4-dict-fixed-bunsetsu/}
+         */
         DictFixedBunsetsu(Path dir) {
             this.dir = dir;
         }
@@ -225,6 +265,11 @@ public final class Fineweb2DataLayout {
         /** The directory of this form. */
         public final Path dir;
 
+        /**
+         * Names the directory; it is not created.
+         *
+         * @param dir {@code ROOT/fineweb2/5-context/}
+         */
         Context(Path dir) {
             this.dir = dir;
         }
@@ -247,6 +292,11 @@ public final class Fineweb2DataLayout {
         /** The directory of this form. */
         public final Path dir;
 
+        /**
+         * Names the directory; it is not created.
+         *
+         * @param dir {@code ROOT/fineweb2/6-hint/}
+         */
         Hint(Path dir) {
             this.dir = dir;
         }
