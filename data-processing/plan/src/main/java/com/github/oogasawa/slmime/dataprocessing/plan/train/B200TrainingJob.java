@@ -44,12 +44,53 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
     private static final Logger logger = Logger.getLogger(B200TrainingJob.class.getName());
 
     /**
+     * Returns the ids of the Slurm jobs of the user that have the name of this run and are waiting or running.
+     *
+     * @return the job ids, empty when there is none
+     * @throws IOException          if {@code squeue} cannot be run or fails; the answer is then not known
+     * @throws InterruptedException if the waiting is interrupted
+     */
+    private List<String> activeJobs() throws IOException, InterruptedException {
+        Process process = new ProcessBuilder(List.of("squeue", "--noheader", "--format=%i",
+                "--user=" + System.getProperty("user.name"), "--name=" + runName))
+                .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        int status = process.waitFor();
+        if (status != 0) {
+            throw new IOException("squeue ended with status " + status + "; cannot tell whether a job named "
+                    + runName + " exists");
+        }
+        return output.lines().map(String::strip).filter(line -> !line.isEmpty()).toList();
+    }
+
+    /**
      * Returns the checkpoint of the epoch with the lowest training loss, which the job writes.
      *
      * @return {@code ~/slm-ime-train/checkpoints/<run name>/best.pt}
      */
     public Checkpoint bestCheckpoint() {
         return new Checkpoint(TRAIN_HOME.resolve("checkpoints").resolve(runName).resolve("best.pt"));
+    }
+
+    /**
+     * Checks that a link of the data directory, if it is there, points to the data the run is given now.
+     * {@code train.py} keeps the tokenizer and {@code last.pt} of the previous run of the name, so different data
+     * would be learned with the old tokenizer and from the old weights, or not learned at all.
+     *
+     * @param link   the link in the data directory
+     * @param target the file the run is given
+     * @throws IOException if {@code link} points to another file
+     */
+    static void checkSameData(Path link, Path target) throws IOException {
+        if (!Files.isSymbolicLink(link)) {
+            return;
+        }
+        Path previous = Files.readSymbolicLink(link);
+        if (!previous.equals(target.toAbsolutePath())) {
+            throw new IOException("The run was trained with other data: " + link + " points to " + previous
+                    + ", not to " + target.toAbsolutePath() + ". Use a new run name, or remove the data directory"
+                    + " and the checkpoint directory of the old run.");
+        }
     }
 
     /**
@@ -113,10 +154,18 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
      * @param training     the training data, context data with a heading line
      * @param trainingLoss the training-loss data, context data with a heading line
      * @return the checkpoint of the epoch with the lowest training loss
-     * @throws IOException          if the files cannot be written, or the job fails
+     * @throws IOException          if the files cannot be written, the run name was trained with other data, a job
+     *                              of the name is waiting or running, or the job fails
      * @throws InterruptedException if the waiting is interrupted
      */
     public Checkpoint submitAndWait(Path training, Path trainingLoss) throws IOException, InterruptedException {
+        checkSameData(dataDir().resolve("train.tsv"), training);
+        checkSameData(dataDir().resolve("valid.tsv"), trainingLoss);
+        List<String> active = activeJobs();
+        if (!active.isEmpty()) {
+            throw new IOException("A job named " + runName + " is waiting or running (id " + String.join(", ", active)
+                    + "); nothing was submitted.");
+        }
         Files.createDirectories(dataDir());
         link(dataDir().resolve("train.tsv"), training);
         link(dataDir().resolve("valid.tsv"), trainingLoss);
