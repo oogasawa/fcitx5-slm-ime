@@ -185,6 +185,6 @@ Exception).
 - [`Anthy-dicts`](https://github.com/oogasawa/Anthy-dicts): the dictionary data of readings and kanji words, from
   which the words of the training data are taken.
 - [Training data](https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data): the pairs of a reading and
-  kanji-kana text that trained the model.
+  kanji-kana text that trained the standard model.
 - [Trained model](https://github.com/oogasawa/fcitx5-slm-ime/releases): the models are published in the releases, as the
   packages `fcitx5-slm-ime-model-torchscript` and `fcitx5-slm-ime-model-extended-torchscript`.
