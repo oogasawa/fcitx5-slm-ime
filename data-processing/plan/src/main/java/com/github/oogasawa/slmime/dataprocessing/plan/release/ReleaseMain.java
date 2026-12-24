@@ -2,6 +2,7 @@ package com.github.oogasawa.slmime.dataprocessing.plan.release;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.logging.Logger;
 
 /**
@@ -43,7 +45,7 @@ public final class ReleaseMain {
         if (args.length == 3 && args[0].equals("build")) {
             build(Path.of(""), args[1], Path.of(args[2]));
         } else if (args.length == 2 && args[0].equals("publish")) {
-            publish(Path.of(args[1]), ReleaseMain::run);
+            publish(Path.of(args[1]), ReleaseMain::run, ReleaseMain::remoteCommit);
         } else {
             LOG.severe("usage: ReleaseMain build TAG WORK_DIR | publish WORK_DIR");
             System.exit(2);
@@ -53,13 +55,15 @@ public final class ReleaseMain {
     /**
      * Creates a draft release with the files of a build, only if the report has every check that the
      * {@link ReleaseLine} of its tag requires as succeeded and every file still has the reported checksum. A release
-     * of 1.5 is not marked as the latest one.
+     * of 1.5 is not marked as the latest one. It also stops if the tag no longer names the commit that the report
+     * says the packages were built from.
      *
-     * @param work   the work directory of the build
-     * @param runner runs the {@code gh} command
+     * @param work      the work directory of the build
+     * @param runner    runs the {@code gh} command
+     * @param tagCommit returns the commit that a tag names now, on the remote that {@code gh} publishes from
      * @throws IllegalStateException otherwise; nothing is uploaded then
      */
-    static void publish(Path work, Consumer<List<String>> runner) {
+    static void publish(Path work, Consumer<List<String>> runner, Function<String, String> tagCommit) {
         List<String[]> rows;
         Path report = work.resolve(Release.REPORT);
         try {
@@ -74,9 +78,11 @@ public final class ReleaseMain {
         Set<String> passed = new HashSet<>();
         List<String> files = new ArrayList<>();
         String tag = null;
+        String builtCommit = null;
         for (String[] row : rows) {
             if (row[0].equals("tag")) {
                 tag = row[1];
+                builtCommit = row[2];
             } else if (row[0].equals("check")) {
                 if (row[3].equals("ok")) {
                     passed.add(row[1] + " " + row[2]);
@@ -94,6 +100,11 @@ public final class ReleaseMain {
         if (tag == null) {
             problems.add("the report names no tag");
         } else {
+            String current = tagCommit.apply(tag);
+            if (!builtCommit.equals(current)) {
+                problems.add("the tag " + tag + " names commit " + current + " now, but the packages were built from "
+                        + builtCommit);
+            }
             ReleaseLine line = ReleaseLine.of(tag);
             for (String required : line.requiredChecks()) {
                 if (!passed.contains(required)) {
@@ -115,6 +126,32 @@ public final class ReleaseMain {
         command.addAll(files);
         command.add(work.resolve("out").resolve("SHA256SUMS").toString());
         runner.accept(command);
+    }
+
+    /* The commit that a tag names on the remote "origin"; the peeled one for an annotated tag. */
+    private static String remoteCommit(String tag) {
+        try {
+            Process process = new ProcessBuilder("git", "ls-remote", "origin", "refs/tags/" + tag,
+                    "refs/tags/" + tag + "^{}").redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (process.waitFor() != 0) {
+                throw new IllegalStateException("git ls-remote failed for " + tag);
+            }
+            String commit = "none";
+            for (String line : output.split("\n")) {
+                String[] columns = line.split("\t");
+                if (columns.length == 2 && (columns[1].equals("refs/tags/" + tag + "^{}")
+                        || (columns[1].equals("refs/tags/" + tag) && commit.equals("none")))) {
+                    commit = columns[0];
+                }
+            }
+            return commit;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     private static void run(List<String> command) {

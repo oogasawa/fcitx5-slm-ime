@@ -51,8 +51,11 @@ public enum ReleaseLine {
      * same for all targets of a format.
      */
     int expectedFiles() {
-        /* 1.5: engine and server per target, data, two models; 2.5: engine per target, data and two models twice */
-        return this == VERSION_1_5 ? targets().size() * 2 + 3 : targets().size() + 6;
+        /*
+         * 1.5: engine and server per target, data, two models; 2.5: engine per target, data and two models twice, and
+         * the tar of the data that Source1 of the Fedora spec points to
+         */
+        return this == VERSION_1_5 ? targets().size() * 2 + 3 : targets().size() + 7;
     }
 
     /** The file with the weights that a model package installs. */
