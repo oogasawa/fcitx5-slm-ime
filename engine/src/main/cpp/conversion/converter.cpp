@@ -121,6 +121,23 @@ std::u32string covered(const std::u32string &reading, const std::u32string &answ
     return answer;
 }
 
+std::vector<ReadText> readTexts(const std::u32string &reading, const std::vector<std::u32string> &texts) {
+    std::vector<std::u32string> readings = alignReadings(reading, texts);
+    std::vector<ReadText> result;
+    std::u32string unread; // the texts at the start that have no reading
+    for (size_t i = 0; i < texts.size(); i++) {
+        if (!readings[i].empty()) {
+            result.push_back({readings[i], unread + texts[i]});
+            unread.clear();
+        } else if (!result.empty()) {
+            result.back().text += texts[i];
+        } else {
+            unread += texts[i];
+        }
+    }
+    return result;
+}
+
 std::u32string translateKeepingBars(
     const std::u32string &input, const std::u32string &context,
     const std::function<std::u32string(const std::u32string &, const std::u32string &)> &translate) {
@@ -307,10 +324,9 @@ std::vector<std::u32string> Converter::segmentCandidates(const std::u32string &i
 std::vector<Converter::Segment> Converter::segmentConvert(const std::u32string &input, const std::u32string &context,
                                                           size_t wanted) {
     std::vector<std::u32string> texts = modelSegments(input, translate(input, context));
-    std::vector<std::u32string> readings = alignReadings(input, texts);
     std::vector<Segment> segments;
-    for (size_t i = 0; i < texts.size(); i++) {
-        segments.push_back({readings[i], withAlternatives(texts[i], readings[i], nullptr, wanted)});
+    for (const ReadText &part : readTexts(input, texts)) {
+        segments.push_back({part.reading, withAlternatives(part.text, part.reading, nullptr, wanted)});
     }
     return segments;
 }

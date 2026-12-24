@@ -123,7 +123,24 @@ static void typedBars() {
     check("the typed sign keeps its own reading", joined(alignReadings(U"あい|うえ", segments)), "あい|||うえ");
 }
 
+// A bunsetsu without a reading could not be edited or converted again: it is joined to its neighbour
+static void noEmptyReading() {
+    const std::u32string reading = U"あいうえおかきく";
+    for (const std::vector<std::u32string> &texts : {std::vector<std::u32string>{U"A", U"BCDEFGHIJKLMNOPQRSTU"},
+                                                    std::vector<std::u32string>{U"BCDEFGHIJKLMNOPQRSTU", U"A"}}) {
+        std::u32string readings, joinedTexts;
+        for (const ReadText &part : readTexts(reading, texts)) {
+            check("each bunsetsu has a reading", !part.reading.empty());
+            readings += part.reading;
+            joinedTexts += part.text;
+        }
+        check("the readings are the typed text", toU8(readings), toU8(reading));
+        check("the texts are those of the answer", toU8(joinedTexts), toU8(texts[0] + texts[1]));
+    }
+}
+
 int main() {
+    noEmptyReading();
     typedBars();
     readingAligner();
     coveredEnds();

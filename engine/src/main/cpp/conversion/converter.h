@@ -110,6 +110,16 @@ private:
 // The bunsetsu of the model's answer `translated` for `input`, with the characters it left out put back.
 std::vector<std::u32string> modelSegments(const std::u32string &input, const std::u32string &translated);
 
+// A bunsetsu of an answer: the part of the typed reading it was made from, and its text.
+struct ReadText {
+    std::u32string reading;
+    std::u32string text;
+};
+
+// The bunsetsu `texts` of an answer for `reading`, each with its reading (alignReadings). A bunsetsu that gets no
+// reading is joined to the one before it (at the start: the one after it), so that each has something to be typed.
+std::vector<ReadText> readTexts(const std::u32string &reading, const std::vector<std::u32string> &texts);
+
 // The answer of the model for a reading that holds "|", the sign that also divides the bunsetsu of an answer: each
 // stretch between the signs is converted on its own by `translate`, and each typed sign is a bunsetsu of the answer,
 // written as U+001E until modelSegments puts the sign back.
