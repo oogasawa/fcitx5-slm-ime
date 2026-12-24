@@ -242,7 +242,7 @@ public final class JmdictPairs {
      *                   order their pairs are to be written
      * @param out        the file to write, one {@code reading<TAB>word} per line
      * @return the number of pairs written
-     * @throws IOException if a file cannot be read or {@code out} cannot be written
+     * @throws IOException if a file cannot be read or {@code out} cannot be written; {@code out} is then not changed
      */
     public static int write(List<Path> gzXmlFiles, Path out) throws IOException {
         SequencedSet<String> unique = new LinkedHashSet<>();
@@ -254,12 +254,18 @@ public final class JmdictPairs {
             LOG.log(Level.INFO, "{0}: {1} pairs", new Object[] {file.getFileName(), pairs.size()});
             unique.addAll(pairs);
         }
-        try (BufferedWriter writer = Files.newBufferedWriter(out, StandardCharsets.UTF_8)) {
+        // Written under another name and renamed when complete, so a failure leaves no half-written file at out.
+        Path partial = out.resolveSibling(out.getFileName() + ".partial");
+        try (BufferedWriter writer = Files.newBufferedWriter(partial, StandardCharsets.UTF_8)) {
             for (String pair : unique) {
                 writer.write(pair);
                 writer.write('\n');
             }
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(partial);
+            throw e;
         }
+        Files.move(partial, out, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         LOG.log(Level.INFO, "Wrote {0} unique pairs to {1}", new Object[] {unique.size(), out});
         return unique.size();
     }
