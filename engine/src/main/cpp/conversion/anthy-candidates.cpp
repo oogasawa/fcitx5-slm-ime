@@ -11,16 +11,35 @@ namespace llmime::conversion {
 
 namespace {
 
+/**
+ * The size in bytes of the buffer that receives the UTF-8 text of one candidate from Anthy. A result of 0 or less
+ * from {@code anthy_get_segment} is taken as no text.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr int kBufferBytes = 4096;
 
-// The longest run of digits given to Anthy. libanthy 0.4 tries every way to cut a run of digits, and the time grows
-// about tenfold with each digit: up to 0.5 s for 8 digits, 1 to 19 s for 11, over 40 s for most runs of 13. Eight
-// digits are kept because a date is written with them (20261225).
+/**
+ * The longest run of digits given to Anthy. libanthy 0.4 tries every way to cut a run of digits, and the time grows
+ * about tenfold with each digit: up to 0.5 s for 8 digits, 1 to 19 s for 11, over 40 s for most runs of 13. Eight
+ * digits are kept because a date is written with them (20261225). A reading with a longer run gets no candidates
+ * from Anthy; a larger value would let a reading with more digits stall the conversion for seconds or longer.
+ */
 constexpr size_t kMaxDigitRun = 8;
 
+/**
+ * Converts the stored context pointer back to the Anthy type.
+ *
+ * @param p the pointer kept in {@code AnthyCandidates::context_}; must come from {@code anthy_create_context}
+ * @return the same pointer as an {@code anthy_context_t}
+ */
 anthy_context_t ctx(void *p) { return static_cast<anthy_context_t>(p); }
 
-// The length of the longest run of digits, full-width or not, in `text`.
+/**
+ * Returns the length of the longest run of digits, full-width or not, in a text.
+ *
+ * @param text the reading; may be empty
+ * @return the number of characters of the longest run of 0 to 9 (after the width is folded); 0 when there is none
+ */
 size_t longestDigitRun(const std::u32string &text) {
     size_t longest = 0;
     size_t run = 0;
@@ -32,12 +51,26 @@ size_t longestDigitRun(const std::u32string &text) {
     return longest;
 }
 
+/**
+ * Returns how many bunsetsu Anthy has cut the string of the context into.
+ *
+ * @param context a context whose string is set ({@code anthy_set_string})
+ * @return the number of segments; 0 or more
+ */
 int segmentCount(anthy_context_t context) {
     struct anthy_conv_stat stat {};
     anthy_get_stat(context, &stat);
     return stat.nr_segment;
 }
 
+/**
+ * Reads the text of one candidate of one segment.
+ *
+ * @param context a context whose string is set
+ * @param segment the index of the segment, from 0 to {@code segmentCount(context) - 1}
+ * @param candidate the index of the candidate in the segment, 0 for Anthy's first choice
+ * @return the candidate as UTF-32; empty when Anthy gives no text ({@code anthy_get_segment} returns 0 or less)
+ */
 std::u32string segmentText(anthy_context_t context, int segment, int candidate) {
     char buffer[kBufferBytes];
     int written = anthy_get_segment(context, segment, candidate, buffer, kBufferBytes);

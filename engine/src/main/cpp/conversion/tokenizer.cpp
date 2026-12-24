@@ -10,8 +10,13 @@
 namespace llmime::conversion {
 
 namespace {
-// No vocabulary is larger than this; a larger id in the file is damage (the id-to-character table
-// at this limit would be about 64 MB, far larger than the real one).
+/**
+ * The largest id the constructor accepts, exclusive: a file with an id of this size or more is rejected as damaged.
+ * The table from id to character at this limit would be about 64 MB (4 bytes for each of 2^24 ids), far larger than
+ * the real one. It keeps a damaged file from making the table grow without a bound; a larger value allows a larger
+ * vocabulary and a larger allowed table.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr int kLargestId = 1 << 24;
 } // namespace
 

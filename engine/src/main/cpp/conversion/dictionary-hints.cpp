@@ -12,7 +12,12 @@ namespace llmime::conversion {
 
 namespace {
 
-// "reading=word reading=word ..." and SEP, in front of the source.
+/**
+ * Makes the text that goes in front of the source: "reading=word reading=word ..." and SEP (U+001F).
+ *
+ * @param hints the hints to write; may be empty, which gives SEP alone
+ * @return the text of the hints, separated by a space, ended by SEP
+ */
 std::u32string headOf(const std::vector<Hint> &hints) {
     std::u32string head;
     for (const auto &h : hints) {
@@ -22,7 +27,13 @@ std::u32string headOf(const std::vector<Hint> &hints) {
     return head;
 }
 
-// The last `room` characters of `text` (all of it when it is not longer).
+/**
+ * Returns the last characters of a text.
+ *
+ * @param text the text
+ * @param room how many characters at most; 0 gives an empty text
+ * @return the last {@code room} characters of {@code text}, or all of it when it is not longer
+ */
 std::u32string lastChars(const std::u32string &text, size_t room) {
     return text.size() > room ? text.substr(text.size() - room) : text;
 }

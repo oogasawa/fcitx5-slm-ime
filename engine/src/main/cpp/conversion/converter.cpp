@@ -12,22 +12,52 @@ namespace llmime::conversion {
 
 namespace {
 
-// The user can pick among at least this many candidates for a bunsetsu, whatever the engine asked for.
+/**
+ * The user can pick among at least this many candidates for a bunsetsu, whatever the engine asked for. A request for
+ * fewer is raised to this; a larger value asks the dictionary for more candidates in every bunsetsu.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr size_t kAtLeastCandidates = 50;
-// The model's answer is checked against the reading only if it cannot be explained better than this.
+/**
+ * The model's answer is checked against the reading only if it cannot be explained better than this: an alignment
+ * cost below this value leaves the answer as it is. A smaller value puts characters back more often.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kUnexplainedCost = 3.0;
-// A reading explains the answer well if it costs no more than this.
+/**
+ * A reading explains the answer well if it costs no more than this. A larger value accepts a worse match when the
+ * last characters of the reading are put back.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr double kExplainedCost = 1.0;
-// The most characters of the end of a reading that are put back.
+/**
+ * The most characters of the end of a reading that are put back. A larger value lets {@code covered} restore a
+ * longer left-out ending.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr size_t kMostPutBack = 3;
-// The longest reading the model converts in one run. The source (the context, SEP, the reading, EOS) and the answer
-// (the text with '|' between the bunsetsu) must both fit in max_len positions; a longer reading is converted in
-// pieces of at most this many characters.
+/**
+ * The longest reading the model converts in one run, in characters. The source (the context, SEP, the reading, EOS)
+ * and the answer (the text with '|' between the bunsetsu) must both fit in max_len positions; a longer reading is
+ * converted in pieces of at most this many characters. A larger value risks a source or answer that does not fit the
+ * positions of the model; a smaller one makes more pieces.
+ * The value 64 itself: Chosen by hand; no measurement is recorded.
+ */
 constexpr size_t kLongestPiece = 64;
-// A piece is cut after a punctuation mark when there is one in the last characters it may take.
+/**
+ * A piece is cut after a punctuation mark when there is one in the last characters it may take: the last this many
+ * characters of the longest piece, in characters. A larger value cuts at punctuation more often and makes shorter
+ * pieces.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr size_t kLookBackForPunctuation = 32;
 
-// The parts one after the other.
+/**
+ * Concatenates the parts, one after the other.
+ *
+ * @param parts the strings; may be empty
+ * @return all of them joined; empty when {@code parts} is empty
+ */
 std::u32string joined(const std::vector<std::u32string> &parts) {
     std::u32string all;
     for (const auto &p : parts) {
@@ -36,8 +66,15 @@ std::u32string joined(const std::vector<std::u32string> &parts) {
     return all;
 }
 
-// Where the piece of `reading` that starts at `start` ends: after the last punctuation mark within reach, else at
-// the longest piece.
+/**
+ * Finds where the piece of a long reading that starts at {@code start} ends: after the last punctuation mark within
+ * reach, else at the longest piece. The last piece of the reading ends at its end.
+ *
+ * @param reading the typed hiragana
+ * @param start the index where the piece starts; less than {@code reading.size()}
+ * @return the index after the last character of the piece, above {@code start} and at most
+ *         {@code start + kLongestPiece}
+ */
 size_t pieceEnd(const std::u32string &reading, size_t start) {
     size_t end = std::min(reading.size(), start + kLongestPiece);
     if (end == reading.size()) {
@@ -52,7 +89,12 @@ size_t pieceEnd(const std::u32string &reading, size_t start) {
     return end;
 }
 
-// The strings as a JSON array of UTF-8 strings.
+/**
+ * Makes a JSON array of UTF-8 strings from strings.
+ *
+ * @param values the strings; may be empty
+ * @return the array, in the same order
+ */
 nlohmann::json strings(const std::vector<std::u32string> &values) {
     nlohmann::json array = nlohmann::json::array();
     for (const auto &v : values) {
@@ -61,13 +103,26 @@ nlohmann::json strings(const std::vector<std::u32string> &values) {
     return array;
 }
 
-// The string member `name` of a request as UTF-32; empty when there is none.
+/**
+ * Reads a string member of a request.
+ *
+ * @param object the JSON object of the request
+ * @param name the name of the member
+ * @return the member as UTF-32; empty when there is no such member or it is not a string
+ */
 std::u32string text(const nlohmann::json &object, const char *name) {
     auto it = object.find(name);
     return it != object.end() && it->is_string() ? toU32(it->get<std::string>()) : std::u32string();
 }
 
-// Whether every character of `text` is Japanese: kana, kanji, the Japanese punctuation and half-width katakana.
+/**
+ * Tells whether every character of a text is Japanese: kana, kanji, the Japanese punctuation and half-width
+ * katakana.
+ *
+ * @param text the text; an empty text counts as Japanese
+ * @return true when every character is hiragana or katakana (U+3040 to U+30FF, small katakana extensions U+31F0 to
+ *         U+31FF), half-width katakana (U+FF66 to U+FF9D), a kanji, 〇, or one of ー々、。！？「」『』（）…・
+ */
 bool onlyJapanese(const std::u32string &text) {
     static const std::u32string extra = U"ー々、。！？「」『』（）…・";
     for (char32_t c : text) {
@@ -81,7 +136,13 @@ bool onlyJapanese(const std::u32string &text) {
     return true;
 }
 
-// How many candidates a request asks for ("n"): at least kAtLeastCandidates.
+/**
+ * Reads how many candidates a request asks for ("n"): at least {@code kAtLeastCandidates}.
+ *
+ * @param request the JSON object of the request
+ * @return the value of "n" when it is an integer above 0 and above {@code kAtLeastCandidates}; otherwise
+ *         {@code kAtLeastCandidates}
+ */
 size_t wanted(const nlohmann::json &request) {
     auto it = request.find("n");
     size_t asked = it != request.end() && it->is_number_integer() && it->get<long>() > 0
