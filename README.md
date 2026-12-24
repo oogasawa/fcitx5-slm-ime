@@ -168,7 +168,8 @@ Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0,
 https://creativecommons.org/licenses/by-sa/4.0/). They are made from the text of the Japanese Wikipedia
 (https://ja.wikipedia.org/, CC BY-SA 4.0) and, for `fcitx5-slm-ime-model-extended-torchscript`, also of the Japanese
 part of FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2, ODC-By 1.0). The readings and the phrasal
-unit (bunsetsu) boundaries were made by an LLM (Gemma 4, Apache License 2.0) and checked with KANJIDIC2 and JMdict
+unit (bunsetsu) boundaries were made by an LLM, Gemma 4 (Apache License 2.0) for the standard model and Qwen3.8
+(`Qwen/Qwen3.8-Flash-Next`, Qwen Community License 1.0) for the extended one, and checked with KANJIDIC2 and JMdict
 (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi (SudachiDict, Apache License
 2.0). The table of hard words is made from JMdict (CC BY-SA 4.0) and the Manbyo dictionary of NAIST (CC BY 4.0,
 https://sociocom.naist.jp/manbyou-dic/).

@@ -8,8 +8,8 @@ text before the cursor, and it runs on a CPU. The conversion server computes it 
 
 | Package | Version | Training text | Vocabulary | Parameters |
 |---|---|---|---|---|
-| `fcitx5-slm-ime-model` (standard) | 1 | Japanese Wikipedia | 11,957 | 62,516,405 |
-| `fcitx5-slm-ime-model-extended` (unofficial, extended) | 1 | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 |
+| `fcitx5-slm-ime-model-torchscript` (standard) | 1 | Japanese Wikipedia | 11,957 | 62,516,405 |
+| `fcitx5-slm-ime-model-extended-torchscript` (unofficial, extended) | 1 | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 |
 
 The parameters are the trained weights (the fixed table of position encodings, `pos_enc.pe`, is not counted).
 Both have the same layers, input and output. Both were trained further to copy hints, the words of a dictionary
@@ -34,12 +34,19 @@ kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Dec
 
 - Data: pairs of a reading and kanji-kana text. Each row is a stretch of one sentence that starts and ends at phrasal
   unit (bunsetsu) boundaries, with the text before it as the context. The reading of every sentence and the phrasal
-  unit boundaries were made by a large language model (Gemma 4, `google/gemma-4-26B-A4B-it`, Apache License 2.0) and
-  checked against KANJIDIC2, JMdict and Sudachi; they were not written by hand. The pairs are published at
+  unit boundaries were made by a large language model and checked against KANJIDIC2, JMdict and Sudachi; they were not
+  written by hand. The language model is not the same for the two models:
+
+  | Model | Readings written by | License of the language model |
+  |---|---|---|
+  | standard | Gemma 4 (`google/gemma-4-26B-A4B-it`) | Apache License 2.0 |
+  | extended | Qwen3.8 (`Qwen/Qwen3.8-Flash-Next`, run in the quantized form `Inferact/Qwen3.8-Flash-Next-NVFP4`) | Qwen Community License 1.0 |
+
+  Pairs written by Gemma 4 are published at
   https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data.
 - Settings: `d_model` 512, 8 heads, 6 encoder layers, 6 decoder layers, `d_ff` 2048, longest input 192 characters.
 - `data-processing/src/main/shell/train_from_scratch.sh` (on the `main` branch) makes a model without hints from the raw
-  corpora; see the section "Train" of the `README.md` of that branch.
+  corpora, with readings written by Gemma 4; see the section "Train" of the `README.md` of that branch.
 
 ## Accuracy and speed
 

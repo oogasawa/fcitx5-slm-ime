@@ -1,4 +1,4 @@
-fcitx5-slm-ime (1.5.0~SNAPSHOT-1) UNRELEASED; urgency=medium
+fcitx5-slm-ime (1.5.0-1) unstable; urgency=medium
 
   * The engine and the functions are those of version 2.5: a user dictionary
     edited with slm-ime-dictionary, live conversion that leaves the last
