@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <fcntl.h>
 #include <set>
 #include <stdexcept>
 #include <unistd.h>
@@ -42,6 +43,15 @@ namespace {
 std::string oneCell(std::string text) {
     std::replace_if(text.begin(), text.end(), [](char c) { return c == '\t' || c == '\n' || c == '\r'; }, ' ');
     return text;
+}
+
+// Has what was written to a file or a directory reach the disk; false when it cannot.
+bool synced(const std::filesystem::path &path) {
+    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    const bool done = ::fsync(fd) == 0;
+    ::close(fd);
+    return done;
 }
 
 // The file a path stands for: the end of its chain of symbolic links (which need not exist), or the path itself.
@@ -128,10 +138,17 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
         out.flush();
         if (!out) throw std::runtime_error("cannot write " + tmp.string());
     }
+    // The words are on the disk before the file takes the old one's place, so that a power cut leaves one of the two
+    if (!synced(tmp)) {
+        std::filesystem::remove(tmp, ec);
+        throw std::runtime_error("cannot write " + tmp.string());
+    }
     std::filesystem::rename(tmp, file, ec);
     if (ec) {
         std::filesystem::remove(tmp, ec);
         throw std::runtime_error("cannot replace " + path.string());
     }
+    // The new name too; the file is replaced already, so a directory that cannot be synced is no failure to save
+    synced(file.has_parent_path() ? file.parent_path() : std::filesystem::path("."));
 }
 }  // namespace llmime
