@@ -1,73 +1,139 @@
 #pragma once
-// The operations of the engine that keys are bound to, and the keys of each key binding profile. Kept apart from the
-// engine so that the profiles can be tested without fcitx5 (src/test/cpp/key-actions-test.cpp).
-//
-// The keys are written as fcitx5 writes them in its configuration (Key::toString), for example "Control+Return".
-// The MS-IME and ATOK profiles follow the key binding styles of those input methods as the style files of
-// fcitx5-anthy (msime.sty, atok.sty) describe them, for the operations this engine has.
+/**
+ * @file
+ * The operations of the engine that keys are bound to, and the keys of each key binding profile. Kept apart from the
+ * engine so that the profiles can be tested without fcitx5 (src/test/cpp/key-actions-test.cpp).
+ *
+ * The keys are written as fcitx5 writes them in its configuration (Key::toString), for example "Control+Return".
+ * The MS-IME and ATOK profiles follow the key binding styles of those input methods as the style files of
+ * fcitx5-anthy (msime.sty, atok.sty) describe them, for the operations this engine has.
+ *
+ * The table and the functions are read-only after start-up, so any thread may use them.
+ */
 #include <string>
 #include <vector>
 
 namespace llmime {
 
-// The operations of the engine that a key can be bound to, grouped as actionGroup() groups them: while typing the
-// reading, while converting, and in both. The order of the groups is relied on by actionGroup().
+/**
+ * The operations of the engine that a key can be bound to, grouped as {@link llmime::actionGroup} groups them: while
+ * typing the reading, while converting, and in both.
+ *
+ * The order of the groups is relied on by {@link llmime::actionGroup}: new values must go into the group they belong
+ * to.
+ */
 enum class Action {
     // While typing the reading
-    Convert,          // start the conversion
-    Commit,           // commit the reading as it is, or the conversion
-    Cancel,           // forget the reading
-    Backspace,        // delete the kana before the cursor
-    Delete,           // delete the kana after the cursor
-    CaretLeft,        // move the cursor one kana to the left
-    CaretRight,       // move the cursor one kana to the right
-    CaretFirst,       // move the cursor to the start of the reading
-    CaretLast,        // move the cursor to the end of the reading
+    /** Starts the conversion of the reading. */
+    Convert,
+    /** Commits the reading as it is, or the conversion. */
+    Commit,
+    /** Forgets the reading. */
+    Cancel,
+    /** Deletes the kana before the cursor. */
+    Backspace,
+    /** Deletes the kana after the cursor. */
+    Delete,
+    /** Moves the cursor one kana to the left. */
+    CaretLeft,
+    /** Moves the cursor one kana to the right. */
+    CaretRight,
+    /** Moves the cursor to the start of the reading. */
+    CaretFirst,
+    /** Moves the cursor to the end of the reading; the last operation of the group typing the reading. */
+    CaretLast,
     // While converting
-    BackToReading,    // leave the conversion and go back to the reading
+    /** Leaves the conversion and goes back to the reading. */
+    BackToReading,
+    /** Selects the next candidate of the active bunsetsu. */
     NextCandidate,
+    /** Selects the previous candidate of the active bunsetsu. */
     PrevCandidate,
-    NextPage,         // the first candidate of the next page of the candidate list
-    PrevPage,         // the first candidate of the page before
-    SingleKanji,      // the candidates of one kanji only, and back to all of them
+    /** Selects the first candidate of the next page of the candidate list. */
+    NextPage,
+    /** Selects the first candidate of the page before. */
+    PrevPage,
+    /** Shows the candidates of one kanji only, and goes back to all of them. */
+    SingleKanji,
+    /** Makes the next bunsetsu active. */
     NextSegment,
+    /** Makes the previous bunsetsu active. */
     PrevSegment,
+    /** Makes the first bunsetsu active. */
     FirstSegment,
+    /** Makes the last bunsetsu active. */
     LastSegment,
-    ExpandSegment,    // move the border after the active bunsetsu one kana to the right
-    ShrinkSegment,    // move it one kana to the left
+    /** Moves the border after the active bunsetsu one kana to the right. */
+    ExpandSegment,
+    /** Moves the border after the active bunsetsu one kana to the left; the last operation of the group converting. */
+    ShrinkSegment,
     // In both
-    ModelConvert,     // the model's conversion of the whole reading as one candidate
-    ToHiragana,       // the active bunsetsu (the whole reading while typing) in hiragana
-    ToKatakana,       // in katakana
-    ToHalfKatakana,   // in half-width katakana
-    ToWideLatin,      // as the typed letters, full-width
-    ToLatin,          // as the typed letters
-    TakeBack,         // right after a commit: take the commit back and show the conversion again
+    /** Converts the whole reading with the model only, as one candidate. */
+    ModelConvert,
+    /** Shows the active bunsetsu (the whole reading while typing) in hiragana. */
+    ToHiragana,
+    /** Shows the active bunsetsu (the whole reading while typing) in katakana. */
+    ToKatakana,
+    /** Shows the active bunsetsu (the whole reading while typing) in half-width katakana. */
+    ToHalfKatakana,
+    /** Shows the active bunsetsu (the whole reading while typing) as the typed letters, full-width. */
+    ToWideLatin,
+    /** Shows the active bunsetsu (the whole reading while typing) as the typed letters. */
+    ToLatin,
+    /** Right after a commit: takes the commit back and shows the conversion again. */
+    TakeBack,
 };
 
-// The key binding profiles: three with fixed keys, and Custom for keys the user changed in the configuration.
-enum class KeyProfile { Default, MSIME, ATOK, Custom };
+/**
+ * The key binding profiles: three with fixed keys, and Custom for keys the user changed in the configuration.
+ */
+enum class KeyProfile {
+    /** The keys of this engine's own default profile. */
+    Default,
+    /** The keys that follow the key binding style of MS-IME. */
+    MSIME,
+    /** The keys that follow the key binding style of ATOK. */
+    ATOK,
+    /** The keys the user set in the configuration; {@link llmime::profileKeys} has none for it. */
+    Custom
+};
 
-// Where an operation is looked for.
+/**
+ * The modes in which an operation is looked for; the values are bits and are combined with {@code |}.
+ */
 enum ActionModes {
+    /** While the user types the reading, before the conversion starts. */
     kTyping = 1,
+    /** While the reading is converted and the candidates can be chosen. */
     kConverting = 2,
 };
 
-// What is known about one operation: its names, the modes it works in, and its keys in each fixed profile.
+/**
+ * What is known about one operation: its names, the modes it works in, and its keys in each fixed profile.
+ */
 struct ActionInfo {
+    /** The operation. */
     Action action;
-    const char *name;   // the name in the configuration file
-    const char *label;  // the label in the configuration tool
+    /** The name of the option in the configuration file. */
+    const char *name;
+    /** The label in the configuration tool and in the table of the keys, in English; it is translated when shown. */
+    const char *label;
+    /** The modes in which the operation works: {@code kTyping}, {@code kConverting}, or both ORed. */
     int modes;
+    /** The keys of {@code KeyProfile::Default}, as fcitx5 writes them. */
     std::vector<std::string> defaultKeys;
+    /** The keys of {@code KeyProfile::MSIME}, as fcitx5 writes them. */
     std::vector<std::string> msimeKeys;
+    /** The keys of {@code KeyProfile::ATOK}, as fcitx5 writes them. */
     std::vector<std::string> atokKeys;
 };
 
-// The group of an operation, as the configuration tool and the table of the keys show them: 0 while typing the
-// reading, 1 while converting, 2 in both (the groups of Action).
+/**
+ * Gives the group of an operation, as the configuration tool and the table of the keys show them.
+ *
+ * @param action the operation
+ * @return 0 while typing the reading, 1 while converting, 2 in both (the groups of {@link llmime::Action})
+ */
 inline int actionGroup(Action action) {
     if (action <= Action::CaretLast) {
         return 0;
@@ -75,8 +141,13 @@ inline int actionGroup(Action action) {
     return action <= Action::ShrinkSegment ? 1 : 2;
 }
 
-// Every operation, in the order of the configuration tool. In each mode one key starts at most one operation (the
-// test checks it), so the order does not decide anything.
+/**
+ * Gives every operation, in the order of the configuration tool.
+ *
+ * In each mode one key starts at most one operation (the test checks it), so the order does not decide anything.
+ *
+ * @return the table, built on the first call and kept until the program ends; the reference stays valid
+ */
 inline const std::vector<ActionInfo> &actionInfos() {
     static const std::vector<ActionInfo> infos = {
         {Action::Convert, "Convert", "Convert", kTyping,
@@ -139,7 +210,15 @@ inline const std::vector<ActionInfo> &actionInfos() {
     return infos;
 }
 
-// The keys of an operation in a profile. Custom has no keys of its own: they are in the configuration.
+/**
+ * Gives the keys of an operation in a profile.
+ *
+ * @param info the operation
+ * @param profile the profile; {@code KeyProfile::Custom} has no keys of its own, because they are in the
+ *        configuration
+ * @return the keys, as fcitx5 writes them; empty for {@code KeyProfile::Custom}. The reference stays valid as long as
+ *         {@code info} does.
+ */
 inline const std::vector<std::string> &profileKeys(const ActionInfo &info, KeyProfile profile) {
     static const std::vector<std::string> none;
     switch (profile) {

@@ -1,5 +1,10 @@
-// The window of slm-ime-dictionary: the words of the user dictionary in a table, to add, edit, delete, and to import
-// from the distributed table of hard words. Saving writes the file and asks the engine to read it again.
+/**
+ * @file
+ * The window of slm-ime-dictionary: the words of the user dictionary in a table, to add, edit, delete, and to import
+ * from the distributed table of hard words. Saving writes the file and asks the engine to read it again.
+ *
+ * The window is a Qt widget: create it and call its functions on the thread of the Qt event loop only.
+ */
 #pragma once
 
 #include "user-dictionary-file.h"
@@ -15,63 +20,158 @@ class QLabel;
 
 namespace llmime {
 
-/// True when the engine gives the word to the model as a hint: the rule of llmime::conversion::givenAsHint, whose
-/// limits (kShortestReading, kFewestWordChars) the engine uses too.
+/**
+ * Tells whether the engine gives a word to the model as a hint: the rule of {@link llmime::conversion::givenAsHint},
+ * whose limits (kShortestReading, kFewestWordChars) the engine uses too.
+ *
+ * @param entry the entry; only its reading and word count
+ * @return true if the reading and the word are long enough to be given as a hint
+ */
 bool givenAsHint(const DictionaryEntry &entry);
 
-/// The editing window of the user dictionary.
+/**
+ * The editing window of the user dictionary: a table of the words (reading, word, kind, field), a search field, and
+ * buttons to add, delete, import and save.
+ *
+ * It is made by {@code main} of slm-ime-dictionary and by the tests, and uses {@link llmime::readDictionary} and
+ * {@link llmime::writeDictionary}. A row whose reading and word the engine would not give to the model is shown in
+ * grey with a tooltip.
+ */
 class DictionaryWindow : public QMainWindow {
     Q_OBJECT
 private:
+    /** The user dictionary that is edited and saved. */
     std::filesystem::path userFile_;
+    /** The distributed table that the import dialog lists. */
     std::filesystem::path hardWordsFile_;
-    std::vector<std::string> otherLines_; // the lines of the file that are no entry (comments), written back by save()
-    bool unreadable_ = false;             // the file exists and could not be read: save() leaves it as it is
+    /** The lines of the file that are no entry (comments), written back by save(). */
+    std::vector<std::string> otherLines_;
+    /** True when the file exists and could not be read: save() leaves it as it is. */
+    bool unreadable_ = false;
+    /** Called after a save; gives an empty string on success or the error text. */
     std::function<QString()> reload_;
+    /** The table of the words; owned by the window through Qt's parent. */
     QTableWidget *table_;
+    /** The search field above the table; owned by the window through Qt's parent. */
     QLineEdit *filter_;
+    /** The line at the bottom that shows the result of the last action. */
     QLabel *status_;
+    /** The line above the table that states what a word has to meet to be given to the model. */
     QLabel *condition_;
 
 public:
-    /// `reload` is called after a save; it returns an empty string on success or the error text. The default
-    /// calls org.fcitx.Fcitx.Controller1.ReloadAddonConfig("llm-ime") of fcitx5 over the session D-Bus.
+    /**
+     * Makes the window and fills the table from the user dictionary.
+     *
+     * If the file exists but cannot be read, the table stays empty and save() will not write, so that the file is not
+     * replaced; the status line says why.
+     *
+     * @param userFile the user dictionary to edit; a missing file gives an empty table
+     * @param hardWordsFile the distributed table of hard words to import from
+     * @param reload called after a save; it returns an empty string on success or the error text. The default
+     *        (empty) is {@link llmime::reloadThroughFcitx5}.
+     * @param parent the parent widget, or null
+     */
     explicit DictionaryWindow(std::filesystem::path userFile, std::filesystem::path hardWordsFile,
                               std::function<QString()> reload = {}, QWidget *parent = nullptr);
 
-    /// Appends a row.
+    /**
+     * Appends a row and marks it when its word would not be given to the model.
+     *
+     * @param entry the entry to show
+     */
     void addEntry(const DictionaryEntry &entry);
-    /// The line that states what a word has to meet to be given to the model, with the engine's limits.
+    /**
+     * Gives the line that states what a word has to meet to be given to the model, with the engine's limits.
+     *
+     * @return the translated sentence
+     */
     QString condition() const;
-    /// The rows of the table as entries (rows with an empty reading or word are left out).
+    /**
+     * Gives the rows of the table as entries, with the spaces around each cell cut off.
+     *
+     * @return the entries in the order of the rows, including rows hidden by the search; rows with an empty reading or
+     *         word are left out
+     */
     std::vector<DictionaryEntry> entries() const;
-    /// Adds the entries not yet in the table; returns how many were added (the table is not saved).
+    /**
+     * Adds the entries that are not yet in the table; the table is not saved.
+     *
+     * @param chosen the entries to add; one that has the reading and the word of a row, whatever its kind and field,
+     *        is not added
+     * @return the number of rows added
+     */
     size_t importEntries(const std::vector<DictionaryEntry> &chosen);
-    /// True when the row is marked as not given to the model as a hint (grey, with a tooltip).
+    /**
+     * Tells whether a row is marked as not given to the model as a hint (grey, with a tooltip).
+     *
+     * @param row the index of the row, from 0
+     * @return true if the first cell of the row has a tooltip; false for it has none, and for a row that does not
+     *         exist
+     */
     bool rowMarked(int row) const;
-    /// Writes the file and calls the reload; returns true when both worked. The result is shown in the window. A file
-    /// that could not be read when the window opened is not written (its words would be lost).
+    /**
+     * Writes the file and calls the reload. The result is shown in the status line.
+     *
+     * @return true if the file was written and the reload gave no error; false if the file could not be read when the
+     *         window opened (it is not written then, because its words would be lost), the file could not be written,
+     *         or the reload gave an error (the file is written in that case)
+     */
     bool save();
-    /// The text shown at the bottom.
+    /**
+     * Gives the text shown at the bottom.
+     *
+     * @return the text of the status line
+     */
     QString status() const;
 
 public slots:
-    /// Appends an empty row and starts editing its reading.
+    /**
+     * Appends an empty row and starts editing its reading.
+     */
     void addRow();
-    /// Deletes the selected rows.
+    /**
+     * Deletes the selected rows from the table; the file is not changed until save().
+     */
     void deleteRows();
-    /// Opens the list of the distributed hard words to choose from and adds the chosen ones.
+    /**
+     * Opens the list of the distributed hard words to choose from and adds the chosen ones to the table.
+     *
+     * The dialog blocks the window until it is closed. If the table of hard words cannot be read or is empty, the
+     * status line says so and no dialog opens. The file is not changed until save().
+     */
     void importFromHardWords();
 
 private:
-    /// Shows only the rows whose reading or word holds `text`.
+    /**
+     * Shows only the rows whose reading or word holds a text.
+     *
+     * @param text the text to look for in the reading and the word; empty shows every row
+     */
     void applyFilter(const QString &text);
-    /// Replaces the rows of the table with `entries`.
+    /**
+     * Replaces the rows of the table.
+     *
+     * @param entries the entries to show, in order
+     */
     void fill(const std::vector<DictionaryEntry> &entries);
-    /// Marks the row (grey, with a tooltip) when the engine would not give its word to the model as a hint.
+    /**
+     * Marks a row (grey, with a tooltip) when the engine would not give its word to the model as a hint; clears the
+     * mark otherwise.
+     *
+     * @param row the index of the row, from 0; it must exist
+     */
     void mark(int row);
 };
 
-/// The default reload: asks fcitx5 to call reloadConfig() of the addon `llm-ime`.
+/**
+ * The default reload: asks fcitx5 to call reloadConfig() of the addon {@code llm-ime}, through
+ * org.fcitx.Fcitx.Controller1.ReloadAddonConfig over the session D-Bus.
+ *
+ * The call waits for the answer on the calling thread.
+ *
+ * @return an empty string on success; the error text of D-Bus if the call failed; a message that fcitx5 is not
+ *         running if it is not on the bus (the engine then reads the file when it starts next)
+ */
 QString reloadThroughFcitx5();
 }  // namespace llmime

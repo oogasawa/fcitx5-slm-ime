@@ -27,19 +27,39 @@ namespace llmime {
 
 namespace {
 
-// The text of a cell, without the spaces around it (empty when the cell does not exist).
+/**
+ * Reads a cell of a table.
+ *
+ * @param t the table
+ * @param row the row, from 0
+ * @param col the column, from 0
+ * @return the text of the cell without the spaces around it; empty when the cell does not exist
+ */
 QString text(const QTableWidget *t, int row, int col) {
     const QTableWidgetItem *item = t->item(row, col);
     return item ? item->text().trimmed() : QString();
 }
 
-// The translation of `msg` in the domain of the package.
+/**
+ * Translates a message in the gettext domain of the package ("fcitx5-slm-ime").
+ *
+ * @param msg the English message
+ * @return the translation in the current locale; {@code msg} itself when there is none
+ */
 QString tr_(const char *msg) { return QString::fromUtf8(dgettext("fcitx5-slm-ime", msg)); }
 
-// How many hard words the import dialog lists at most.
+/**
+ * The most rows of the distributed hard words that the import dialog lists; the rows after it are not shown, and the
+ * user is told to narrow the search. A larger value lists more words at once and makes the dialog slower to fill.
+ * Chosen by hand; no measurement is recorded.
+ */
 constexpr size_t kMaxImportRows = 5000;
 
-// The sentence that states the conditions of a hint, with the limits the engine uses.
+/**
+ * Builds the sentence that states the conditions of a hint, with the limits the engine uses.
+ *
+ * @return the translated sentence with the shortest reading (in kana) and the fewest characters of a word filled in
+ */
 QString conditionText() {
     return tr_("Only words whose reading has at least %1 kana and whose word has at least %2 characters are given to "
                "the model as hints; other rows are shown in grey and ignored.")
@@ -151,7 +171,7 @@ std::vector<DictionaryEntry> DictionaryWindow::entries() const {
     return out;
 }
 
-// Greys the row and gives it a tooltip when its reading and word do not meet the condition; clears both otherwise.
+// The signals of the table are blocked while the row is changed, so that the change does not call mark() again.
 void DictionaryWindow::mark(int row) {
     DictionaryEntry e{text(table_, row, 0).toStdString(), text(table_, row, 1).toStdString(), "", ""};
     bool given = givenAsHint(e);

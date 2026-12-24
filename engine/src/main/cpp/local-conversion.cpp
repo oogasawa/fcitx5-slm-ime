@@ -17,14 +17,27 @@ using llmime::conversion::CandidateSource;
 using llmime::conversion::Converter;
 using llmime::conversion::ConverterSettings;
 
-// The value of the environment variable `name`; `otherwise` when it is unset or empty.
+/**
+ * Reads an environment variable.
+ *
+ * @param name the name of the variable
+ * @param otherwise the value to give when the variable is unset or empty
+ * @return the value of {@code name}, or {@code otherwise}
+ */
 std::string environment(const char *name, const std::string &otherwise) {
     const char *value = std::getenv(name);
     return value != nullptr && *value != '\0' ? value : otherwise;
 }
 
-// Reads the model and the user dictionary (made readable by the user only) and builds the converter; the first
-// conversion is run here as a warm-up. Throws when the model cannot be read.
+/**
+ * Reads the model and the user dictionary and builds the converter; the first conversion is run here as a warm-up.
+ *
+ * Makes the data directory ($XDG_DATA_HOME/slm-ime) readable by the user only, because the user dictionary holds the
+ * words of the user. Without Anthy the converter has no dictionary candidates, and a warning is logged.
+ *
+ * @return the converter, ready for use
+ * @throws std::exception if the model or the tokenizer cannot be read
+ */
 std::shared_ptr<Converter> load() {
     std::string model = environment("SLM_IME_MODEL_DIR", "/usr/share/slm-ime/model");
     std::filesystem::path data =
@@ -57,7 +70,7 @@ std::shared_ptr<Converter> load() {
 }
 } // namespace
 
-// Starts load() with std::async; a failure is logged and left in the future for post() to report.
+// A failure of load() is logged here and left in the future for post() to report.
 LocalConversion::LocalConversion() : converter_(std::async(std::launch::async, [] {
                                          try {
                                              return load();
@@ -67,10 +80,10 @@ LocalConversion::LocalConversion() : converter_(std::async(std::launch::async, [
                                          }
                                      }).share()) {}
 
-// Does nothing of its own; see the declaration.
+// Defined here so that Converter is a complete type where the pointer to it is destroyed.
 LocalConversion::~LocalConversion() = default;
 
-// Waits for the model, and answers the request as the server of version 1.
+// The failure of the converter is logged without the typed text, and thrown again.
 nlohmann::json LocalConversion::post(const std::string &path, const nlohmann::json &body) {
     std::shared_ptr<Converter> converter;
     try {

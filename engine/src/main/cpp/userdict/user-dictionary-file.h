@@ -1,9 +1,15 @@
-// The user dictionary file (~/.local/share/slm-ime/user_dictionary.tsv) and the hard-word table it is filled from,
-// without any GUI: the editing window (slm-ime-dictionary) and its tests use this.
-// A line is: reading TAB word [TAB kind [TAB field]]. Empty lines, lines starting with '#' (comments) and lines
-// without a reading and a word are not entries (the engine skips them too); a word whose reading starts with '#' is
-// written with a TAB before it, which makes it no comment. Reading hands the lines that are no entry
-// and not empty back, and writing puts them in front of the entries, so that saving loses none of them.
+/**
+ * @file
+ * The user dictionary file (~/.local/share/slm-ime/user_dictionary.tsv) and the hard-word table it is filled from,
+ * without any GUI: the editing window (slm-ime-dictionary) and its tests use this.
+ * A line is: reading TAB word [TAB kind [TAB field]]. Empty lines, lines starting with '#' (comments) and lines
+ * without a reading and a word are not entries (the engine skips them too); a word whose reading starts with '#' is
+ * written with a TAB before it, which makes it no comment. Reading hands the lines that are no entry
+ * and not empty back, and writing puts them in front of the entries, so that saving loses none of them.
+ *
+ * The functions keep no state and may be called from any thread; two threads or processes that write the same file
+ * at the same time are not coordinated, and the last rename wins.
+ */
 #pragma once
 
 #include <filesystem>
@@ -12,47 +18,107 @@
 
 namespace llmime {
 
-/// One line of a dictionary table.
+/**
+ * One line of a dictionary table.
+ */
 struct DictionaryEntry {
+    /** The reading of the word, in kana; not empty in an entry that was read from a file. */
     std::string reading;
+    /** The word the reading is converted to; not empty in an entry that was read from a file. */
     std::string word;
-    std::string kind;   ///< "yoji", "rare" or empty
-    std::string field;  ///< medicine, law, ... or empty
+    /** The kind of the word: "yoji", "rare" or empty. */
+    std::string kind;
+    /** The field of the word: medicine, law, ... or empty. */
+    std::string field;
 
-    /// Whether all four columns are equal.
+    /**
+     * Tells whether all four columns are equal.
+     *
+     * @param o the entry to compare with
+     * @return true if reading, word, kind and field are all equal
+     */
     bool operator==(const DictionaryEntry &o) const {
         return reading == o.reading && word == o.word && kind == o.kind && field == o.field;
     }
 };
 
-/// Adds the entries of `chosen` that `into` does not hold yet (the same reading and word); returns how many.
+/**
+ * Adds the entries that a list does not hold yet.
+ *
+ * Two entries are the same when the reading and the word are the same, whatever the kind and the field; an entry that
+ * occurs twice in {@code chosen} is added once. The entries are added at the end, in the order of {@code chosen}.
+ *
+ * @param into the list to add to, changed in place
+ * @param chosen the entries to add
+ * @return the number of entries added
+ */
 size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen);
 
-/// The distinct non-empty fields of `all`, sorted.
+/**
+ * Collects the fields of a list.
+ *
+ * @param all the entries
+ * @return the distinct non-empty fields of {@code all}, sorted
+ */
 std::vector<std::string> fieldsOf(const std::vector<DictionaryEntry> &all);
 
-/// The entries whose field equals `field` (when not empty) and whose reading starts with `readingPrefix` (when not empty).
+/**
+ * Selects the entries of a list by field and by the start of the reading.
+ *
+ * @param all the entries
+ * @param field the field the entries must have; empty selects every field
+ * @param readingPrefix the start the reading must have, compared byte by byte; empty selects every reading
+ * @return the entries of {@code all} that match both, in their order
+ */
 std::vector<DictionaryEntry> filterDictionary(const std::vector<DictionaryEntry> &all, const std::string &field,
                                               const std::string &readingPrefix);
 
-/// The distributed table: $SLM_IME_HARD_WORDS or /usr/share/slm-ime/hard_words.tsv.
+/**
+ * Gives the place of the distributed table of hard words.
+ *
+ * @return $SLM_IME_HARD_WORDS, or /usr/share/slm-ime/hard_words.tsv when it is unset or empty; the file may not exist
+ */
 std::filesystem::path hardWordsPath();
 
-/// Reads a table. A missing file gives an empty list. Throws std::runtime_error when the path exists and cannot be read
-/// (no permission, a directory). The lines that are no entry and not empty, unchanged, are put in `others` when it
-/// is not null.
+/**
+ * Reads a table.
+ *
+ * The lines that are no entry and not empty (comments, lines without a reading and a word) are not lost: they are put
+ * in {@code others}, unchanged. A line end of CR LF is read as LF.
+ *
+ * @param path the table; a symbolic link is followed
+ * @param others receives the lines that are no entry and not empty, in their order, when it is not null; it is not
+ *        cleared first
+ * @return the entries, in the order of the file; an empty list if the file is missing
+ * @throws std::runtime_error if the path exists and cannot be read (no permission, a directory)
+ */
 std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path,
                                             std::vector<std::string> *others = nullptr);
 
-/// $XDG_DATA_HOME/slm-ime/user_dictionary.tsv (or ~/.local/share/...); the place the engine reads, unless it is
-/// pointed to another file with SLM_IME_HINTS.
+/**
+ * Gives the place of the user dictionary.
+ *
+ * @return $XDG_DATA_HOME/slm-ime/user_dictionary.tsv, or ~/.local/share/slm-ime/user_dictionary.tsv when XDG_DATA_HOME
+ *         is unset or empty (./.local/share/... when HOME is unset too). It is the place the engine reads, unless it is
+ *         pointed to another file with SLM_IME_HINTS.
+ */
 std::filesystem::path userDictionaryPath();
 
-/// Writes a table to a temporary file next to `path` (next to the file it points to when `path` is a symbolic link,
-/// which stays) and renames it over that file, so that the engine never reads
-/// half a file. A TAB or a line end in a cell becomes a space, and the file (and the directory, when made here) is
-/// for the user only. The lines of `others` (what readDictionary left out) come first. Creates the directory. Throws
-/// std::runtime_error on failure.
+/**
+ * Writes a table to a temporary file next to the table and renames it over the table, so that the engine never reads
+ * half a file.
+ *
+ * The temporary file is next to the file that {@code path} points to when {@code path} is a symbolic link, which
+ * stays. A TAB or a line end in a cell becomes a space, and the file (and the directory, when made here) is for the
+ * user only. A reading that starts with '#' is written with a TAB before it. The data is synchronised to the disk
+ * before the rename; a failure to synchronise the directory afterwards is ignored.
+ *
+ * @param path the table to write; its directory is made if it is missing
+ * @param entries the entries, written in order after {@code others}
+ * @param others the lines that {@link llmime::readDictionary} left out, written first, as they are
+ * @throws std::runtime_error if the file cannot be written or synchronised, the file cannot replace the old one, or a
+ *         chain of symbolic links does not end; the old file is then left as it was
+ */
 void writeDictionary(const std::filesystem::path &path, const std::vector<DictionaryEntry> &entries,
                      const std::vector<std::string> &others = {});
 }  // namespace llmime

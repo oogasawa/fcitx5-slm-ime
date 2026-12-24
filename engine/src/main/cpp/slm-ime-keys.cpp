@@ -1,7 +1,10 @@
-// slm-ime-keys: shows the key bindings of SLM IME in a browser, the keys in effect and those of the Default, MS-IME
-// and ATOK profiles. fcitx5-configtool starts it from the button in the configuration of SLM IME. The configuration
-// is read as the engine reads it (conf/llm-ime.conf); the page is written to $XDG_RUNTIME_DIR (or a new directory
-// under /tmp), readable by the user only, and opened with xdg-open. With --stdout the page is printed instead.
+/**
+ * @file
+ * slm-ime-keys: shows the key bindings of SLM IME in a browser, the keys in effect and those of the Default, MS-IME
+ * and ATOK profiles. fcitx5-configtool starts it from the button in the configuration of SLM IME. The configuration
+ * is read as the engine reads it (conf/llm-ime.conf); the page is written to $XDG_RUNTIME_DIR (or a new directory
+ * under /tmp), readable by the user only, and opened with xdg-open. With --stdout the page is printed instead.
+ */
 #include "key-table.h"
 #include "slm-ime-config.h"
 
@@ -21,7 +24,14 @@
 
 using namespace llmime;
 
-// Reads the configuration, builds the page and writes it to a file for xdg-open (or to stdout with --stdout).
+/**
+ * Reads the configuration, builds the page and writes it to a file for xdg-open (or to stdout with --stdout).
+ *
+ * @param argc the number of arguments
+ * @param argv the arguments; only {@code --stdout} as the first one is used
+ * @return 0 after the page was printed; 1 if the directory or the file could not be made, or xdg-open could not be
+ *         started (xdg-open replaces the process when it starts, so the success of it is its own)
+ */
 int main(int argc, char **argv) {
     std::setlocale(LC_ALL, "");
     fcitx::registerDomain(FCITX_GETTEXT_DOMAIN, FCITX_INSTALL_LOCALEDIR);
