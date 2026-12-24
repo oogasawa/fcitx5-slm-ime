@@ -98,12 +98,12 @@ public class ChunkMaker {
         return false;
     }
 
-    // The workflow's states, in order. False where the workflow ends at its catch-all transition.
     /** The writer of the pairs of one chunk; a test replaces it with one whose disk is full. */
     PairWriter newWriter() {
         return new PairWriter();
     }
 
+    // The workflow's states, in order. False where the workflow ends at its catch-all transition.
     private boolean pairs(Path chunk, Path part) {
         VllmClient llm = new VllmClient(url, model);
         OcrPages pages = new OcrPages();

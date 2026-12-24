@@ -124,7 +124,11 @@ stage_pairs() {
     local background=()
     [ "${LLM_BACKGROUND:-0}" = 1 ] && background=(-Dpairs.background=true)
     java "${background[@]}" -jar "$(pairs_jar)" "$LLM_URL" "$LLM_MODEL" "$WORKERS" "$WORK/chunks/order.txt" \
-        "$P/pairs" > "$P/make_pairs.log" 2>&1
+        "$P/pairs" > "$P/make_pairs.log" 2>&1 || {
+        log "pairs: stopped or some chunks failed, see $P/make_pairs.log; run again to make only the missing chunks," \
+            "or give the stages dicts clean dataset train export as arguments to go on without them"
+        return 1
+    }
     log "pairs: $(ls "$P"/pairs/*_pairs.tsv | wc -l) of $(wc -l < "$WORK/chunks/order.txt") chunks made"
 }
 
@@ -133,7 +137,7 @@ stage_dicts() {
     mkdir -p "$D"
     if [ ! -e "$D/kanjidic2.xml.gz" ]; then
         log "dicts: KANJIDIC2"
-        curl -fsSL -o "$D/kanjidic2.xml.gz" http://www.edrdg.org/kanjidic/kanjidic2.xml.gz
+        curl -fsSL -o "$D/kanjidic2.xml.gz" https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
     fi
     if [ ! -e "$D/jmdict_pairs.tsv" ]; then
         log "dicts: JMdict and JMnedict"
@@ -174,8 +178,7 @@ stage_train() {
 stage_export() {
     local M="$WORK/model" best
     mkdir -p "$M"
-    # The weights of the lowest validation loss (best.pt); the releases differ: they are the weights after the last
-    # epoch (epoch 8)
+    # The weights of the lowest validation loss (best.pt), which the releases are made from as well
     best="$WORK/checkpoints/from-scratch/best.pt"
     log "export: $best"
     python3 "$PY_SRC/export_weights.py" "$best" "$M/model.safetensors" 100

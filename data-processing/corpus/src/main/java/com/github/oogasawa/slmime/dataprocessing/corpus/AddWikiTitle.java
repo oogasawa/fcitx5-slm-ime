@@ -5,6 +5,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -19,18 +20,20 @@ import java.util.logging.Logger;
  * {@code skip} in a fifth column when the pair was left out of the training. The output has the columns
  * {@code reading}, {@code text} and {@code title}, without the skipped pairs, in the order of the input.
  *
- * <p>{@link WikiToChunks} made the chunks, so page {@code p} of chunk {@code k} is paragraph {@code 200 * k + p} of the
+ * <p>{@link WikiToChunks} made the chunks, so page {@code p} of chunk {@code k} is paragraph {@code N * k + p} of the
  * articles file. The language model that wrote the readings also changed some sentences, and sometimes answered instead
  * of writing a reading. A sentence that shares less than {@link #MIN_SHARE} of its pieces of three characters with its
  * paragraph is not from the article: its title is left empty.
  *
- * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar CLASS articles.tsv (pairs.tsv output.tsv)...}
+ * <p>Usage: {@code java -cp corpus-VERSION-shaded.jar CLASS [--pages-per-chunk N] articles.tsv
+ * (pairs.tsv output.tsv)...}. N is the number of paragraphs that {@link WikiToChunks} put in a chunk, {@value
+ * #PAGES_PER_CHUNK} when it is not given.
  */
 public final class AddWikiTitle {
 
     /** The smallest share of the pieces of a sentence that its paragraph has when the sentence is from the article. */
     static final double MIN_SHARE = 0.2;
-    /** The number of paragraphs in a chunk. */
+    /** The number of paragraphs in a chunk of the releases. */
     static final int PAGES_PER_CHUNK = 200;
 
     private static final Logger LOG = Logger.getLogger(AddWikiTitle.class.getName());
@@ -38,8 +41,11 @@ public final class AddWikiTitle {
 
     /** The paragraphs of the chunks that the pairs name, by the number of the chunk. */
     private final Map<Integer, Paragraph[]> chunks;
+    /** The number of paragraphs in a chunk. */
+    private final int pagesPerChunk;
 
-    private AddWikiTitle(Map<Integer, Paragraph[]> chunks) {
+    private AddWikiTitle(Map<Integer, Paragraph[]> chunks, int pagesPerChunk) {
+        this.pagesPerChunk = pagesPerChunk;
         this.chunks = chunks;
     }
 
@@ -83,14 +89,19 @@ public final class AddWikiTitle {
      * @throws IOException if a file cannot be read or written
      */
     public static void main(String[] args) throws IOException {
-        if (args.length < 3 || args.length % 2 == 0) {
-            throw new IllegalArgumentException("arguments: articles.tsv (pairs.tsv output.tsv)...");
+        int pagesPerChunk = PAGES_PER_CHUNK;
+        if (args.length >= 2 && args[0].equals("--pages-per-chunk")) {
+            pagesPerChunk = Integer.parseInt(args[1]);
+            args = Arrays.copyOfRange(args, 2, args.length);
+        }
+        if (pagesPerChunk < 1 || args.length < 3 || args.length % 2 == 0) {
+            throw new IllegalArgumentException("arguments: [--pages-per-chunk N] articles.tsv (pairs.tsv output.tsv)...");
         }
         Set<Integer> wanted = new HashSet<>();
         for (int i = 1; i < args.length; i += 2) {
             collectChunks(Path.of(args[i]), wanted);
         }
-        AddWikiTitle tool = new AddWikiTitle(readChunks(Path.of(args[0]), wanted));
+        AddWikiTitle tool = new AddWikiTitle(readChunks(Path.of(args[0]), wanted, pagesPerChunk), pagesPerChunk);
         LOG.info("chunks read: " + tool.chunks.size());
         for (int i = 1; i < args.length; i += 2) {
             Counts counts = tool.write(Path.of(args[i]), Path.of(args[i + 1]));
@@ -144,7 +155,8 @@ public final class AddWikiTitle {
     }
 
     /** Reads the paragraphs of the wanted chunks, counting the paragraphs as {@link WikiToChunks} does. */
-    private static Map<Integer, Paragraph[]> readChunks(Path articles, Set<Integer> wanted) throws IOException {
+    private static Map<Integer, Paragraph[]> readChunks(Path articles, Set<Integer> wanted, int pagesPerChunk)
+            throws IOException {
         Map<Integer, Paragraph[]> chunks = new HashMap<>();
         int n = 0;
         try (BufferedReader in = Files.newBufferedReader(articles)) {
@@ -154,9 +166,9 @@ public final class AddWikiTitle {
                 if (tab < 0 || line.substring(tab + 1).isBlank()) {
                     continue;
                 }
-                int chunk = n / PAGES_PER_CHUNK;
+                int chunk = n / pagesPerChunk;
                 if (wanted.contains(chunk)) {
-                    chunks.computeIfAbsent(chunk, k -> new Paragraph[PAGES_PER_CHUNK])[n % PAGES_PER_CHUNK] =
+                    chunks.computeIfAbsent(chunk, k -> new Paragraph[pagesPerChunk])[n % pagesPerChunk] =
                             new Paragraph(line.substring(0, tab), line.substring(tab + 1));
                 }
                 n++;
@@ -168,7 +180,7 @@ public final class AddWikiTitle {
     private Paragraph paragraphOf(String source, String page) {
         Paragraph[] chunk = chunks.get(chunkOf(source));
         int p = Integer.parseInt(page);
-        if (chunk == null || p < 1 || p > PAGES_PER_CHUNK || chunk[p - 1] == null) {
+        if (chunk == null || p < 1 || p > pagesPerChunk || chunk[p - 1] == null) {
             throw new IllegalArgumentException("no paragraph for page " + page + " of " + source);
         }
         return chunk[p - 1];

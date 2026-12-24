@@ -49,10 +49,10 @@ public final class JmdictPairs {
     private static final Pattern REB = Pattern.compile("<reb>([^<]+)</reb>");
 
     /** Where JMdict with English glosses is downloaded from. */
-    public static final String JMDICT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz";
+    public static final String JMDICT_URL = "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz";
 
     /** Where JMnedict, the dictionary of proper nouns, is downloaded from. */
-    public static final String JMNEDICT_URL = "http://ftp.edrdg.org/pub/Nihongo/JMnedict.xml.gz";
+    public static final String JMNEDICT_URL = "https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz";
 
     private JmdictPairs() {
     }
