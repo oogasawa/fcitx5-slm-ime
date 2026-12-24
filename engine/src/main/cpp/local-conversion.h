@@ -1,8 +1,9 @@
 #pragma once
 /**
  * @file
- * The conversion inside the engine. It answers the requests that the engine sent to the conversion server of
- * version 1 (post("/api/segment-convert", ...) and the others), so that the engine calls it as it called the server.
+ * The conversion inside the engine, in the same process. It answers the requests in the form that version 1 of the
+ * engine sent to its conversion server (post("/api/segment-convert", ...) and the others); this version has no
+ * server, and the engine calls this class with the same requests.
  *
  * The model is in $SLM_IME_MODEL_DIR, or /usr/share/slm-ime/model: model.safetensors and tokenizer.json, and the
  * words given to it as hints are those of the user dictionary, $XDG_DATA_HOME/slm-ime/user_dictionary.tsv
@@ -23,7 +24,8 @@ class Converter;
 namespace llm_ime {
 
 /**
- * The conversion server of version 1 run inside the engine; the model is read on another thread at construction.
+ * The conversion run inside the engine, taking the requests that version 1 sent to its conversion server; the model is
+ * read on another thread at construction.
  *
  * The engine owns one instance. It calls {@link llm_ime::LocalConversion::post} while it handles the keys and from a
  * worker thread that fetches a conversion, and {@link llm_ime::LocalConversion::reloadHints} when its configuration is
@@ -47,7 +49,7 @@ public:
     ~LocalConversion();
 
     /**
-     * Answers a request as the conversion server of version 1 does; waits until the model is read.
+     * Answers a request in the form of the conversion server of version 1; waits until the model is read.
      *
      * If the user dictionary was changed since the last call, it is read again first; a failure to read it is logged
      * and the old one stays.

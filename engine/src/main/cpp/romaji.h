@@ -103,8 +103,8 @@ inline bool isDoubledConsonant(char c) {
  * {@link llmime::romajiTable} (upper case letters, digits, symbols not in the table) is copied as it is.
  *
  * @param input the typed letters, in ASCII
- * @return the hiragana in UTF-8; an empty string for an empty input. A letter that waits for the rest of its kana
- *         (the k at the end of "ka" typed to k) stays as the letter.
+ * @return the hiragana in UTF-8; an empty string for an empty input. A letter that still waits for the rest of
+ *         its kana stays as the letter: "ak" gives あk.
  */
 inline std::string romajiToHiragana(const std::string &input) {
     std::string result;

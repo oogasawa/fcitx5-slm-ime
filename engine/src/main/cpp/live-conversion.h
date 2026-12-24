@@ -18,7 +18,8 @@
 namespace llmime {
 
 /**
- * A conversion of the start of the reading: the reading it was made from and the text the server gave for it.
+ * A conversion of the start of the reading: the reading it was made from and the text the conversion (see
+ * {@link llm_ime::LocalConversion::post}) gave for it.
  *
  * A conversion with an empty {@code reading} or an empty {@code text} is "no conversion"; see
  * {@link llmime::liveConversionApplies}.
@@ -50,7 +51,8 @@ inline bool endsWithPunctuation(const std::string &reading) {
 }
 
 /**
- * One bunsetsu of the answer of the server: its reading and the text the model gives for it.
+ * One bunsetsu of the answer of the conversion inside the engine ({@link llm_ime::LocalConversion::post}):
+ * its reading and the text the model gives for it.
  */
 struct LiveBunsetsu {
     /** The reading of the bunsetsu, in kana. */
