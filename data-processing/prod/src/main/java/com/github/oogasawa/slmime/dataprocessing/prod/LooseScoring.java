@@ -190,24 +190,24 @@ public final class LooseScoring {
      */
     private enum Kind {
         /** Only the width (full or half) differs. */
-        WIDTH, /**
-         * Numbers that differ and contain a kanji numeral, such as a kanji numeral against a digit.
-         */ NUMERAL, /**
-         * Hiragana against katakana.
-         */ HIRA_KATA, /**
-         * The long vowel mark is present on one side only.
-         */ LONG_MARK, /**
-         * The long vowel mark against a vowel kana.
-         */ LONG_VOWEL, /**
-         * Punctuation, brackets and symbols only.
-         */ SYMBOL, /**
-         * Hiragana only, right after a kanji.
-         */ OKURIGANA, /**
-         * A kana spelling against a kanji spelling.
-         */ KANA_KANJI, /**
-         * Different kanji; counted.
-         */ KANJI, /**
-         * Any other difference; counted.
-         */ OTHER
+        WIDTH,
+        /** Numbers that differ and contain a kanji numeral, such as a kanji numeral against a digit. */
+        NUMERAL,
+        /** Hiragana against katakana. */
+        HIRA_KATA,
+        /** The long vowel mark is present on one side only. */
+        LONG_MARK,
+        /** The long vowel mark against a vowel kana. */
+        LONG_VOWEL,
+        /** Punctuation, brackets and symbols only. */
+        SYMBOL,
+        /** Hiragana only, right after a kanji. */
+        OKURIGANA,
+        /** A kana spelling against a kanji spelling. */
+        KANA_KANJI,
+        /** Different kanji; counted. */
+        KANJI,
+        /** Any other difference; counted. */
+        OTHER
     }
 }

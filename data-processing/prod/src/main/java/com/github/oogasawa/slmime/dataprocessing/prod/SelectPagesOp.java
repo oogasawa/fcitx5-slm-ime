@@ -13,10 +13,6 @@ import java.util.List;
  * {@code fineweb/make_chunks.py} (see {@link MakeChunks}).
  */
 public final class SelectPagesOp implements Operation {
-    /** Creates the operation; it keeps no state. */
-    public SelectPagesOp() {
-    }
-
     /**
      * Parses the options of {@code chunks} and writes the chunk files, reading the dataset from a local directory when
      * {@code --local-dir} is given and from Hugging Face otherwise.

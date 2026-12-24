@@ -29,10 +29,6 @@ public final class SampleByLengthOp implements Operation {
      */
     static final String[] BAND_NAMES = {"<20", "20-29", "30-39", "40-49", "50-59", "60+"};
 
-    /** Creates the operation; it keeps no state. */
-    public SampleByLengthOp() {
-    }
-
     /**
      * Returns the band of a row, from its reading (the first column, or the whole line when there is no tab) without
      * the bunsetsu marks, counted in code points.

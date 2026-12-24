@@ -21,10 +21,6 @@ import java.util.Map;
  * commas and full stops) before they are compared.
  */
 public final class AccuracyByLengthOp implements Operation {
-    /** Creates the operation; it keeps no state. */
-    public AccuracyByLengthOp() {
-    }
-
     /**
      * Formats a number as Python {@code format(x, '.Nf')} does: the exact binary value rounded half to even.
      *

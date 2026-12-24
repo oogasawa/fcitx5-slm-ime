@@ -46,10 +46,6 @@ public final class EngineRequestsOp implements Operation {
     /** The logger of this operation. */
     private static final Logger LOG = Logger.getLogger(EngineRequestsOp.class.getName());
 
-    /** Creates the operation; it keeps no state. */
-    public EngineRequestsOp() {
-    }
-
     /**
      * Chooses rows as {@code greedy_check.py} does: after the length filter, every {@code step}-th row with
      * {@code step = max(1, rows / count)}, the first {@code count} of them. Lines without a tab are skipped.

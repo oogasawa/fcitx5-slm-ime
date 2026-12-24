@@ -24,10 +24,6 @@ import java.util.Arrays;
  * for Mozc including the session reset), so that {@code score-conversions --times} can fill {@code ms_per_row}.
  */
 public final class CompareSystemsOp implements Operation {
-    /** Creates the operation; it keeps no state. */
-    public CompareSystemsOp() {
-    }
-
     /**
      * Converts the rows of a TSV file with Anthy ({@code eval/eval_anthy.py}).
      *

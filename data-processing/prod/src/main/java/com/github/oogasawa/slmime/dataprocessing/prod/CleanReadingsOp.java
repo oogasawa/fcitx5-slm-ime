@@ -42,10 +42,6 @@ import java.util.stream.Stream;
  * program gives with {@code --workers 1}); with more workers the Python order is not defined.
  */
 public final class CleanReadingsOp implements Operation {
-    /** Creates the operation; it keeps no state. */
-    public CleanReadingsOp() {
-    }
-
     /**
      * Compares two strings by code point, the order in which Python sorts {@code str}.
      *

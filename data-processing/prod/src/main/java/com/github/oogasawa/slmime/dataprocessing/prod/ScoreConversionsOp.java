@@ -80,10 +80,6 @@ public final class ScoreConversionsOp implements Operation {
     /** The logger of this operation. */
     private static final Logger LOG = Logger.getLogger(ScoreConversionsOp.class.getName());
 
-    /** Creates the operation; it keeps no state. */
-    public ScoreConversionsOp() {
-    }
-
     /**
      * Appends the line for all rows and one line for each band of reading length.
      *

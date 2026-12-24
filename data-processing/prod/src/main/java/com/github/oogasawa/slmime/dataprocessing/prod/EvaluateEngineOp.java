@@ -23,10 +23,6 @@ import java.util.List;
  * plan for the shared host allowed at most 8 processes.
  */
 public final class EvaluateEngineOp implements Operation {
-    /** Creates the operation; it keeps no state. */
-    public EvaluateEngineOp() {
-    }
-
     @Override
     public String name() {
         return "evaluate-engine";

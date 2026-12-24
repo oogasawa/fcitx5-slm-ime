@@ -24,10 +24,6 @@ import java.util.zip.CRC32;
  * {@code W/wiki_input_ends05}. Both directories must exist already.
  */
 public final class SplitEvalOp implements Operation {
-    /** Creates the operation; it keeps no state. */
-    public SplitEvalOp() {
-    }
-
     @Override
     public String name() {
         return "split-eval";

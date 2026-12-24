@@ -25,10 +25,6 @@ public final class DropEvalSentencesOp implements Operation {
                 drop-eval-sentences EVAL_WIKI_DIR EVAL_FW_DIR INPUT_DIR [INPUT_DIR ...] OUT_DIR
             """;
 
-    /** Creates the operation; it keeps no state. */
-    public DropEvalSentencesOp() {
-    }
-
     /**
      * Returns the chunk name of a file name: the name without {@code .tsv} and without a trailing {@code _pairs}.
      *

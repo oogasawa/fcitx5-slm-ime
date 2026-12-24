@@ -19,10 +19,6 @@ public final class MakeCutTestsOp implements Operation {
     /** The separator between the context and the reading in a source (U+001F, the ASCII unit separator). */
     private static final char SEP_CHAR = '\u001f';
 
-    /** Creates the operation; it keeps no state. */
-    public MakeCutTestsOp() {
-    }
-
     @Override
     public String name() {
         return "make-cut-tests";
@@ -49,8 +45,7 @@ public final class MakeCutTestsOp implements Operation {
     /**
      * Writes the three cut variants of every {@code every}-th row of the test file; a row whose source has no U+001F
      * separator is skipped. The step counts all rows, including skipped ones, starting with the first row.
-     * The default step of the command line, 3, was chosen by hand.
-     * Chosen by hand; no measurement is recorded.
+     * The default step of the command line is 3. Chosen by hand; no measurement is recorded.
      *
      * @param testPath path of the test tsv ({@code context U+001F reading TAB target})
      * @param outDir   directory that receives the three files; it is created when absent

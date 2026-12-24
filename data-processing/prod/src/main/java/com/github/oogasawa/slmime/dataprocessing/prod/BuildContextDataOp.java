@@ -13,10 +13,6 @@ import java.util.List;
  * the default of {@link ContextDataBuilder.Options}.
  */
 public final class BuildContextDataOp implements Operation {
-    /** Creates the operation; it keeps no state. */
-    public BuildContextDataOp() {
-    }
-
     @Override public String name() { return "build-context-data"; }
 
     /**
