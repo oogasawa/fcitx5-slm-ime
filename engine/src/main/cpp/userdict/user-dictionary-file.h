@@ -1,7 +1,8 @@
 // The user dictionary file (~/.local/share/slm-ime/user_dictionary.tsv) and the hard-word table it is filled from,
 // without any GUI: the editing window (slm-ime-dictionary) and its tests use this.
 // A line is: reading TAB word [TAB kind [TAB field]]. Empty lines, lines starting with '#' (comments) and lines
-// without a reading and a word are not entries (the engine skips them too). Reading hands the lines that are no entry
+// without a reading and a word are not entries (the engine skips them too); a word whose reading starts with '#' is
+// written with a TAB before it, which makes it no comment. Reading hands the lines that are no entry
 // and not empty back, and writing puts them in front of the entries, so that saving loses none of them.
 #pragma once
 

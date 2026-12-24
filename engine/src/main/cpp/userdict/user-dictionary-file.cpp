@@ -23,8 +23,10 @@ std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path, s
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
+        // A TAB before a "#" marks a word whose reading starts with "#" (writeDictionary), which is no comment
+        const bool marked = line.compare(0, 2, "\t#") == 0;
         std::vector<std::string> cols(1);
-        for (char c : line) {
+        for (char c : line.substr(marked ? 1 : 0)) {
             if (c == '\t') cols.emplace_back(); else cols.back() += c;
         }
         if (line[0] == '#' || cols.size() < 2 || cols[0].empty() || cols[1].empty()) {
@@ -130,6 +132,7 @@ void writeDictionary(const std::filesystem::path &path, const std::vector<Dictio
         fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);
         for (const std::string &line : others) out << line << '\n';
         for (const DictionaryEntry &e : entries) {
+            if (!e.reading.empty() && e.reading[0] == '#') out << '\t';
             out << oneCell(e.reading) << '\t' << oneCell(e.word);
             if (!e.kind.empty() || !e.field.empty()) out << '\t' << oneCell(e.kind);
             if (!e.field.empty()) out << '\t' << oneCell(e.field);

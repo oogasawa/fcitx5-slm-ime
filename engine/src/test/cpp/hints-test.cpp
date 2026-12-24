@@ -269,6 +269,18 @@ static void aCommentLineIsNoWord() {
     std::filesystem::remove(path);
 }
 
+// A TAB before the "#" (the window writes it so) makes the line a word whose reading starts with "#"
+static void aMarkedNumberSignIsAWord() {
+    std::string path = "/tmp/hints-test-marked.tsv";
+    std::ofstream(path) << "\t#りゅうせんけい\t流線型\n";
+    DictionaryHints table(path);
+    if (table.size() != 1 || table.of(U"#りゅうせんけい").size() != 1) {
+        std::printf("FAIL a marked \"#\" reading is a word: got %zu words\n", table.size());
+        failures++;
+    }
+    std::filesystem::remove(path);
+}
+
 // A setting of 0 hints for a reading gives no hints (it is not "no limit").
 static void noHintsAreAllowedAtMostZero() {
     std::string path = "/tmp/hints-test-most-zero.tsv";
@@ -362,6 +374,7 @@ int main(int argc, char **argv) {
     theUserDictionaryIsReadAgain();
     theFileIsReadAsTheWindowReadsIt();
     aCommentLineIsNoWord();
+    aMarkedNumberSignIsAWord();
     noHintsAreAllowedAtMostZero();
     theSourceStaysWithinTheLongest();
     anUnreadableDictionaryGivesNoHints();

@@ -64,9 +64,14 @@ DictionaryHints::DictionaryHints(const std::string &path, size_t shortest, size_
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
+        // A TAB before a "#" marks a word whose reading starts with "#", which the window writes so
+        const bool marked = line.compare(0, 2, "\t#") == 0;
+        if (marked) {
+            line.erase(0, 1);
+        }
         size_t tab = line.find('\t');
         // A "#" line is a comment, as the window of slm-ime-dictionary reads the file
-        if (tab == std::string::npos || line[0] == '#') {
+        if (tab == std::string::npos || (line[0] == '#' && !marked)) {
             continue;
         }
         size_t end = line.find('\t', tab + 1);

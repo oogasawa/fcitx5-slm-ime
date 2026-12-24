@@ -55,6 +55,20 @@ int main(int argc, char **argv) {
         CHECK(fs::is_symlink(linked) && slurp(kept) == "こうみゃくそ\t硬脈素\n", "a missing file is made at the link's end");
     }
 
+    // A word whose reading starts with "#" stays a word, and comments stay comments
+    {
+        fs::path marked = dir / "marked" / "user_dictionary.tsv";
+        fs::create_directories(marked.parent_path());
+        std::ofstream(marked) << "#a comment\tline\n";
+        std::vector<std::string> others;
+        CHECK(readDictionary(marked, &others).empty() && others.size() == 1, "a # line is a comment");
+        const DictionaryEntry word{"#りゅうせんけい", "流線型", "", ""};
+        writeDictionary(marked, {word}, others);
+        std::vector<std::string> kept;
+        CHECK(readDictionary(marked, &kept) == std::vector<DictionaryEntry>{word}, "a reading with # comes back");
+        CHECK(kept == others, "the comment is unchanged");
+    }
+
     // The file functions
     CHECK(readDictionary(user).empty(), "a missing file is an empty dictionary");
     std::vector<DictionaryEntry> all = readDictionary(hard);
