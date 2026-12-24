@@ -31,9 +31,10 @@ inline bool isKana(char32_t c) {
 // reading gives such text ("気死ゃ" for きしゃ); it is not a word.
 inline bool hasStraySmallKana(const std::u32string &text) {
     static const std::u32string small = U"ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ";
-    auto isKana = [](char32_t c) { return (c >= 0x3041 && c <= 0x309F) || (c >= 0x30A0 && c <= 0x30FF); };
+    // The two kana blocks without the middle dot ・, which is punctuation
+    auto carries = [](char32_t c) { return (c >= 0x3041 && c <= 0x30FF) && c != U'・'; };
     for (size_t i = 0; i < text.size(); i++) {
-        if (small.find(text[i]) != std::u32string::npos && (i == 0 || !isKana(text[i - 1]))) {
+        if (small.find(text[i]) != std::u32string::npos && (i == 0 || !carries(text[i - 1]))) {
             return true;
         }
     }

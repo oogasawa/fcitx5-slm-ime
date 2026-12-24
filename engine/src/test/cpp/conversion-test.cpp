@@ -80,6 +80,7 @@ static void smallKana() {
     check("a small kana after a kanji is stray", hasStraySmallKana(U"気死ゃ") && hasStraySmallKana(U"ゃ"));
     check("a small kana after a kana is not", !hasStraySmallKana(U"記者") && !hasStraySmallKana(U"きしゃ") &&
                                                   !hasStraySmallKana(U"ジャズ") && !hasStraySmallKana(U"言った"));
+    check("the middle dot carries no small kana", hasStraySmallKana(U"ア・ァ"));
 }
 
 static void anthy() {
