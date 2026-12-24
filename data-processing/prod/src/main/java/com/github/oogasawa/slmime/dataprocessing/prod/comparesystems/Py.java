@@ -138,7 +138,7 @@ public final class Py {
     }
 
     /** Python's {@code str.strip()}. */
-    static String strip(String s) {
+    public static String strip(String s) {
         int b = 0;
         int e = s.length();
         while (b < e && isSpace(s.charAt(b))) {

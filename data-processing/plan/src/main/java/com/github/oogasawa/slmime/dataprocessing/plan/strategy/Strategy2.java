@@ -494,9 +494,9 @@ public final class Strategy2 {
      * Step 10: measures the conversion accuracy of the C++ engine with the weight file on the benchmark test data of
      * Wikipedia (test-A) and of FineWeb-2 (test-B), all rows, in {@link #EVALUATION_PROCESSES} process each. Mozc and
      * Anthy are not run again: their tables of the same rows, scored with the same program, are taken from
-     * {@code ROOT/evaluation/full/final/} and put in the table. The table {@code metrics-strategy2-v2.tsv} (the
-     * columns are those of {@link ScoreConversionsOp}) and the files of the run are in
-     * {@code ROOT/evaluation/strategy2/}. This must be run where the engine program
+     * step 10 of strategy 1 ({@link #strategy1Table(Path, String, String)}) and put in the table. The table
+     * {@code metrics-strategy2-v2.tsv} (the columns are those of {@link ScoreConversionsOp}) and the files of the run
+     * are in {@code ROOT/evaluation/strategy2/}. This must be run where the engine program
      * {@code ROOT/evaluation/bin/conversion-dump}, the weight file and both test files are.
      *
      * @param weights the weight file, from {@link #step9(Checkpoint)}
@@ -519,7 +519,7 @@ public final class Strategy2 {
             tables.add(evaluate.evaluateEngine(RUN_NAME, weights.file(), weights.tokenizer(), benchmark.getKey(),
                     benchmark.getValue(), 0, -1));
             for (String system : List.of("mozc", "anthy")) {
-                tables.add(evaluation.resolve("full/final").resolve(system + "__" + benchmark.getKey() + ".metrics.tsv"));
+                tables.add(strategy1Table(evaluation, system, benchmark.getKey()));
             }
         }
         Path metrics = out.resolve("metrics-strategy2-v2.tsv");
@@ -573,7 +573,7 @@ public final class Strategy2 {
                 } else if (system.equals("strategy2-v2")) {
                     ordered.add(strategy2.resolve(system + "__" + benchmark + ".full.metrics.tsv"));
                 } else {
-                    ordered.add(evaluation.resolve("full/final").resolve(system + "__" + benchmark + ".metrics.tsv"));
+                    ordered.add(strategy1Table(evaluation, system, benchmark));
                 }
             }
         }
@@ -587,7 +587,8 @@ public final class Strategy2 {
      * {@link ScoreConversionsOp}, in the same way as Mozc and Anthy (strict and loose, every band, without the
      * boundary column, without times), and writes {@code ROOT/evaluation/strategy2/metrics-strategy2-with-zenzai.tsv}
      * with the systems of {@link #ZENZAI_TABLE_SYSTEMS}. The tables of the other four systems are those of
-     * {@link #step10(WeightFile, SplitContextDataAB)} and of {@code ROOT/evaluation/full/final/}; the table
+     * {@link #step10(WeightFile, SplitContextDataAB)} and of step 10 of strategy 1
+     * ({@link #strategy1Table(Path, String, String)}); the table
      * {@code metrics-strategy1-vs-2.tsv} is not changed. A row that Zenzai crashed on has an empty output and is
      * counted as wrong (listed in {@code crashes.tsv}).
      *
@@ -627,13 +628,29 @@ public final class Strategy2 {
                 } else if (system.equals("strategy2-v2")) {
                     ordered.add(strategy2.resolve(system + "__" + benchmark + ".full.metrics.tsv"));
                 } else {
-                    ordered.add(evaluation.resolve("full/final").resolve(system + "__" + benchmark + ".metrics.tsv"));
+                    ordered.add(strategy1Table(evaluation, system, benchmark));
                 }
             }
         }
         Path metrics = strategy2.resolve("metrics-strategy2-with-zenzai.tsv");
         EngineEvaluation.combine(ordered, metrics);
         return new AccuracyTable(metrics);
+    }
+
+    /**
+     * Returns the metrics table that step 10 of strategy 1 made of a system: {@code SYSTEM__BENCHMARK.full.metrics.tsv}
+     * in the evaluation directory. When it is not there, the table is the one in {@code full/final/}, where the tables
+     * of the first evaluation (2026-12-21, scored by hand with the same program) are.
+     *
+     * @param evaluation the evaluation directory, {@code ROOT/evaluation}
+     * @param system     the name of the system, such as {@code mozc}
+     * @param benchmark  {@code test-A} or {@code test-B}
+     * @return the table; it may not exist in either place
+     */
+    static Path strategy1Table(Path evaluation, String system, String benchmark) {
+        Path made = evaluation.resolve(system + "__" + benchmark + ".full.metrics.tsv");
+        return Files.exists(made) ? made
+                : evaluation.resolve("full/final").resolve(system + "__" + benchmark + ".metrics.tsv");
     }
 
     /**

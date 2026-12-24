@@ -280,6 +280,12 @@ public class Release implements AutoCloseable {
                     """);
             fetchPackages(host, "cd /work/rpm/RPMS && ls x86_64/fcitx5-slm-ime-[0-9]*.rpm "
                     + "noarch/fcitx5-slm-ime-data-*.rpm", "/work/rpm/RPMS");
+            /* Source1 of the spec points to this tar in the GitHub release, so it is published with the packages */
+            for (String name : host.script("ls /work/rpm/SOURCES/fcitx5-slm-ime-data-*.tar.gz").lines()
+                    .filter(l -> l.endsWith(".tar.gz")).toList()) {
+                String base = name.substring(name.lastIndexOf('/') + 1);
+                host.fetch(name, work.resolve("out").resolve(base.replace('~', '.')));
+            }
         }
         /* the typing program and the test frontend of fcitx5 it loads; neither goes into a package */
         host.script((line == ReleaseLine.VERSION_1_5 ? """
@@ -721,7 +727,11 @@ public class Release implements AutoCloseable {
         install(target, host, "/work/version2.5", checkSwitchPackages(input("version2.5")));
         host.script("""
                 for package in slm-ime-server fcitx5-slm-ime-model-torchscript; do
-                    ! dpkg-query -W -f='${Status}' $package 2> /dev/null | grep -q 'ok installed'
+                    # "! command" does not stop a script under "set -e", so the failure is made explicit
+                    if dpkg-query -W -f='${Status}' $package 2> /dev/null | grep -q 'ok installed'; then
+                        echo "$package is still installed" >&2
+                        exit 1
+                    fi
                 done
                 """);
         type(host, ReleaseLine.VERSION_2_5, "standard");

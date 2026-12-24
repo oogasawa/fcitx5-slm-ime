@@ -185,7 +185,7 @@ public final class ScoreConversionsOp implements Operation {
             String key = EngineRequestsOp.reading(refs.get(i)[0]);
             if (cols.length >= 4) {
                 // compare-systems strips the white space around the kana
-                if (!cols[0].equals(key.strip())) {
+                if (!cols[0].equals(Py.strip(key))) {
                     throw new IllegalStateException("row " + (i + 1) + ": reading differs from the reference");
                 }
                 outputs.add(cols[2]);
@@ -263,7 +263,7 @@ public final class ScoreConversionsOp implements Operation {
         List<String[]> refs = new ArrayList<>();
         for (int i = 0; i < keep.length; i++) {
             String[] ref = allRefs.get(i);
-            keep[i] = !EngineRequestsOp.reading(ref[0]).strip().isEmpty() && !ref[1].strip().isEmpty();
+            keep[i] = !Py.strip(EngineRequestsOp.reading(ref[0])).isEmpty() && !Py.strip(ref[1]).isEmpty();
             if (keep[i]) {
                 refs.add(ref);
             }

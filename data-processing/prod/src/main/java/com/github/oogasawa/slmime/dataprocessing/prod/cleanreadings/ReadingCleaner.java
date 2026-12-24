@@ -40,7 +40,8 @@ public final class ReadingCleaner {
     }
 
     /**
-     * clean_readings.clean_file: reads {@code path}, writes {@code outPath} (UTF-8, "\n").
+     * clean_readings.clean_file: reads {@code path}, writes {@code outPath} (UTF-8, "\n"). A run that stops leaves a
+     * partial file there; {@code CleanReadingsOp} gives a temporary name for this reason.
      *
      * @param path    the pairs file to clean
      * @param outPath the file to write
@@ -87,7 +88,9 @@ public final class ReadingCleaner {
                     List<String> other = sudachiReadings(textList);
                     for (int i : bad) {
                         String candidate = other.get(i);
-                        if (candidate != null && !candidate.equals(readingList.get(i))
+                        // a new reading of the whole sentence has no bunsetsu borders to train on: the row is
+                        // skipped and its reading stays, so nothing is recorded or counted as fixed
+                        if (!whole && candidate != null && !candidate.equals(readingList.get(i))
                                 && readable(textList.get(i), candidate)) {
                             changes.add(new Change(name, row, i, readingList.get(i), candidate, textList.get(i)));
                             readingList.set(i, candidate);
@@ -95,9 +98,6 @@ public final class ReadingCleaner {
                         } else {
                             skip = true;
                         }
-                    }
-                    if (whole && !skip) {
-                        skip = true; // a new reading of the whole sentence has no bunsetsu borders to train on
                     }
                     counts.merge("rows_changed", 1L, Long::sum);
                 }

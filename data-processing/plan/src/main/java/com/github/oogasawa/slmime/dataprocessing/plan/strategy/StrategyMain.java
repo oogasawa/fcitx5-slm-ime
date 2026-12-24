@@ -211,7 +211,7 @@ public final class StrategyMain {
         out.println("  strategy2-train ROOT                              step 8 of strategy 2 (" + Strategy2.RUN_NAME
                 + ")");
         out.println("  strategy2-hint ROOT                               dictionary hints in the context data");
-        out.println("  hint-compat|hint-most ROOT CONVERSION_DUMP        how hints change the engine of version 4 (plan 070)");
+        out.println("  hint-compat|hint-most|hint-v4 ROOT CONVERSION_DUMP how hints change the engine of version 4 (plan 070)");
         out.println("  strategy2-v4-train ROOT                           step 8 of strategy 2 on hint data ("
                 + Strategy2.HINT_RUN_NAME + ")");
         out.println("  strategy1-hint ROOT                               dictionary hints in the data of strategy1-v2");

@@ -47,6 +47,9 @@ public final class EvaluateEngineOp implements Operation {
         long maxSourceLen = -1;
         int shards = 8;
         int perBand = 0;
+        if (args.length % 2 == 0) {
+            return usageError("expected one argument: " + args[args.length - 1]);
+        }
         for (int i = 1; i + 1 < args.length; i += 2) {
             String value = args[i + 1];
             switch (args[i]) {
@@ -89,5 +92,17 @@ public final class EvaluateEngineOp implements Operation {
     public String usage() {
         return "engine|external|combine ...  converts a benchmark test file with the engine, Mozc or Anthy and"
                 + " writes the metrics table (see the Javadoc of EvaluateEngineOp)";
+    }
+
+    /**
+     * Prints the usage and the message on the standard error.
+     *
+     * @param message what is wrong with the arguments
+     * @return 2
+     */
+    private int usageError(String message) {
+        System.err.println("usage: evaluate-engine " + usage());
+        System.err.println("evaluate-engine: error: " + message);
+        return 2;
     }
 }

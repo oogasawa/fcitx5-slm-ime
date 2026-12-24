@@ -1,5 +1,7 @@
 package com.github.oogasawa.slmime.dataprocessing.prod.selectpages;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,6 +35,15 @@ class SelectPagesTest {
             assertArrayEquals(Files.readAllBytes(expected.resolve(name)), Files.readAllBytes(out.resolve(name)), name);
         }
         assertEquals(Files.readString(expected.resolve("stdout.txt")), stdout.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aMissingDirectoryOfOldPairsIsAnErrorNotAnEmptyChoice(@TempDir Path tmp) throws IOException {
+        Path out = Files.createDirectories(tmp.resolve("out"));
+        SelectPages pages = new SelectPages(tmp.resolve("no-such-sim-pairs"), tmp.resolve("no-new-chunks"), List.of(),
+                out, new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+        assertThrows(IOException.class, () -> pages.run(1));
+        assertFalse(Files.exists(out.resolve("select_pages.tsv")));
     }
 
     @Test

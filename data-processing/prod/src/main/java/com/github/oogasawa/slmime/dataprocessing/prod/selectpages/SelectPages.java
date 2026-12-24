@@ -87,10 +87,14 @@ public final class SelectPages {
      * Selects the pages and writes the two output files.
      *
      * @param target the number of rows each band is expected to have
-     * @throws IOException if an input file is empty or malformed, or an output file cannot be written
+     * @throws IOException if the directory of the old pairs does not exist, an input file is empty or malformed, or an
+     *                     output file cannot be written
      */
     public void run(int target) throws IOException {
         // 1. P[bucket][band] from the old pairs
+        if (!Files.isDirectory(simPairsDir)) {
+            throw new IOException("the directory of the old pairs does not exist: " + simPairsDir);
+        }
         Map<Integer, Integer> cnt = new LinkedHashMap<>();
         Map<Integer, int[]> hit = new LinkedHashMap<>();
         for (Path f : glob(simPairsDir, "fw_", "_pairs.tsv")) {

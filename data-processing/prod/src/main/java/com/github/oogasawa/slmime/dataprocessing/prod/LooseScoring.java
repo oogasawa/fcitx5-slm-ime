@@ -17,6 +17,10 @@ import java.util.regex.Pattern;
  * against a digit, hiragana against katakana, the long vowel mark present or absent, the long vowel mark against a
  * vowel kana, punctuation, brackets and symbols, okurigana (a difference of hiragana only, right after a kanji), or a
  * kana spelling against a kanji spelling. Any other place (different kanji, other characters) is counted.
+ *
+ * <p>Limitation: okurigana and a particle cannot be told apart by the characters alone. A place of hiragana only
+ * right after a kanji is therefore forgiven as an okurigana difference even when it is a wrong particle: for the
+ * reference 本を and the output 本は the score is 0 places to correct.
  */
 public final class LooseScoring {
     private static final Pattern HIRAGANA = Pattern.compile("^[ぁ-ゖ]+$");

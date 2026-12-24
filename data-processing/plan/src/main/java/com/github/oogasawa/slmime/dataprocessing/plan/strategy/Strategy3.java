@@ -249,7 +249,7 @@ public final class Strategy3 {
      * weights and measures the accuracy on test-A and test-B.
      *
      * @param root the root directory
-     * @return the table of the accuracy, {@code ROOT/evaluation/metrics.tsv}
+     * @return the table of the accuracy, {@code ROOT/evaluation/metrics-strategy3.tsv}
      * @throws IOException          if a file cannot be read or written
      * @throws InterruptedException if the export or the evaluation is interrupted
      */
@@ -448,7 +448,7 @@ public final class Strategy3 {
      *
      * @param weights the weight file, from {@link #step7(Checkpoint)}
      * @param context the context data, from {@link #step5(SplitDictFixedBunsetsuAB)}; its benchmark test data are used
-     * @return the table of the accuracy, {@code ROOT/evaluation/metrics.tsv}
+     * @return the table of the accuracy, {@code ROOT/evaluation/metrics-strategy3.tsv}
      * @throws IOException          if a file cannot be read or written
      * @throws InterruptedException if the evaluation is interrupted
      */
@@ -468,7 +468,7 @@ public final class Strategy3 {
             tables.add(evaluate.evaluateExternal("mozc", benchmark.getKey(), source, 0, -1));
             tables.add(evaluate.evaluateExternal("anthy", benchmark.getKey(), source, 0, -1));
         }
-        Path metrics = evaluation.resolve("metrics.tsv");
+        Path metrics = evaluation.resolve("metrics-strategy3.tsv");
         EngineEvaluation.combine(tables, metrics);
         return new AccuracyTable(metrics);
     }

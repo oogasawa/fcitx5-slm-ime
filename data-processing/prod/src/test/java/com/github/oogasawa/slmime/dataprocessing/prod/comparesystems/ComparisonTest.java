@@ -3,6 +3,7 @@ package com.github.oogasawa.slmime.dataprocessing.prod.comparesystems;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -57,5 +58,16 @@ class ComparisonTest {
         assertThrows(ArithmeticException.class, () -> Comparison.cut(new String[] {Res.str("cut.with_context.tsv"),
                 dir.resolve("x.tsv").toString(), "Z=" + Res.str("cut.b.tsv")},
                 Res.table("fake-mozc.tsv"), Res.table("fake-anthy.tsv"), out.stream, new Res.Out().stream));
+    }
+
+    /** Two models of one name would share one output slot, so every row would be left out. */
+    @Test void twoModelsWithTheSameNameAreRejectedAtTheStart(@TempDir Path dir) {
+        Res.Out out = new Res.Out();
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Comparison.cut(
+                new String[] {Res.str("cut.with_context.tsv"), dir.resolve("x.tsv").toString(),
+                    "A=" + Res.str("cut.a.tsv"), "A=" + Res.str("cut.b.tsv") + ":reading"},
+                Res.table("fake-mozc.tsv"), Res.table("fake-anthy.tsv"), out.stream, new Res.Out().stream));
+        assertTrue(e.getMessage().contains("A"), e.getMessage());
+        assertEquals("", out.text());
     }
 }

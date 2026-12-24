@@ -80,20 +80,21 @@ public final class EngineEvaluation {
         int size = (lines.size() + shards - 1) / shards;
         List<Process> processes = new ArrayList<>();
         List<Path> outputs = new ArrayList<>();
-        for (int i = 0; i < shards && i * size < lines.size(); i++) {
-            Path in = Path.of(answers + ".shard-" + i + ".in");
-            Path out = Path.of(answers + ".shard-" + i + ".out");
-            Files.write(in, lines.subList(i * size, Math.min(lines.size(), (i + 1) * size)), StandardCharsets.UTF_8);
-            ProcessBuilder builder = new ProcessBuilder(dumpCommand(conversionDump, weights, tokenizer, hintTable))
-                    .redirectInput(in.toFile()).redirectOutput(out.toFile())
-                    .redirectError(Path.of(answers + ".shard-" + i + ".err").toFile());
-            if (mostHints > 0) {
-                builder.environment().put("SLM_IME_MOST_HINTS", Integer.toString(mostHints));
-            }
-            processes.add(builder.start());
-            outputs.add(out);
-        }
         try {
+            for (int i = 0; i < shards && i * size < lines.size(); i++) {
+                Path in = Path.of(answers + ".shard-" + i + ".in");
+                Path out = Path.of(answers + ".shard-" + i + ".out");
+                Files.write(in, lines.subList(i * size, Math.min(lines.size(), (i + 1) * size)),
+                        StandardCharsets.UTF_8);
+                ProcessBuilder builder = new ProcessBuilder(dumpCommand(conversionDump, weights, tokenizer, hintTable))
+                        .redirectInput(in.toFile()).redirectOutput(out.toFile())
+                        .redirectError(Path.of(answers + ".shard-" + i + ".err").toFile());
+                if (mostHints > 0) {
+                    builder.environment().put("SLM_IME_MOST_HINTS", Integer.toString(mostHints));
+                }
+                processes.add(builder.start());
+                outputs.add(out);
+            }
             for (Process process : processes) {
                 int status = process.waitFor();
                 if (status != 0) {

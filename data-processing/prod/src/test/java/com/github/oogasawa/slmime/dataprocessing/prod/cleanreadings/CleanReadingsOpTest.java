@@ -88,4 +88,29 @@ class CleanReadingsOpTest {
         assertEquals(true, Files.exists(out.resolve("wiki_0000001_pairs.tsv")));
         assertEquals(false, Files.exists(out.resolve("wiki_0000002_pairs.tsv")));
     }
+
+    /**
+     * A row whose reading and text have different numbers of bunsetsu is checked as one piece and is never changed; it
+     * is neither counted as fixed nor written to the log of the changes.
+     */
+    @Test
+    void aRowThatWasNotChangedIsNotCountedAsFixed(@TempDir Path tmp) throws Exception {
+        Path in = Files.createDirectory(tmp.resolve("in"));
+        Files.writeString(in.resolve("wiki_0000009_pairs.tsv"),
+                "hiragana\tkanji\tpage\tsource\n"
+                + "がっこう|の|やまがわ|で\t学校|の|山川\t1\twiki_x\n",
+                StandardCharsets.UTF_8);
+        Path out = tmp.resolve("out");
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        CleanReadingsOp.execute(in, out, CheckerTest.resource("kanjidic2-mini.xml.gz"),
+                CheckerTest.resource("jmdict-mini.tsv"), 1, 0, CleanReadingsOpTest::stub,
+                new PrintStream(stdout, true, StandardCharsets.UTF_8));
+        String report = stdout.toString(StandardCharsets.UTF_8);
+        assertEquals("", Files.readString(out.resolve("changes.tsv")));
+        assertEquals("rows=1 bunsetsu=1 ng=1 fixed=0 rows_changed=1 rows_skipped=1\n"
+                + "ng 100.00 % of the bunsetsu; fixed 0.0 % of them; rows skipped 100.00 %\n", report);
+        assertEquals("hiragana\tkanji\tpage\tsource\n"
+                + "がっこう|の|やまがわ|で\t学校|の|山川\t1\twiki_x\tskip\n",
+                Files.readString(out.resolve("wiki_0000009_pairs.tsv")));
+    }
 }

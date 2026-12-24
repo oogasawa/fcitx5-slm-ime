@@ -46,7 +46,7 @@ class ReleaseTest {
         Files.write(work.resolve(Release.REPORT), rows);
         List<List<String>> commands = new ArrayList<>();
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> ReleaseMain.publish(work, commands::add));
+                () -> ReleaseMain.publish(work, commands::add, tag -> "abc"));
         assertTrue(commands.isEmpty(), "nothing may be uploaded");
         return e.getMessage();
     }
@@ -74,9 +74,19 @@ class ReleaseTest {
     }
 
     @Test
+    void publishStopsWhenTheTagWasMovedAfterTheBuild() throws IOException {
+        Files.write(work.resolve(Release.REPORT), report());
+        List<List<String>> commands = new ArrayList<>();
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> ReleaseMain.publish(work, commands::add, tag -> "def"));
+        assertTrue(commands.isEmpty(), "nothing may be uploaded");
+        assertTrue(e.getMessage().contains("abc") && e.getMessage().contains("def"), e.getMessage());
+    }
+
+    @Test
     void publishStopsWithoutAReport() {
         List<List<String>> commands = new ArrayList<>();
-        assertThrows(IllegalStateException.class, () -> ReleaseMain.publish(work, commands::add));
+        assertThrows(IllegalStateException.class, () -> ReleaseMain.publish(work, commands::add, tag -> "abc"));
         assertTrue(commands.isEmpty());
     }
 
@@ -84,7 +94,7 @@ class ReleaseTest {
     void publishCreatesADraftWhenEveryCheckSucceeded() throws IOException {
         Files.write(work.resolve(Release.REPORT), report());
         List<List<String>> commands = new ArrayList<>();
-        ReleaseMain.publish(work, commands::add);
+        ReleaseMain.publish(work, commands::add, tag -> "abc");
         assertEquals(1, commands.size());
         assertTrue(commands.get(0).containsAll(List.of("gh", "release", "create", "v2.5.0", "--draft")));
         assertFalse(commands.get(0).contains("--latest=false"));
@@ -94,7 +104,7 @@ class ReleaseTest {
     void publishOfVersion15IsNotTheLatestRelease() throws IOException {
         Files.write(work.resolve(Release.REPORT), report("v1.5.0", ReleaseLine.VERSION_1_5));
         List<List<String>> commands = new ArrayList<>();
-        ReleaseMain.publish(work, commands::add);
+        ReleaseMain.publish(work, commands::add, tag -> "abc");
         assertEquals(1, commands.size());
         assertTrue(commands.get(0).containsAll(List.of("v1.5.0", "--draft", "--latest=false")));
     }
@@ -129,7 +139,7 @@ class ReleaseTest {
         assertEquals("model.pt", ReleaseLine.VERSION_1_5.modelFile());
         assertEquals("model.safetensors", ReleaseLine.VERSION_2_5.modelFile());
         assertEquals(11, ReleaseLine.VERSION_1_5.expectedFiles());
-        assertEquals(11, ReleaseLine.VERSION_2_5.expectedFiles());
+        assertEquals(12, ReleaseLine.VERSION_2_5.expectedFiles());
         assertFalse(ReleaseLine.VERSION_1_5.requiredChecks().contains("packages model-rpm"));
         assertTrue(ReleaseLine.VERSION_2_5.requiredChecks().contains("packages model-rpm"));
         assertFalse(ReleaseLine.VERSION_2_5.requiredChecks().contains("debian13-amd64 to-2.5"));

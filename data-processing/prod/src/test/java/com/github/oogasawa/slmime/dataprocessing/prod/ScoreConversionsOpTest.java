@@ -150,4 +150,28 @@ class ScoreConversionsOpTest {
                 "--output", metrics.toString(), "--no-boundary", "--times", times.toString()}));
         }
     }
+
+    @Test
+    void acceptsAReadingWithANoBreakSpaceThatCompareSystemsStripped() throws Exception {
+        Path reference = dir.resolve("nbsp.tsv");
+        Path hyp = dir.resolve("nbsp-anthy.tsv");
+        Path metrics = dir.resolve("nbsp-metrics.tsv");
+        Files.writeString(reference, "\u00A0あい\u0085\t愛\n", StandardCharsets.UTF_8);
+        Files.writeString(hyp, "kana\tref\thyp\tcer\nあい\t愛\t愛\t0.000000\n", StandardCharsets.UTF_8);
+        new ScoreConversionsOp().run(new String[] {"--system", "anthy", "--benchmark", "test-A", "--reference",
+            reference.toString(), "--hypotheses", hyp.toString(), "--output", metrics.toString(), "--no-boundary"});
+        assertEquals("anthy\ttest-A\tstrict\t1\t1\t0.00\t100.0\t\t\tall\t0.00\t100.0", Files.readAllLines(metrics).get(1));
+    }
+
+    @Test
+    void leavesOutARowWhoseReadingIsOnlyANoBreakSpace() throws Exception {
+        Path reference = dir.resolve("nbsp-only.tsv");
+        Path hyp = dir.resolve("nbsp-only-mozc.tsv");
+        Path metrics = dir.resolve("nbsp-only-metrics.tsv");
+        Files.writeString(reference, "\u00A0\t愛\nあい\t愛\n", StandardCharsets.UTF_8);
+        Files.writeString(hyp, "kana\tref\thyp\tcer\nあい\t愛\t愛\t0.000000\n", StandardCharsets.UTF_8);
+        new ScoreConversionsOp().run(new String[] {"--system", "mozc", "--benchmark", "test-A", "--reference",
+            reference.toString(), "--hypotheses", hyp.toString(), "--output", metrics.toString(), "--no-boundary"});
+        assertEquals("mozc\ttest-A\tstrict\t1\t1\t0.00\t100.0\t\t\tall\t0.00\t100.0", Files.readAllLines(metrics).get(1));
+    }
 }

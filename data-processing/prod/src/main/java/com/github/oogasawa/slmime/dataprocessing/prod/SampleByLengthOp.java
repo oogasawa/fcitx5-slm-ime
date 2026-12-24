@@ -20,7 +20,7 @@ import java.util.stream.Stream;
  * {@code *_pairs.tsv} of {@code INPUT_DIR} have one header line. The output has the header of the first input file
  * and the chosen rows unchanged, in the order of the file names and of the lines. The number of output rows is the
  * largest that every band of the input can give; when it is below {@code --min-rows}, nothing is written and the
- * exit status is 1.
+ * exit status is 1; the same happens when every input file is empty.
  */
 public final class SampleByLengthOp implements Operation {
     /** The names of the six bands of reading length, in band index order. */
@@ -106,6 +106,11 @@ public final class SampleByLengthOp implements Operation {
                 header = lines.get(0);
             }
             rows.addAll(lines.subList(1, lines.size()));
+        }
+        if (header == null) {
+            // every file is empty: there is no header to write, and no row to choose
+            report.println("every *_pairs.tsv in " + inputDir + " is empty; nothing written");
+            return 1;
         }
         List<List<Integer>> byBand = new ArrayList<>();
         for (int b = 0; b < BAND_NAMES.length; b++) {

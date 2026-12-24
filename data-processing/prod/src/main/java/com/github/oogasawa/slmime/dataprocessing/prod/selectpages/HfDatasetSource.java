@@ -92,18 +92,17 @@ public final class HfDatasetSource implements DatasetSource {
                 if (c == 200 || c == 206) {
                     return r;
                 }
-                last = new IOException("HTTP " + c + " for " + url);
                 if (c != 429 && c < 500) {
-                    throw last;
+                    throw new Final("HTTP " + c + " for " + url);
                 }
+                last = new IOException("HTTP " + c + " for " + url);
+            } catch (Final e) {
+                throw e;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IOException(e);
             } catch (IOException e) {
                 last = e;
-                if (e.getMessage() != null && e.getMessage().startsWith("HTTP 4") && !e.getMessage().startsWith("HTTP 429")) {
-                    throw e;
-                }
             }
             if (attempt == ATTEMPTS - 1) {
                 break;   // no wait after the last attempt
@@ -162,6 +161,20 @@ public final class HfDatasetSource implements DatasetSource {
         }
         names.sort(PyText::compare);
         return names;
+    }
+
+    /** A failure that another attempt cannot cure: a status other than 200, 206, 429 and 5xx. */
+    private static final class Final extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Makes the failure.
+         *
+         * @param message the message
+         */
+        Final(String message) {
+            super(message);
+        }
     }
 
     /** The wait between two attempts; a test replaces it. */

@@ -161,11 +161,15 @@ public final class Strategy1 {
      * SplitContextData)}, with the data sets under {@code ROOT/wikipedia/} and the dictionaries under
      * {@code ROOT/dictionaries/}. The dictionaries that are not there yet are downloaded first.
      *
+     * <p>Step 10 needs the context data of test-B, which only step 7 of strategy 2 makes. It is checked before
+     * anything else is done, so that a missing file does not show up after the steps that take days.</p>
+     *
      * @param root the root directory, such as {@code ~/tmp/strategy1} for a test
-     * @throws IOException          if a step fails to read or write its data
+     * @throws IOException          if a step fails to read or write its data, or the context data of test-B is missing
      * @throws InterruptedException if a step is interrupted
      */
     public static void run(Path root) throws IOException, InterruptedException {
+        requireTestB(root);
         Strategy1 strategy1 = new Strategy1(new WikipediaDataLayout(root),
                 new DictionaryLayout(root).ensureReadingDictionaries());
         WikipediaDump dump = strategy1.step1();
@@ -178,6 +182,23 @@ public final class Strategy1 {
         Checkpoint checkpoint = strategy1.step8(context);
         WeightFile weights = strategy1.step9(checkpoint);
         strategy1.step10(weights, context);
+    }
+
+    /**
+     * Fails if the context data of test-B, which step 10 uses, is not there.
+     *
+     * @param root the root directory
+     * @throws IOException if {@code ROOT/fineweb2/5-context/strategy2-eval.tsv} is not a file
+     */
+    static void requireTestB(Path root) throws IOException {
+        Path testB = new Strategy2DataLayout(root).contextTestB();
+        if (!Files.isRegularFile(testB)) {
+            throw new IOException("The context data of test-B is missing: " + testB
+                    + ". Step 10 uses it, and only step 7 of strategy 2 makes it, from the chunks of step 2 of"
+                    + " strategy 1."
+                    + " Copy it from a root where strategy 2 was run, or call steps 1 to 9 one by one, then strategy 2"
+                    + " to its step 7, then step 10.");
+        }
     }
 
     /**

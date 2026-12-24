@@ -109,4 +109,18 @@ class SampleByLengthOpTest {
         assertEquals(0, status);
         assertEquals(2, Files.readAllLines(out, StandardCharsets.UTF_8).size());
     }
+
+    @Test
+    void whenEveryPairsFileIsEmptyNothingIsWrittenAndTheStatusIsNotZero() throws Exception {
+        Path reference = dir.resolve("ref3.tsv");
+        Files.write(reference, List.of("hiragana\tkanji\tpage\tsource", row(10, "r")), StandardCharsets.UTF_8);
+        Path in = Files.createDirectory(dir.resolve("in-all-empty"));
+        Files.write(in.resolve("fw_1_pairs.tsv"), new byte[0]);
+        Files.write(in.resolve("fw_2_pairs.tsv"), new byte[0]);
+        Path out = dir.resolve("o3.tsv");
+        int status = new SampleByLengthOp().run(new String[] {reference.toString(), in.toString(), out.toString()},
+                new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+        assertEquals(1, status);
+        assertFalse(Files.exists(out));
+    }
 }
