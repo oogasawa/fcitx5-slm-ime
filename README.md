@@ -109,13 +109,40 @@ The model is a package of its own and can be exchanged. There are two models, an
 `model.safetensors` for version 2.5, whose engine computes it in C++. A model package installs its weight file and
 `tokenizer.json` in `/usr/share/slm-ime/model/`; one model package is installed at a time.
 
-| Model | Training text | Readings written by | Package for 1.5 | Package for 2.5 |
-|---|---|---|---|---|
-| standard, installed by default | Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript` | `fcitx5-slm-ime-model` |
-| extended (unofficial), from GitHub Releases | Japanese Wikipedia and FineWeb-2 | Qwen3.8 | `fcitx5-slm-ime-model-extended-torchscript` | `fcitx5-slm-ime-model-extended` |
+| Model | Training text | Readings written by | Package for 1.5 | Package for 2.5 | Model files |
+|---|---|---|---|---|---|
+| standard, installed by default | Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
+| extended (unofficial) | Japanese Wikipedia and FineWeb-2 | Qwen3.8 | `fcitx5-slm-ime-model-extended-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-extended-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model-extended`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime-wikipedia-fineweb2) |
 
-Version 1.5 has Debian packages only. A model package has a version of its own, apart from that of the program. See
-`MODEL_CARD.md`.
+The packages are on GitHub Releases: [version 2.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v2.5.0)
+and [version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0). Version 1.5 has Debian packages
+only. A model package has a version of its own, apart from that of the program. See [MODEL_CARD.md](MODEL_CARD.md).
+
+The standard model is installed together with the program: see
+[Install with the Debian packages](#install-with-the-debian-packages) and
+[Install with the RPM packages](#install-with-the-rpm-packages). To change an installed version 2.5 to the extended
+model, download its package, install it over the standard one, and restart fcitx5.
+
+On Ubuntu and Debian:
+
+```bash
+wget https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended_1-1_all.deb
+sudo dpkg -i fcitx5-slm-ime-model-extended_1-1_all.deb
+```
+
+On Fedora:
+
+```bash
+wget https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended-1-1.fc44.noarch.rpm
+sudo dnf swap fcitx5-slm-ime-model ./fcitx5-slm-ime-model-extended-1-1.fc44.noarch.rpm
+```
+
+For version 1.5, on Ubuntu and Debian:
+
+```bash
+wget https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-extended-torchscript_1-1_all.deb
+sudo dpkg -i fcitx5-slm-ime-model-extended-torchscript_1-1_all.deb
+```
 
 ## Accuracy
 

@@ -9,8 +9,8 @@ written in Java; fcitx5-slm-ime 2.5 computes it in C++ inside the engine.
 
 | Model | Training text | Vocabulary | Parameters | Package for 1.5 | Package for 2.5 |
 |---|---|---|---|---|---|
-| standard | Japanese Wikipedia | 11,957 | 62,516,405 | `fcitx5-slm-ime-model-torchscript` | `fcitx5-slm-ime-model` |
-| extended (unofficial) | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 | `fcitx5-slm-ime-model-extended-torchscript` | `fcitx5-slm-ime-model-extended` |
+| standard | Japanese Wikipedia | 11,957 | 62,516,405 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) |
+| extended (unofficial) | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 | `fcitx5-slm-ime-model-extended-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-extended-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model-extended`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended-1-1.fc44.noarch.rpm) |
 
 The parameters are the trained weights (the fixed table of position encodings, `pos_enc.pe`, is not counted).
 Both have the same layers, input and output. One model has the same weights in both formats.
