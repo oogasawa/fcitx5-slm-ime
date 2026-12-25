@@ -131,9 +131,7 @@ Anthy 3 %).
 We compared the conversion with Mozc and Anthy on 36,116 examples from the Japanese Wikipedia that were not used for
 training. Every example is a stretch of a sentence as a user types it: the reading of a few phrasal units (bunsetsu),
 with the text before the cursor. Mozc and Anthy are given the reading only; this program is also given the text before
-the cursor. The first chart shows all examples, the second one the readings of 20 characters or more, by length.
-
-![Accuracy: SLM-IME, Mozc and Anthy](docs/accuracy-overall.svg)
+the cursor. The chart shows the readings of 20 characters or more, by length.
 
 ![Accuracy by the length of the reading: SLM-IME, Mozc and Anthy](docs/accuracy-by-length.svg)
 
