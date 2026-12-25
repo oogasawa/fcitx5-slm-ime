@@ -1,0 +1,21 @@
+.TH SLM-IME-DICTIONARY 1 "2026-12-25" "fcitx5-slm-ime 2.5.0" "User Commands"
+.SH NAME
+slm-ime-dictionary \- edit the user dictionary of SLM IME
+.SH SYNOPSIS
+.B slm-ime-dictionary
+.SH DESCRIPTION
+.B slm-ime-dictionary
+opens a window for editing the user dictionary of SLM IME, the Japanese input method of fcitx5-slm-ime.
+The words of the user dictionary are given to the model as hints when it converts.
+fcitx5-configtool starts it from the button in the configuration page of SLM IME.
+The usual Qt options are accepted.
+.SH FILES
+.TP
+.I $XDG_DATA_HOME/slm-ime/user_dictionary.tsv
+The user dictionary.
+.TP
+.I /usr/share/slm-ime/hard_words.tsv
+The table of hard words that the window shows.
+.SH SEE ALSO
+.BR slm-ime-keys (1),
+.BR fcitx5 (1)

@@ -1,0 +1,27 @@
+.TH SLM-IME-KEYS 1 "2026-12-25" "fcitx5-slm-ime 2.5.0" "User Commands"
+.SH NAME
+slm-ime-keys \- show the key bindings of SLM IME
+.SH SYNOPSIS
+.B slm-ime-keys
+.RB [ \-\-stdout ]
+.SH DESCRIPTION
+.B slm-ime-keys
+shows the key bindings of SLM IME, the Japanese input method of fcitx5-slm-ime, in a web browser.
+The page lists the keys in effect and those of the Default, MS-IME and ATOK profiles.
+fcitx5-configtool starts it from the button in the configuration page of SLM IME.
+.PP
+The configuration is read as the engine reads it, from
+.IR $XDG_CONFIG_HOME/fcitx5/conf/llm-ime.conf .
+The page is written to
+.I $XDG_RUNTIME_DIR
+(or to a new directory under
+.IR /tmp ),
+readable by the user only, and opened with
+.BR xdg-open (1).
+.SH OPTIONS
+.TP
+.B \-\-stdout
+Print the page to the standard output instead of opening it.
+.SH SEE ALSO
+.BR slm-ime-dictionary (1),
+.BR fcitx5 (1)
