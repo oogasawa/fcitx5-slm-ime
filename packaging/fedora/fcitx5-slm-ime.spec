@@ -90,12 +90,19 @@ install -D -m 644 data-release/hard_words.tsv %{buildroot}%{_datadir}/slm-ime/ha
 %{_datadir}/slm-ime/hard_words.tsv
 
 %changelog
-* Thu Dec 24 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.5.0-1
+* Fri Dec 25 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.5.0-1
 - A user dictionary, read by the model as hints and put in by rule where it cannot copy them
 - The history of the choices of the user is removed
 - Live conversion leaves the last phrasal unit in kana
 - The model is in packages of its own, model.safetensors in place of slm-ime-weights.bin
 - The table of hard words is in fcitx5-slm-ime-data
+- The window of the user dictionary loads words from a file and writes them to a file
+- When the words of the user dictionary are too long for the input of the model, those that fit are used
+- The live conversion can be turned off in the configuration
+- Backspace deletes a kana, and the cursor moves by whole kana
+- Space goes to the application when there is no reading
+- A text committed in a password or sensitive field is not kept
+- Long runs of digits keep their number of digits and do not stop the conversion
 
 * Tue Nov 03 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.1.0-1
 - The candidate list opens once the model's candidates are in it and keeps its order

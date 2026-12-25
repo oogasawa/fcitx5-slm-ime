@@ -13,8 +13,19 @@ fcitx5-slm-ime (2.5.0-1) unstable; urgency=medium
   * The table of hard words is in fcitx5-slm-ime-data.
   * The model never runs on the fcitx5 main thread.
   * The weights are read on big-endian machines as well.
+  * The window of the user dictionary loads words from a file and writes them
+    to a file. It reads the files that the dictionary tool of Mozc exports.
+  * When the words of the user dictionary are too long for the input of the
+    model, those that fit are used. Before, none was used.
+  * The live conversion can be turned off in the configuration.
+  * Backspace deletes a kana, not a letter, and the cursor moves by whole
+    kana.
+  * Space goes to the application when there is no reading.
+  * A text committed in a password or sensitive field is not kept.
+  * Long runs of digits keep their number of digits and do not stop the
+    conversion.
 
- -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Wed, 23 Dec 2026 12:00:00 +0900
+ -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Fri, 25 Dec 2026 18:59:12 +0900
 
 fcitx5-slm-ime (2.1.0-1) unstable; urgency=medium
 
