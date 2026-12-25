@@ -76,7 +76,7 @@ another way of writing the same words (okurigana, kana or kanji, character width
 | standard | none | 80.6 % | 86.2 % | 70.3 % | 84.7 % |
 | standard | yes (1) | 81.9 % | 87.6 % | 71.3 % | 86.0 % |
 | extended | none | 84.1 % | 89.8 % | 81.2 % | 93.2 % |
-| extended | yes (2) | 84.7 % | 90.4 % | 81.5 % | 93.5 % |
+| extended | yes (2) | 84.6 % | 90.3 % | 81.3 % | 93.2 % |
 
 The two rows with hints were not measured under the same conditions and cannot be compared with each other.
 
@@ -86,8 +86,7 @@ The two rows with hints were not measured under the same conditions and cannot b
 2. The hint table was the dictionary that made the hints of the training data (`hard_words2b_jmed.tsv`), with at most
    4 hints for one conversion.
 
-For the speed, see the section "Speed" of the `README.md` of the `main` branch; its times were measured with the model
-of version 2.0.0, not with these models.
+For the speed, see the section "Speed" of `README.md`.
 
 ## License and attribution
 
