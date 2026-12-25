@@ -92,18 +92,10 @@ program.
 
 ## Speed
 
-The model is computed on the CPU alone. The times were measured on a workstation (AMD Ryzen Threadripper 3970X;
-the engine uses 4 threads, no GPU), for 200 texts of 20 kana on average, taken from the Japanese Wikipedia and from web
-pages. A conversion takes 0.14 seconds on average and 0.12 seconds in the middle, and 95 of
-100 are done in 0.31 seconds. It takes longer the longer the text is:
-
-| Reading | Texts | Average |
-|---|---|---|
-| up to 15 kana | 104 | 0.08 s |
-| 16 to 30 kana | 53 | 0.15 s |
-| 31 kana or more | 43 | 0.29 s |
-
-The longest text, of 247 kana, took 1.7 seconds.
+The model is computed on the CPU alone. On a mini PC, the ASUS MINIPC PN51-S1 (AMD Ryzen 7 5700U, 8 cores, 16 threads,
+32 GB of DDR4-3200 memory, no GPU), a conversion takes 91 ms on average, 86 ms in the middle and 247 ms at most, on
+100 phrasal units of FineWeb-2 text. On an arm64 machine, the NVIDIA DGX Spark (20 cores), it takes 67 ms on average,
+62 ms in the middle and 236 ms at most. The wait is not noticeable in use.
 
 ## Integration of Anthy for the alternative kanji
 
