@@ -61,6 +61,8 @@ fcitx5 -> application: the preedit, the candidate window and the committed text
 
 While the user pauses or types a punctuation mark, a live conversion replaces the kana in the preedit. The last
 phrasal unit stays in kana unless the reading ends with a punctuation mark.
+The live conversion can be turned off in the configuration of SLM IME in `fcitx5-configtool`; the reading then stays in
+kana until the convert key is pressed.
 
 ## User dictionary
 
@@ -202,7 +204,7 @@ sudo cmake --install build
 
 Then put the model in `/usr/share/slm-ime/model` (or in the directory named by the environment variable
 `SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json`, taken out of a model package
-(`dpkg-deb -x PACKAGE.deb DIR`), or made from a checkpoint as in "Export the model". The table of hard words of the
+(`dpkg-deb -x PACKAGE.deb DIR`), or made from a checkpoint as in "8. Export the model". The table of hard words of the
 dictionary editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_WORDS`). Restart fcitx5
 (`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`.
 
@@ -255,141 +257,168 @@ of every profile" opens a table of the keys of every profile in a browser.
 
 ## Train
 
-The model learns from rows of a reading and the kanji-kana text of that reading. The readings of the standard model
-were written by Gemma 4 and those of the extended model by Qwen3.8. Pairs of a reading and a sentence written by
-Gemma 4 are published at https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data. This section makes
-pairs with Gemma 4. To make pairs from the start, training starts from the Japanese Wikipedia: the language model
-writes the reading and the phrasal unit (bunsetsu) boundaries of its sentences, and the small model is trained to
-reproduce the original sentence from the reading and the text before the cursor. Training has six parts. Each part
-reads the files that the part
-before it wrote.
+The model learns from rows of a reading and the kanji-kana text of that reading, with the text before the cursor.
+The kanji-kana text comes from published text. The readings and the phrasal unit (bunsetsu) boundaries are written by a
+large language model, checked with dictionaries, and corrected where the check fails.
 
-`data-processing/src/main/shell/train_from_scratch.sh` runs all of them, from the download of the corpora to the
-exported model. Gemma 4 writes the pairs of the Wikipedia chunks and of two samples of FineWeb-2, and the model
-trained on them is exported for version 2.5 (`model.safetensors` and `tokenizer.json`). The script does not make either
-of the released models: the standard model was trained on Wikipedia only, the readings of the extended model were
-written by Qwen3.8, and both learned hints (words of a dictionary written in front of the reading), which the script
-does not add. It does not write `model.pt` of version 1.5 either.
+This section describes how the standard model was made, in the order of the work, with the program of each step. The
+last part, "The extended model", gives only what is different for that model. The steps were run by the programs of
+`data-processing/plan`, which hold the order and the settings of both models. They also hold the addresses and
+directories of the machines on which we ran them, so they do not run elsewhere as they are. The programs of the single
+steps below do.
+
+The pairs made by steps 1 to 4 are published at
+https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data.
 
 ```bash
-pip install -r data-processing/src/main/python/requirements.txt     # and a JDK 25 with Maven, git and curl
-LLM_URL=http://localhost:8000/v1/chat/completions WORK=/data/slm-ime data-processing/src/main/shell/train_from_scratch.sh
-```
-
-`LLM_URL` is the chat completions URL of an OpenAI-compatible server (vLLM, for example) that serves Gemma 4
-(`google/gemma-4-26B-A4B-it`, Apache License 2.0); making the pairs is the only part that needs GPUs. The script can be
-run again after a failure: a part whose output is there is skipped, and the parts can be named on the command line
-(`data-processing/src/main/shell/train_from_scratch.sh clean dataset`). `SMOKE=1` runs every part on a few chunks and trains a tiny model, to
-check the whole way in about an hour. Two runs do not give the same weights bit for bit: the training does not fix its
-random seed, and the answers of the language model depend on the server. The sections below describe the parts.
-
-### Make the pairs from Wikipedia
-
-A pair is a sentence as a reading and as kanji-kana text, both cut into phrasal units (bunsetsu) by `|`, and the
-n-th unit of the reading answers the n-th unit of the kanji-kana text.
-
-```bash
-# 1. the prose paragraphs of the articles of the dump: one line "title TAB paragraph"
-mvn install     # builds data-processing/corpus (the tools of steps 1-2) and data-processing/pairs (step 3)
+mvn install                                                         # JDK 25 and Maven
+pip install -r data-processing/src/main/python/requirements.txt
 CORPUS_JAR=$(ls data-processing/corpus/target/corpus-*-shaded.jar)
-java -cp $CORPUS_JAR -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0 \
-     com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor jawiki-latest-pages-articles.xml.bz2 > jawiki_text.tsv
-# 2. chunk files wiki_<n>.tsv of 200 paragraphs each, the unit of the work in step 3
-java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks jawiki_text.tsv CHUNK_DIR 0 200
-#    the same kind of chunks fw_<n>.tsv from FineWeb-2 (Japanese), read from Hugging Face; the releases used two
-#    samples, the second with --first-chunk 10000 --exclude FIRST_DIR
-java --enable-native-access=ALL-UNNAMED -jar PROD_JAR select-pages chunks FINEWEB_DIR
-# 3. the language model writes the pairs of the chunks in a list (ORDER_FILE has one chunk path per line),
-#    WORKERS chunks at a time, and leaves CHUNK_pairs.tsv in PAIRS_DIR
-(cd data-processing/pairs && java -jar target/pairs-*-shaded.jar LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_DIR)   # absolute paths
+PAIRS_JAR=$(ls data-processing/pairs/target/pairs-*-shaded.jar)
+PROD_JAR=$(ls data-processing/prod/target/prod-*-shaded.jar)
 ```
 
-Step 1 skips redirects and pages that are not articles, and removes the wiki markup with simple rules, which is
-good enough for training text. The script takes the Wikipedia chunks whose number ends in 0 or 5 and every FineWeb-2
-chunk. Step 3 needs an OpenAI-compatible LLM server; `LLM_URL` is its chat completions URL. For every page of a chunk, the
-model first cuts the sentences into phrasal units (bunsetsu), then writes the reading of every unit. The program
-(`data-processing/pairs/`, on POJO-actor) holds the classes and the prompts of plugin-kana-kanji of Turing-workflow-plugins at the
-commit that made the pairs of the releases; the releases ran the same steps as the Turing workflow
-`data-processing/image/kana-kanji-pairs.yaml` in the image of `data-processing/image/`. `ReadingCheck` of `data-processing/corpus` compares the readings of the pairs with two dictionaries and lists the
-units that differ; it changes nothing.
+### 1. Take the sentences out of Wikipedia
 
-### Clean the readings
+```bash
+# the prose paragraphs of the articles of the dump: one line "title TAB paragraph"
+java -cp $CORPUS_JAR -Djdk.xml.maxGeneralEntitySizeLimit=0 -Djdk.xml.totalEntitySizeLimit=0 \
+     com.github.oogasawa.slmime.dataprocessing.corpus.WikiTextExtractor \
+     jawiki-20260701-pages-articles.xml.bz2 > jawiki_text.tsv
+# chunk files wiki_<n>.tsv of 200 paragraphs each, one sentence per row
+java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChunks jawiki_text.tsv CHUNK_DIR 0 200
+```
+
+The text is the dump of the Japanese Wikipedia of 2026-07-01. The first program skips redirects and pages that are not
+articles, and removes the wiki markup with simple rules. The second one cuts the paragraphs into sentences and writes
+them in chunks. The standard model uses the chunks whose number ends in 0 or 5: 10,118 chunks, a fifth of the
+Wikipedia, taken evenly over the whole dump.
+
+### 2. Have a language model write the readings
+
+```bash
+# ORDER_FILE has the path of one chunk per line; WORKERS chunks are worked on at a time
+java -jar $PAIRS_JAR LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_DIR
+```
+
+`LLM_URL` is the chat completions URL of an OpenAI-compatible server (vLLM, for example) that serves Gemma 4. For every
+paragraph, Gemma 4 first cuts the sentences into phrasal units, and then writes the reading of every unit. The result
+is a file `<chunk>_pairs.tsv`, in which a sentence is written as a reading and as kanji-kana text, both cut by `|`; the
+n-th unit of the reading answers the n-th unit of the text. 4,580,058 sentences got a reading. This is the only step
+that needs a large language model.
+
+### 3. Correct the readings with dictionaries
 
 ```bash
 curl -O https://www.edrdg.org/kanjidic/kanjidic2.xml.gz
 java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.JmdictPairs jmdict_pairs.tsv
-java --enable-native-access=ALL-UNNAMED -jar PROD_JAR clean-readings PAIRS_DIR CLEAN_DIR --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv \
-        --sudachi-dict SUDACHI_SYSTEM_DIC --workers 12
+SUDACHI_DIC=$(python3 -c 'import os, sudachidict_full as d; print(os.path.join(os.path.dirname(d.__file__), "resources", "system.dic"))')
+java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR clean-readings PAIRS_DIR CLEAN_DIR \
+     --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv --sudachi-dict $SUDACHI_DIC --workers 8
 ```
 
-The language model gets some readings wrong (相互作用 read そうごさくよう, 来日 read らいにゅう). The script checks
-every phrasal unit (bunsetsu) of the pairs with `bunsetsu_check.py` of Anthy-dicts
-(<https://github.com/oogasawa/Anthy-dicts>, commit 082d7b5): the reading must be made of the readings of its kanji in KANJIDIC2 or of
-its words in JMdict and JMnedict (`jmdict_pairs.tsv` has one `reading TAB word` per line). A reading that fails is
-replaced by the reading of Sudachi (`sudachipy` with `sudachidict_full`) for the same stretch of the sentence, if that
-one passes; a sentence that neither explains is marked `skip` and is used only as the text before the cursor of the
-next sentences. On the pairs of 2.0.0, 5.9 % of the phrasal units of Wikipedia and 3.3 % of those of FineWeb-2
-failed, 94 % of them were replaced, and 2.9 % and 1.4 % of the sentences were marked `skip`.
+The language model gets some readings wrong (相互作用 read そうごさくよう, 来日 read らいにゅう). The program checks
+that the reading of every phrasal unit can be made of the readings of its kanji in KANJIDIC2 or of its words in JMdict
+and JMnedict. A reading that fails is replaced by the reading of Sudachi for the same stretch of the sentence, if that
+one passes. A sentence that neither explains is marked `skip`: it is not used as an answer, only as the text before the
+cursor of the sentences after it. Of the 42.7 million phrasal units of the standard model, 5.8 % failed the check and
+94 % of these were replaced; 2.9 % of the sentences were marked `skip`.
 
-### Make the training files
+### 4. Set the test data apart
+
+A chunk belongs as a whole to the training data, to the validation data or to the test data, chosen by a hash of its
+file name (98 %, 1 % and 1 %). The sentences of a chunk come from neighboring articles, so rows of one chunk in two of
+them would leak the test text into the training. A sentence that is the same as a test sentence is also removed from the
+training and validation data (`drop-eval-sentences` of `data-processing/prod`). The benchmark of the section "Accuracy"
+is made from the test chunks.
+
+### 5. Make the training rows
 
 ```bash
-java --enable-native-access=ALL-UNNAMED -jar PROD_JAR build-context-data CLEAN_DIR DATA_DIR --context-chars 100 --partial-end-percent 20 --hiragana-source
+java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR build-context-data CLEAN_DIR DATA_DIR \
+     --context-chars 100 --partial-end-percent 20 --hiragana-source
 ```
 
-`CLEAN_DIR` holds the `*_pairs.tsv` files of both sources. `--hiragana-source` writes the katakana of the readings in hiragana, as the
-user types them (the language model wrote most readings of katakana words in katakana). The script cuts each sentence the way a user types it, from left to
-right: a row is the reading of a few phrasal units (bunsetsu) from a random place in a sentence, put after the last
-100 characters of the text before it and the separator `SEP`, and the answer is the kanji-kana text of that reading
-with `|` kept. In 20 % of the rows (`--empty-percent`) the text before the cursor is left empty, so that the model
-also converts well in applications that do not tell what is before the cursor. `--partial-end-percent` adds a twin
-of a training row whose reading stops inside the okurigana or particles at the end of the last unit (for example
-`せいどがよ` for `せいどがよい`), as when the user has typed only a part of them. The script writes `DATA_DIR/train.tsv`, `valid.tsv` and `test.tsv` (1 % each for valid and test by
-default). A whole chunk goes to one of the three, chosen by a hash of its file name, because the sentences of a chunk
-come from neighbouring articles and rows of one chunk in different files would leak the test text into training.
+The program cuts each sentence the way a user types it, from left to right. A row is the reading of a few phrasal units
+from a random place in a sentence, put after the last 100 characters of the text before it, and the answer is the
+kanji-kana text of that reading with `|` kept.
 
-### Train the model
+- In 20 % of the rows the text before the cursor is left empty, so that the model also converts well in applications
+  that do not tell what is before the cursor.
+- 20 % of the training rows get a twin whose reading stops inside the okurigana or particles at the end of the last unit
+  (`せいどがよ` for `せいどがよい`), as when the user has typed only a part of them.
+- The katakana of the readings is written in hiragana, as the user types it.
 
-The Python programs of training, export and evaluation are in `data-processing/src/main/python`; the commands of
-this section and of the next two are run in the top directory of the repository, where the checkpoints are saved too.
-The programs that use `data/` or `checkpoints/` there take other directories with `--data-dir` and `--checkpoint-dir`.
+The program chooses the chunks of step 4 by the same hash and writes `train.tsv`, `valid.tsv` and `test.tsv`. The
+standard model has 4,776,020 training rows and 42,487 validation rows.
+
+### 6. Add the hints
+
+A hint is a word of a dictionary written in front of the row as `reading=word`. The model learns to copy it, and this is
+what makes the user dictionary work without new training. The class `HintRows` of `data-processing/plan` writes the
+hints. The dictionary has 469,063 words from JMdict and the Manbyo dictionary; it is the table of hard words that the
+package `fcitx5-slm-ime-data` installs.
+
+A word becomes a hint of a row if its reading, of 5 kana or more, is found in the reading of the row, if it has 3
+characters or more, and if it occurs in the answer of the row; a row gets at most 10. The user dictionary may also offer
+a word that does not fit, so about a tenth of the rows with hints are to get one wrong word, which the model learns not
+to copy. 784,829 of the 4,776,020 training rows have hints. The others stay as they are, and the model learns from them
+to convert without hints.
+
+### 7. Train
 
 ```bash
-python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-name NAME --epochs 8 --batch-size 64 \
-        --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 --d-ff 2048 --max-len 192
+python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-name NAME --epochs 8 \
+        --batch-size 1024 --accum-steps 8 --lr 0.001 --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 \
+        --d-ff 2048 --dropout 0.1 --max-len 192
 ```
 
-The options give the size of the Transformer (512 dimensions, 8 heads, 6 encoder layers, 6 decoder layers; about 62.5
-million parameters with the 11,957 characters of the standard model, 72.6 million with the 18,497 of the extended
-one) and the longest input in characters. If `DATA_DIR` has no `tokenizer.json`, the script builds the
-character vocabulary from `train.tsv` and saves it there. The optimizer is AdamW with a one-cycle schedule of the
-learning rate (`--lr`, 3e-4 by default). After every epoch the script saves `checkpoints/NAME/last.pt` and the weights of that
-epoch as `epoch_NN.pt`, and it saves `best.pt` when the loss on `valid.tsv` is the lowest so far. The forward pass
-runs in bfloat16 by default (`--amp bf16`). On an RTX 4080, one epoch of 5.4 million rows takes about 91 minutes.
+The model is a Transformer of 512 dimensions, 8 heads, 6 encoder layers and 6 decoder layers. It reads characters: its
+vocabulary is the characters of the training rows, 11,957 for the standard model, and it has about 62.5 million
+parameters. If `DATA_DIR` has no `tokenizer.json`, the program builds the vocabulary from `train.tsv` and saves it there.
 
-### Export the model
+The optimizer is AdamW with a one-cycle schedule of the learning rate, whose highest value is 0.001. A step learns from
+1,024 rows; `--accum-steps 8` computes them in 8 parts of 128 rows, which fit in a GPU of 16 GB. The standard model was
+trained on one RTX 4080, for 8 epochs of about 1 hour 50 minutes each. After every epoch the program saves
+`checkpoints/NAME/last.pt`, and `best.pt` when the loss on `valid.tsv` is the lowest so far. The released model is
+`best.pt`, here that of the last epoch. Two runs do not give the same weights bit for bit.
+
+### 8. Export the model
 
 ```bash
 python3 data-processing/src/main/python/export_weights.py checkpoints/NAME/best.pt MODEL_DIR/model.safetensors 100
 cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 
-The releases are made from `best.pt`. The engine computes the model in C++ and does not read a PyTorch
-checkpoint, so the script writes the weights in a
-simple file of its own: a JSON header with the size of the model and the place of every tensor, then the tensors as
-float32. `engine/src/test/cpp/model-check.cpp` compares the C++ computation with PyTorch on cases that
-`data-processing/src/main/python/eval/make_cpp_golden.py` writes from the same checkpoint. `MODEL_DIR` is the model directory of "Install from
-source".
+This writes the weights in the safetensors format, which the engine of version 2.5 reads; `MODEL_DIR` is the model
+directory of "Install from source". `export_torchscript.py` in the same directory writes `model.pt` for version 1.5.
+`engine/src/test/cpp/model-check.cpp` compares the C++ computation with PyTorch on cases that
+`data-processing/src/main/python/eval/make_cpp_golden.py` writes from the same checkpoint.
 
-### Evaluate
+### 9. Evaluate
 
 ```bash
 python3 data-processing/src/main/python/eval/greedy_check.py checkpoints/NAME DATA_DIR
 ```
 
-The script converts the sentences of `test.tsv` with the checkpoint, in the same way as the engine (greedy
-decoding), and prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and
-a few examples. the operation `compare-systems cut` of `data-processing/prod` compares models, Mozc and Anthy on the same rows.
+The program converts the rows of `test.tsv` with the checkpoint, in the same way as the engine (greedy decoding), and
+prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and a few examples.
+The operation `compare-systems` of `data-processing/prod` compares models, Mozc and Anthy on the same rows.
+
+### The extended model
+
+The extended model goes through the same steps, with these differences:
+
+- **Text**: all chunks of the same Wikipedia dump, and eight samples of the Japanese part of FineWeb-2, taken with the
+  operation `select-pages` of `data-processing/prod`.
+- **Readings**: written by Qwen3.8 (`Qwen/Qwen3.8-Flash-Next`, run in the quantized form
+  `Inferact/Qwen3.8-Flash-Next-NVFP4`), not by Gemma 4.
+- **Rows**: 90,309,096 training rows and 770,771 validation rows. The vocabulary is 18,497 characters, and the model has
+  about 72.6 million parameters.
+- **Hints**: every word of the dictionary whose reading, of 6 kana or more, is found in the reading of the row, also
+  when the answer does not have the word; at most 4 for a row. No other wrong words are added.
+- **Training**: on four B200 GPUs, 8 epochs of about 3 hours 40 minutes each, with the same size of the model, number of
+  rows in a step and learning rate.
 
 ## Version 1 and version 2
 
@@ -398,7 +427,6 @@ may use only the libraries that the distribution provides. Version 1 computed th
 with a library (DJL) that the distributions do not provide, so its package had to carry DJL, PyTorch and a Java
 runtime of its own. Version 2 computes the same model inside the engine, in C++ with Eigen, which every distribution
 provides. The functions are the same.
-
 
 Version 2.5 is version 2 with the user dictionary and the exchangeable model. The `4.x` branch, where these were
 developed, is kept as it was.

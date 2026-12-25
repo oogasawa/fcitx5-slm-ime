@@ -51,9 +51,18 @@ kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Dec
 
   Pairs written by Gemma 4 are published at
   https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data.
-- Settings: `d_model` 512, 8 heads, 6 encoder layers, 6 decoder layers, `d_ff` 2048, longest input 192 characters.
-- `data-processing/src/main/shell/train_from_scratch.sh` makes a model without hints from the raw corpora, with
-  readings written by Gemma 4; see the section "Train" of `README.md`.
+- Amount: the standard model has 4,776,020 training rows from a fifth of the Japanese Wikipedia (dump of 2026-07-01).
+  The extended model has 90,309,096 training rows from the whole of the same dump and eight samples of the Japanese part
+  of FineWeb-2. The sentences of the benchmark tests are not in the training rows.
+- Hints: 784,829 training rows of the standard model have up to 10 words of the dictionary that occur in the answer, and
+  about a tenth of these rows were to get one wrong word, so that the model does not copy every hint. The rows of the
+  extended model have up to 4 words of the dictionary whose readings are found in the row, also when the answer does not
+  have them.
+- Settings: `d_model` 512, 8 heads, 6 encoder layers, 6 decoder layers, `d_ff` 2048, dropout 0.1, longest input 192
+  characters; 8 epochs, 1,024 rows for a step, AdamW with a one-cycle learning rate up to 0.001. The standard model was
+  trained on one RTX 4080, the extended one on four B200 GPUs. The weights are those of the epoch with the lowest loss
+  on the validation rows, for both models the last one.
+- The section "Train" of `README.md` describes the steps and their programs.
 
 ## Accuracy
 

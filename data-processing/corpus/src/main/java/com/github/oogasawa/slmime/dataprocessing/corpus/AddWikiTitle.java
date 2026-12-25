@@ -42,9 +42,9 @@ public final class AddWikiTitle {
     /**
      * The number of paragraphs in a chunk of the releases, used when {@code --pages-per-chunk} is not given.
      *
-     * <p>The unit is paragraphs. It is the chunk size that {@code train_from_scratch.sh} and the {@code plan} module
-     * use for {@link WikiToChunks}; it must equal the number that was used to make the chunks, or the pages name
-     * other paragraphs. Why 200 was chosen: Chosen by hand; no measurement is recorded.
+     * <p>The unit is paragraphs. It is the chunk size that the {@code plan} module uses for {@link WikiToChunks}; it
+     * must equal the number that was used to make the chunks, or the pages name other paragraphs. Why
+     * 200 was chosen: Chosen by hand; no measurement is recorded.
      */
     static final int PAGES_PER_CHUNK = 200;
 

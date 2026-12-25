@@ -1,9 +1,5 @@
 # Training, export and evaluation
 torch>=2.1.0
 numpy
-# FineWeb-2, read from Hugging Face (the operation select-pages of data-processing/prod)
-huggingface_hub
-pyarrow
-# The check of the readings (the operation clean-readings of data-processing/prod)
-sudachipy
+# The dictionary file for the check of the readings (the operation clean-readings of data-processing/prod)
 sudachidict_full

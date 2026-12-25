@@ -375,8 +375,7 @@ def train(args: argparse.Namespace) -> None:
                     logits = raw_model(src, tgt_in)
                 loss = criterion(logits.float().reshape(-1, tokenizer.vocab_size), tgt_out.reshape(-1))
                 val_loss += loss.item()
-        # A small trial (data-processing/src/main/shell/train_from_scratch.sh with SMOKE=1) may have no validation rows:
-        # no loss then, and no best.pt
+        # A small trial may have no validation rows: no loss then, and no best.pt
         val_loss = mean_over_processes(val_loss, len(valid_loader), device, distributed)
 
         elapsed = time.time() - t0
