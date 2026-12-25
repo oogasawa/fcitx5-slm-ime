@@ -294,6 +294,8 @@ pip install -r data-processing/src/main/python/requirements.txt
 CORPUS_JAR=$(ls data-processing/corpus/target/corpus-*-shaded.jar)
 PAIRS_JAR=$(ls data-processing/pairs/target/pairs-*-shaded.jar)
 PROD_JAR=$(ls data-processing/prod/target/prod-*-shaded.jar)
+PLAN_JAR=$(ls data-processing/plan/target/plan-*-shaded.jar)
+PY=data-processing/src/main/python
 ```
 
 ### 1. Take the sentences out of Wikipedia
@@ -319,7 +321,8 @@ Wikipedia, taken evenly over the whole dump.
 java -jar $PAIRS_JAR LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_DIR
 ```
 
-`LLM_URL` is the chat completions URL of an OpenAI-compatible server (vLLM, for example) that serves Gemma 4. For every
+`LLM_URL` is the chat completions URL of an OpenAI-compatible server that serves Gemma 4; set one up as you like, for
+example with [vLLM](https://docs.vllm.ai/). For every
 paragraph, Gemma 4 first cuts the sentences into phrasal units, and then writes the reading of every unit. The result
 is a file `<chunk>_pairs.tsv`, in which a sentence is written as a reading and as kanji-kana text, both cut by `|`; the
 n-th unit of the reading answers the n-th unit of the text. 4,580,058 sentences got a reading. This is the only step
@@ -344,16 +347,28 @@ of these were replaced; 2.9 % of the sentences were marked `skip`.
 
 ### 4. Set the test data apart
 
+```bash
+# the test chunks: the CRC32 of the file name, modulo 100, is 1
+mkdir TEST_DIR
+python3 -c 'import glob, os, shutil, sys, zlib
+for p in glob.glob(sys.argv[1] + "/*_pairs.tsv"):
+    if zlib.crc32(os.path.basename(p).encode()) % 100 == 1: shutil.copy(p, sys.argv[2])' CLEAN_DIR TEST_DIR
+# the other chunks without the test sentences; the test chunks are put back so that step 5 finds them
+java -jar $PROD_JAR drop-eval-sentences TEST_DIR TEST_DIR CLEAN_DIR SPLIT_DIR
+cp TEST_DIR/*_pairs.tsv SPLIT_DIR/
+```
+
 A chunk belongs as a whole to the training data, to the validation data or to the test data, chosen by a hash of its
 file name (98 %, 1 % and 1 %). The sentences of a chunk come from neighboring articles, so rows of one chunk in two of
 them would leak the test text into the training. A sentence that is the same as a test sentence is also removed from the
-training and validation data (`drop-eval-sentences` of `data-processing/prod`). The benchmark of the section "Accuracy"
-is made from the test chunks.
+training and validation data. `drop-eval-sentences` takes two directories of test chunks, one of Wikipedia and one of
+FineWeb-2; the same directory is given twice here, as this model has no FineWeb-2. The benchmark of the section
+"Accuracy" is made from the test chunks.
 
 ### 5. Make the training rows
 
 ```bash
-java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR build-context-data CLEAN_DIR DATA_DIR \
+java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR build-context-data SPLIT_DIR DATA_DIR \
      --context-chars 100 --partial-end-percent 20 --hiragana-source
 ```
 
@@ -372,26 +387,47 @@ There are 4,776,020 training rows and 42,487 validation rows.
 
 ### 6. Add the hints
 
+```bash
+# the vocabulary is made from the rows without hints
+PYTHONPATH=$PY python3 -c 'import sys
+from train import build_tokenizer, load_tsv
+build_tokenizer(load_tsv(sys.argv[1] + "/train.tsv")).save(sys.argv[1] + "/tokenizer.json")' DATA_DIR
+mkdir HINT_DIR
+cp DATA_DIR/tokenizer.json HINT_DIR/
+jshell --class-path $PLAN_JAR - <<'EOF'
+import com.github.oogasawa.slmime.dataprocessing.plan.ops.HintRows
+var words = HintRows.loadHardWords(Path.of("/usr/share/slm-ime/hard_words.tsv"), 3)
+var hints = HintRows.answerAware(words, 5, 10, 192, 38)
+hints.convertFile(Path.of("DATA_DIR/train.tsv"), Path.of("HINT_DIR/train.tsv"), true, 8)
+hints.convertFile(Path.of("DATA_DIR/valid.tsv"), Path.of("HINT_DIR/valid.tsv"), true, 8)
+hints.convertFile(Path.of("DATA_DIR/test.tsv"), Path.of("HINT_DIR/test.tsv"), false, 8)
+EOF
+```
+
 A part of the rows gets words of a dictionary in front, as `reading=word`; the user dictionary gives its words to the
-model in the same form. The class `HintRows` of `data-processing/plan` adds them. The dictionary is the table of hard
+model in the same form. The class `HintRows` of `data-processing/plan` adds them; it has no command of its own, so
+`jshell` calls it. The dictionary is the table of hard
 words of the package `fcitx5-slm-ime-data`, 469,063 words from JMdict and the Manbyo dictionary.
 
 - A row gets a word if the reading of the word has 5 kana or more and is found in the reading of the row, and if the
   word has 3 characters or more and occurs in the answer of the row; at most 10 words.
 - About a tenth of the rows with hints are to get one wrong word.
 - 784,829 of the 4,776,020 training rows have hints.
+- The test rows get every word whose reading is found in the reading of the row, as the engine gives them
+  (`false` above).
 
 ### 7. Train
 
 ```bash
-python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-name NAME --epochs 8 \
+python3 -u data-processing/src/main/python/train.py --data-dir HINT_DIR --run-name NAME --epochs 8 \
         --batch-size 1024 --accum-steps 8 --lr 0.001 --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 \
         --d-ff 2048 --dropout 0.1 --max-len 192
 ```
 
 The model is a Transformer of 512 dimensions, 8 heads, 6 encoder layers and 6 decoder layers. It reads characters: its
-vocabulary is the characters of the training rows, 11,957 characters, and it has about 62.5 million parameters. If
-`DATA_DIR` has no `tokenizer.json`, the program builds the vocabulary from `train.tsv` and saves it there.
+vocabulary is the characters of the training rows of step 5, 11,957 characters, and it has about 62.5 million
+parameters. The program reads the vocabulary from `HINT_DIR/tokenizer.json`; if there is none, it builds one from
+`train.tsv` and saves it there.
 
 The optimizer is AdamW with a one-cycle schedule of the learning rate, whose highest value is 0.001. A step learns from
 1,024 rows; `--accum-steps 8` computes them in 8 parts of 128 rows, which fit in a GPU of 16 GB. The model was
@@ -402,25 +438,33 @@ trained on one RTX 4080, for 8 epochs of about 1 hour 50 minutes each. After eve
 ### 8. Export the model
 
 ```bash
-python3 data-processing/src/main/python/export_weights.py checkpoints/NAME/best.pt MODEL_DIR/model.safetensors 100
-cp DATA_DIR/tokenizer.json MODEL_DIR/
+python3 $PY/export_weights.py checkpoints/NAME/best.pt MODEL_DIR/model.safetensors 100     # version 2.5
+python3 $PY/export_torchscript.py checkpoints/NAME/best.pt MODEL_DIR/model.pt 100          # version 1.5
+cp HINT_DIR/tokenizer.json MODEL_DIR/
 ```
 
-This writes the weights in the safetensors format, which the engine of version 2.5 reads; `MODEL_DIR` is the model
-directory of "Install from source". `export_torchscript.py` in the same directory writes `model.pt` for version 1.5
-(see [Versions 1, 2 and 2.5](#versions-1-2-and-25)).
+The first program writes the weights in the safetensors format, which the engine of version 2.5 reads; the second one
+writes `model.pt` for version 1.5 (see [Versions 1, 2 and 2.5](#versions-1-2-and-25)). The last argument is the number
+of characters of the text before the cursor, that of step 5. `MODEL_DIR` is the model directory of "Install from
+source".
 `engine/src/test/cpp/model-check.cpp` compares the C++ computation with PyTorch on cases that
 `data-processing/src/main/python/eval/make_cpp_golden.py` writes from the same checkpoint.
 
 ### 9. Evaluate
 
 ```bash
-python3 data-processing/src/main/python/eval/greedy_check.py checkpoints/NAME DATA_DIR
+# all test rows (the third argument; 300 if left out), with hints, and 8 examples printed
+python3 $PY/eval/greedy_check.py checkpoints/NAME HINT_DIR 1000000 8
+# the same rows without hints, compared with Mozc and Anthy; mozc_server must be running
+python3 $PY/eval/greedy_check.py checkpoints/NAME HINT_DIR 1000000 8 DATA_DIR/test.tsv NAME.tsv
+java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR compare-systems cut DATA_DIR/test.tsv compared.tsv NAME=NAME.tsv
 ```
 
-The program converts the rows of `test.tsv` with the checkpoint, in the same way as the engine (greedy decoding), and
-prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and a few examples.
-The operation `compare-systems` of `data-processing/prod` compares models, Mozc and Anthy on the same rows.
+The first program converts the rows of `test.tsv` with the checkpoint, in the same way as the engine (greedy decoding),
+and prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and a few
+examples. With a test file and a file name more, it converts that file and writes its output there. `compare-systems
+cut` converts the same rows with Mozc and Anthy and prints the results of the three side by side; `compared.tsv` gets
+the result of every row.
 
 ## Versions 1, 2 and 2.5
 
