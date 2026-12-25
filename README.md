@@ -1,8 +1,7 @@
 # fcitx5-slm-ime
 
 A Japanese kana-to-kanji input method editor (IME) powered by a small language model (SLM): a character-level
-Transformer (encoder-decoder) that converts hiragana into kanji-kana text, with about 62.5 million parameters in the
-standard model and 72.6 million in the extended one. The model
+Transformer (encoder-decoder) that converts hiragana into kanji-kana text, with about 62.5 million parameters. The model
 is small enough to run on the CPU of an ordinary laptop or mini PC alone; no GPU is needed. It runs on Linux, on top
 of fcitx5.
 
@@ -104,7 +103,7 @@ kana until the convert key is pressed.
 
 ## Models
 
-The model is a package of its own and can be exchanged. There are two models, and each comes in two formats:
+The model is a package of its own and can be exchanged. It comes in two formats:
 `model.pt` (TorchScript) for version 1.5, whose conversion server computes the model with PyTorch, and
 `model.safetensors` for version 2.5, whose engine computes it in C++. A model package installs its weight file and
 `tokenizer.json` in `/usr/share/slm-ime/model/`; one model package is installed at a time.
@@ -112,7 +111,6 @@ The model is a package of its own and can be exchanged. There are two models, an
 | Model | Training text | Readings written by | Package for 1.5 | Package for 2.5 | Model files |
 |---|---|---|---|---|---|
 | standard, installed by default | Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
-| extended (unofficial) | Japanese Wikipedia and FineWeb-2 | Qwen3.8 | `fcitx5-slm-ime-model-extended-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-extended-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model-extended`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime-wikipedia-fineweb2) |
 
 The packages are on GitHub Releases: [version 2.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v2.5.0)
 and [version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0). Version 1.5 has Debian packages
@@ -120,35 +118,13 @@ only. A model package has a version of its own, apart from that of the program. 
 
 The standard model is installed together with the program: see
 [Install with the Debian packages](#install-with-the-debian-packages) and
-[Install with the RPM packages](#install-with-the-rpm-packages). To change an installed version 2.5 to the extended
-model, download its package, install it over the standard one, and restart fcitx5.
-
-On Ubuntu and Debian:
-
-```bash
-wget https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended_1-1_all.deb
-sudo dpkg -i fcitx5-slm-ime-model-extended_1-1_all.deb
-```
-
-On Fedora:
-
-```bash
-wget https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-extended-1-1.fc44.noarch.rpm
-sudo dnf swap fcitx5-slm-ime-model ./fcitx5-slm-ime-model-extended-1-1.fc44.noarch.rpm
-```
-
-For version 1.5, on Ubuntu and Debian:
-
-```bash
-wget https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-extended-torchscript_1-1_all.deb
-sudo dpkg -i fcitx5-slm-ime-model-extended-torchscript_1-1_all.deb
-```
+[Install with the RPM packages](#install-with-the-rpm-packages).
 
 ## Accuracy
 
 The figures of this section were measured with the standard model, `fcitx5-slm-ime-model`,
-trained on the Japanese Wikipedia, with nothing in the user dictionary. `MODEL_CARD.md` gives the figures of both
-models, with and without words of a dictionary.
+trained on the Japanese Wikipedia, with nothing in the user dictionary. `MODEL_CARD.md` gives the figures
+with and without words of a dictionary.
 
 Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts sentences of the
 Japanese Wikipedia with fewer errors: 81 % of them without an error (Mozc 51 %, Anthy 44 %). The difference is
@@ -167,10 +143,9 @@ different character as an error. Loose scoring also accepts another way of writi
 okurigana, kana or kanji, character width, numerals and symbols.
 
 The training set has about 4.8 million examples from the Japanese Wikipedia. The model has about 62.5 million
-parameters. The correct texts are the original sentences. The readings of the standard model were written by Gemma 4
-and those of the extended model by Qwen3.8, large language models that need GPUs, and the obvious errors were
-corrected by post-processing. The ideal for this program is the accuracy of such a language model with this
-correction, on a PC without a GPU.
+parameters. The correct texts are the original sentences. The readings were written by Gemma 4, a
+large language model that needs GPUs, and the obvious errors were corrected by post-processing. The ideal for this
+program is the accuracy of such a language model with this correction, on a PC without a GPU.
 
 ## Speed
 
@@ -224,13 +199,6 @@ sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb 
 
 Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
 
-To use the extended model, install its package over the installed one, and restart fcitx5:
-
-```bash
-sudo dpkg -i fcitx5-slm-ime-model-extended_*_all.deb     # to the extended model
-sudo apt install ./fcitx5-slm-ime-model_*_all.deb       # back to the standard model
-```
-
 Upgrade from an earlier version: the command above also removes `slm-ime-model`, the model package of version 2, and
 `slm-ime-server`, the conversion server of version 1. The file of earlier choices
 (`~/.local/share/slm-ime/user_history.tsv`) is left as it is and is not read. Restart fcitx5 after the upgrade.
@@ -245,8 +213,7 @@ directory and run this command in it:
 sudo dnf install ./fcitx5-slm-ime-*.rpm
 ```
 
-With both model packages in the directory, name only one of them. Then restart fcitx5 and add `SLM IME` to the input
-methods with `fcitx5-configtool`. `sudo dnf swap` exchanges one model package for the other.
+Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
 
 ## Install from source
 
@@ -276,8 +243,7 @@ In a source install the engine is still named `llm-ime`, its former name.
 The release packages are made and checked by a program, `ReleaseMain` in `data-processing/plan`. The tag says which
 version it makes: `v2.` is version 2.5 and `v1.` is version 1.5 (the `1.x` branch). It builds the engine from the tag
 in a new container of each target, builds the model and data packages, installs the built files in new containers and
-types a reading into fcitx5, upgrades from the previous release (2.1.0 for 2.5, 1.3.0 for 1.5), and swaps the two
-models. It stops at the first failed step.
+types a reading into fcitx5, and upgrades from the previous release (2.1.0 for 2.5, 1.3.0 for 1.5). It stops at the first failed step.
 
 The targets of 2.5 are Ubuntu 24.04 and Debian 13, each `amd64` and `arm64`, and Fedora 44. Version 1.5 has the four
 Debian and Ubuntu targets only; its packages also include `slm-ime-server`, and on Debian 13 `amd64` the program also
@@ -290,8 +256,8 @@ followed by the version of `debian/changelog` (and, for 2.5, of the Fedora spec)
 needs:
 
 - `input/hard_words.tsv`
-- `input/{standard,extended}/tokenizer.json`
-- `input/{standard,extended}/model.safetensors` for 2.5, `input/{standard,extended}/model.pt` for 1.5
+- `input/standard/tokenizer.json`
+- `input/standard/model.safetensors` for 2.5, `input/standard/model.pt` for 1.5
 - for 1.5 only, `input/version2.5/` with `fcitx5-slm-ime`, `fcitx5-slm-ime-data` and `fcitx5-slm-ime-model` of 2.5 for
   Debian 13 `amd64`, taken from `out/` of the build of 2.5, which therefore comes first
 
@@ -323,8 +289,7 @@ The kanji-kana text comes from published text. The readings and the phrasal unit
 large language model, checked with dictionaries, and corrected where the check fails.
 
 This section describes how the standard model was made, in the order of the work, with the program of each step. The
-last part, "The extended model", gives only what is different for that model. The steps were run by the programs of
-`data-processing/plan`, which hold the order and the settings of both models. They also hold the addresses and
+steps were run by the programs of `data-processing/plan`, which hold the order and the settings. They also hold the addresses and
 directories of the machines on which we ran them, so they do not run elsewhere as they are. The programs of the single
 steps below do.
 
@@ -464,21 +429,6 @@ The program converts the rows of `test.tsv` with the checkpoint, in the same way
 prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and a few examples.
 The operation `compare-systems` of `data-processing/prod` compares models, Mozc and Anthy on the same rows.
 
-### The extended model
-
-The extended model goes through the same steps, with these differences:
-
-- **Text**: all chunks of the same Wikipedia dump, and eight samples of the Japanese part of FineWeb-2, taken with the
-  operation `select-pages` of `data-processing/prod`.
-- **Readings**: written by Qwen3.8 (`Qwen/Qwen3.8-Flash-Next`, run in the quantized form
-  `Inferact/Qwen3.8-Flash-Next-NVFP4`), not by Gemma 4.
-- **Rows**: 90,309,096 training rows and 770,771 validation rows. The vocabulary is 18,497 characters, and the model has
-  about 72.6 million parameters.
-- **Hints**: every word of the dictionary whose reading, of 6 kana or more, is found in the reading of the row, also
-  when the answer does not have the word; at most 4 for a row. No other wrong words are added.
-- **Training**: on four B200 GPUs, 8 epochs of about 3 hours 40 minutes each, with the same size of the model, number of
-  rows in a step and learning rate.
-
 ## Version 1 and version 2
 
 The aim is that anyone can install this program from their distribution, as Debian and Fedora packages. Such packages
@@ -497,10 +447,8 @@ The source code is licensed under the Apache License 2.0 (see `LICENSE`).
 The training data (pairs of a reading and kanji-kana text) and the trained models are licensed under the Creative
 Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0,
 https://creativecommons.org/licenses/by-sa/4.0/). They are made from the text of the Japanese Wikipedia
-(https://ja.wikipedia.org/, CC BY-SA 4.0) and, for the extended model, also of the Japanese
-part of FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2, ODC-By 1.0). The readings and the phrasal
-unit (bunsetsu) boundaries were made by an LLM, Gemma 4 (Apache License 2.0) for the standard model and Qwen3.8
-(`Qwen/Qwen3.8-Flash-Next`, Qwen Community License 1.0) for the extended one, and checked with KANJIDIC2 and JMdict
+(https://ja.wikipedia.org/, CC BY-SA 4.0). The readings and the phrasal
+unit (bunsetsu) boundaries were made by an LLM, Gemma 4 (Apache License 2.0), and checked with KANJIDIC2 and JMdict
 (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi (SudachiDict, Apache License
 2.0). The table of hard words is made from JMdict (CC BY-SA 4.0) and the Manbyo dictionary of NAIST (CC BY 4.0,
 https://sociocom.naist.jp/manbyou-dic/).
@@ -514,5 +462,5 @@ Main dependencies of the engine: Eigen (MPL-2.0); nlohmann/json (MIT); Anthy (`l
   which the words of the training data are taken.
 - [Training data](https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data): the pairs of a reading and
   kanji-kana text that trained the standard model.
-- [Trained model](https://github.com/oogasawa/fcitx5-slm-ime/releases): the models are published in the releases, as the
-  packages `fcitx5-slm-ime-model` and `fcitx5-slm-ime-model-extended`.
+- [Trained model](https://github.com/oogasawa/fcitx5-slm-ime/releases): the model is published in the releases, as the
+  package `fcitx5-slm-ime-model`.
