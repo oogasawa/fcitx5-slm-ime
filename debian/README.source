@@ -1,0 +1,29 @@
+fcitx5-slm-ime for Debian
+=========================
+
+The upstream tarball is repacked (+ds) without the files that Files-Excluded in
+debian/copyright names:
+
+ * docs/demo: the demo video types a passage of a published translation.
+ * engine/src/test/cpp/data/hints/cases.tsv: the input of one part of
+   hints-test, cut from training text that includes web pages of FineWeb-2.
+   debian/patches/skip-training-rows-test.patch leaves that part out.
+
+Make the main tarball with:
+
+  uscan --download-current-version
+
+The component tarball hard-words holds hard_words.tsv, the table of hard words
+of the package fcitx5-slm-ime-data. Upstream makes it from JMdict and the
+Manbyo dictionary with data-processing/src/main/python/prep/hard_words.py and
+prep/manbyo_words.py, and publishes it in the package fcitx5-slm-ime-data of
+the same version on https://github.com/oogasawa/fcitx5-slm-ime/releases.
+Take it from there:
+
+  dpkg-deb -x fcitx5-slm-ime-data_2.5.0-1_all.deb x
+  mkdir hard-words
+  cp x/usr/share/slm-ime/hard_words.tsv hard-words/
+  tar -cJf fcitx5-slm-ime_2.5.0+ds.orig-hard-words.tar.xz hard-words
+
+The SHA-256 of hard_words.tsv of 2.5.0 is
+2c73976e1fab76b4e953a8ecce43aa1cdf49d91d3fcd9aa55af369d685e58e44.

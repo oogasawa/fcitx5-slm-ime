@@ -1,9 +1,7 @@
 #!/usr/bin/make -f
-# Input that is made before the package is built:
-#   DATA_DIR   a directory with hard_words.tsv, the table of hard words that the dictionary editor shows
-#              (data-processing/src/main/python/prep/hard_words.py and prep/manbyo_words.py)
-# The conversion model is packaged separately: see packaging/model/.
-DATA_DIR ?= $(CURDIR)/data-release
+# hard_words.tsv, the table of hard words that the dictionary editor shows, is in the component tarball
+# hard-words (see debian/README.source). DATA_DIR may name another directory that holds it.
+DATA_DIR ?= $(CURDIR)/hard-words
 
 %:
 	dh $@ --buildsystem=cmake --sourcedirectory=engine
@@ -11,6 +9,3 @@ DATA_DIR ?= $(CURDIR)/data-release
 override_dh_auto_install:
 	dh_auto_install --destdir=debian/fcitx5-slm-ime
 	install -D -m 644 $(DATA_DIR)/hard_words.tsv debian/fcitx5-slm-ime-data/usr/share/slm-ime/hard_words.tsv
-
-override_dh_builddeb:
-	dh_builddeb -- -Zzstd -z9

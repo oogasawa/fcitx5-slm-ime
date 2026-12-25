@@ -1,0 +1,3 @@
+version=4
+opts="repacksuffix=+ds,dversionmangle=s/\+ds\d*$//,filenamemangle=s%(?:.*?)?v?(\d[\d.]*)\.tar\.gz%fcitx5-slm-ime-$1.tar.gz%" \
+  https://github.com/oogasawa/fcitx5-slm-ime/tags (?:.*?/)?v?(2\.[\d.]+)\.tar\.gz

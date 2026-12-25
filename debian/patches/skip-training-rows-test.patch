@@ -1,0 +1,30 @@
+Description: Leave out the part of hints-test that reads data/hints/cases.tsv
+ The file is cut from training text that includes web pages of FineWeb-2, and
+ is excluded from the Debian source package (Files-Excluded). The other parts
+ of hints-test write their own tables and still run.
+Author: Osamu Ogasawara <osamu.ogasawara@gmail.com>
+Forwarded: not-needed
+Last-Update: 2026-12-25
+---
+--- a/engine/src/test/cpp/hints-test.cpp
+--- a/engine/src/test/cpp/hints-test.cpp
++++ b/engine/src/test/cpp/hints-test.cpp
+@@ -39,7 +39,7 @@
+     return list;
+ }
+ 
+-static void sourcesOfTheTrainingRows(const std::string &dir) {
++[[maybe_unused]] static void sourcesOfTheTrainingRows(const std::string &dir) {
+     // the rows of cases.tsv were made with at most 4 hints (add_hints.py --most 4), as the training of strategy2-v4
+     DictionaryHints table(dir + "/table.tsv", kShortestReading, kFewestWordChars, 4);
+     std::ifstream in(dir + "/cases.tsv");
+@@ -372,7 +372,8 @@
+         std::printf("usage: hints-test DATA_DIR\n");
+         return 2;
+     }
+-    sourcesOfTheTrainingRows(argv[1]);
++    // data/hints/cases.tsv is not in the Debian source package: see debian/README.source
++    (void)argv;
+     theLongestReadingsFirstAndEachWordOnce();
+     theMostHintsIsASetting();
+     theTextBeforeTheCursorIsCut();
