@@ -85,6 +85,11 @@ parameters. The correct texts are the original sentences. The readings were writ
 large language model that needs GPUs, and the obvious errors were corrected by post-processing. The ideal for this
 program is the accuracy of such a language model with this correction, on a PC without a GPU.
 
+There is also an [extended model](https://github.com/oogasawa/fcitx5-slm-ime-extended-model), which is more accurate
+because it learned from about 19 times as much text: all of the Japanese Wikipedia and web pages. It is kept in a
+repository of its own because of the license of its training data, and is installed in place of the model of this
+program.
+
 ## Speed
 
 The model is computed on the CPU alone. The times were measured on a workstation (AMD Ryzen Threadripper 3970X;
