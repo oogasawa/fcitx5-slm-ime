@@ -28,8 +28,11 @@ final class FigureTable {
     /** The benchmark on the Japanese Wikipedia, the only one of the official figures. */
     static final String WIKIPEDIA = "test-A";
 
+    /** The benchmark on FineWeb-2, for the figures of the extended model. */
+    static final String FINEWEB2 = "test-B";
+
     /** The benchmarks of the internal figures: the Japanese Wikipedia and FineWeb-2. */
-    static final List<String> BENCHMARKS = List.of(WIKIPEDIA, "test-B");
+    static final List<String> BENCHMARKS = List.of(WIKIPEDIA, FINEWEB2);
 
     /**
      * The number of rows of one system in one benchmark: two scorings, and for each the row of all sentences and the

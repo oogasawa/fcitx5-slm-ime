@@ -21,9 +21,9 @@ import java.util.stream.Stream;
  *
  * <p>CONFIG names the systems and their tables ({@code accuracy-figures.tsv}). PROJECTS_DIR holds the git
  * repositories of the chart programs, which are taken at their last commit. The steps are: read the tables, write
- * {@code metrics-official.tsv} (Japanese Wikipedia only) and {@code metrics-internal.tsv} (with FineWeb-2) into
- * {@code WORK_DIR/out}, build and test the chart programs in a new pod of W206, draw, take the pictures into
- * {@code WORK_DIR/out} and delete the pod. It stops at the first failure.
+ * {@code metrics-official.tsv} (Japanese Wikipedia only), {@code metrics-fineweb2.tsv} (FineWeb-2 only) and
+ * {@code metrics-internal.tsv} (both) into {@code WORK_DIR/out}, build and test the chart programs in a new pod of
+ * W206, draw, take the pictures into {@code WORK_DIR/out} and delete the pod. It stops at the first failure.
  *
  * <p>It is run by hand on one thread. It uses {@link FigureTable} for the tables and {@link BuildHost.Pod} for the
  * pod.
@@ -108,7 +108,7 @@ public final class FiguresMain {
      *
      * @param pod the pod, with the chart programs built
      * @param out the output directory, where {@code metrics-SET.tsv} is
-     * @param set {@code official} or {@code internal}
+     * @param set {@code official}, {@code fineweb2} or {@code internal}
      * @throws IOException if a file cannot be sent, fetched or written
      * @throws IllegalStateException if the chart program reports that a bar does not agree with the table, or an
      *                               official picture shows a name that must not be published
@@ -189,7 +189,7 @@ public final class FiguresMain {
     }
 
     /**
-     * Makes the tables, builds the chart programs in a new pod, draws both sets and deletes the pod.
+     * Makes the tables, builds the chart programs in a new pod, draws the three sets and deletes the pod.
      *
      * @param config   the configuration file
      * @param projects the directory of the chart program repositories
@@ -205,14 +205,15 @@ public final class FiguresMain {
             pod.start("ubuntu:24.04");
             build(pod, projects, work);
             draw(pod, out, "official");
+            draw(pod, out, "fineweb2");
             draw(pod, out, "internal");
         }
         LOG.info(() -> "the figures are in " + out);
     }
 
     /**
-     * Reads each metrics table once through ssh and writes {@code metrics-official.tsv} and
-     * {@code metrics-internal.tsv}.
+     * Reads each metrics table once through ssh and writes {@code metrics-official.tsv},
+     * {@code metrics-fineweb2.tsv} and {@code metrics-internal.tsv}.
      *
      * @param sources the systems and the places of their tables
      * @param work    the work directory, where the copies of the tables are put
@@ -235,6 +236,8 @@ public final class FiguresMain {
         List<String> official = FigureTable.merge(sources, tables, List.of(FigureTable.WIKIPEDIA));
         FigureTable.checkOfficialTable(official);
         Files.write(out.resolve("metrics-official.tsv"), official);
+        Files.write(out.resolve("metrics-fineweb2.tsv"),
+                FigureTable.merge(sources, tables, List.of(FigureTable.FINEWEB2)));
         Files.write(out.resolve("metrics-internal.tsv"),
                 FigureTable.merge(sources, tables, FigureTable.BENCHMARKS));
     }
