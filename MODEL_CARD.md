@@ -13,8 +13,7 @@ written in Java; fcitx5-slm-ime 2.5 computes it in C++ inside the engine.
 | extended (unofficial) | Japanese Wikipedia and FineWeb-2 | 18,497 | 72,568,385 | `fcitx5-slm-ime-model-extended-torchscript` | `fcitx5-slm-ime-model-extended` |
 
 The parameters are the trained weights (the fixed table of position encodings, `pos_enc.pe`, is not counted).
-Both have the same layers, input and output. Both were trained with hints in part of the training rows: a hint is a word of a
-dictionary (`reading=word`) written in front of the reading, which the model learns to copy. One model has the same weights in both formats.
+Both have the same layers, input and output. One model has the same weights in both formats.
 
 The files of the models are on Hugging Face: the standard model at https://huggingface.co/oogasawa/fcitx5-slm-ime,
 the extended model at https://huggingface.co/oogasawa/fcitx5-slm-ime-wikipedia-fineweb2.
@@ -34,7 +33,8 @@ model package is installed at a time.
 ## Input and output
 
 Input: the last 100 characters before the cursor, a separator (`\x1f`, which the tokenizer turns into the `[SEP]`
-token), the hiragana to convert, and the end-of-sequence token. The text before the cursor may be empty. Output: the
+token), the hiragana to convert, and the end-of-sequence token. The text before the cursor may be empty. Words of the
+user dictionary come first, as `reading=word`, separated by a space and ended by the same separator. Output: the
 kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Decoding is greedy.
 
 ## Training
@@ -54,10 +54,9 @@ kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Dec
 - Amount: the standard model has 4,776,020 training rows from a fifth of the Japanese Wikipedia (dump of 2026-07-01).
   The extended model has 90,309,096 training rows from the whole of the same dump and eight samples of the Japanese part
   of FineWeb-2. The sentences of the benchmark tests are not in the training rows.
-- Hints: 784,829 training rows of the standard model have up to 10 words of the dictionary that occur in the answer, and
-  about a tenth of these rows were to get one wrong word, so that the model does not copy every hint. The rows of the
-  extended model have up to 4 words of the dictionary whose readings are found in the row, also when the answer does not
-  have them.
+- Hints (words of a dictionary in front of the row, as `reading=word`, the form in which the user dictionary gives its
+  words): up to 10 in 784,829 training rows of the standard model, up to 4 in the rows of the extended model. "Add the
+  hints" in `README.md` has the conditions.
 - Settings: `d_model` 512, 8 heads, 6 encoder layers, 6 decoder layers, `d_ff` 2048, dropout 0.1, longest input 192
   characters; 8 epochs, 1,024 rows for a step, AdamW with a one-cycle learning rate up to 0.001. The standard model was
   trained on one RTX 4080, the extended one on four B200 GPUs. The weights are those of the epoch with the lowest loss
@@ -74,7 +73,7 @@ another way of writing the same words (okurigana, kana or kanji, character width
 | Model | Hints | Wikipedia, strict | Wikipedia, loose | FineWeb-2, strict | FineWeb-2, loose |
 |---|---|---|---|---|---|
 | standard | none | 80.6 % | 86.2 % | 70.3 % | 84.7 % |
-| standard | yes (1) | 81.9 % | 87.6 % | 71.3 % | 86.0 % |
+| standard | yes (1) | 81.9 % | 87.7 % | 71.3 % | 86.0 % |
 | extended | none | 84.1 % | 89.8 % | 81.2 % | 93.2 % |
 | extended | yes (2) | 84.6 % | 90.3 % | 81.3 % | 93.2 % |
 

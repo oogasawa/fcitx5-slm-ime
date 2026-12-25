@@ -21,6 +21,49 @@ Typing a Japanese passage at an ordinary speed with the standard model and the l
 converts each sentence. In the third paragraph one phrasal unit is replaced by its second candidate: the Right key moves
 to it, Space chooses. `docs/demo/record-demo.sh` records this video.
 
+## User dictionary
+
+The names and terms of your own work that the model does not know go into the user dictionary. For example, the
+sentence `あおばけいさんきをつかう。` is converted to `青葉計算機を使う。`; with the word `蒼葉計算機` in the user
+dictionary, it becomes `蒼葉計算機を使う。`.
+
+![The window of the user dictionary](docs/user-dictionary.png)
+
+To open the window, select SLM IME in `fcitx5-configtool`, press the configure button, and press "Configure" next to
+"Edit the user dictionary". The command `slm-ime-dictionary` opens the same window.
+
+- **Add a word**: press "Add" and type the reading in hiragana and the word. "Kind" and "Field" are notes for yourself
+  and may stay empty.
+- **Change or delete words**: double-click a cell to change it. Select rows and press "Delete selected" to delete them.
+- **Take words from the table of hard words**: "Import from the hard words..." shows the table of 469,063 words that is
+  installed with the program: medical terms, four-character idioms and rare words. Narrow it by the field or by the
+  first characters of the reading, select the words and press "OK".
+- **Load many words at once**: "Load from a file..." adds the words of a file. Words that are already in the dictionary
+  are not added twice.
+- **Write the words to a file**: "Write to a file..." writes all words of the window to a file, as a backup or for
+  another machine, where "Load from a file..." reads it.
+
+Press "Save" at the end. The words are used from the next conversion on, without a restart of fcitx5.
+
+A word is used if its reading has 5 kana or more and the word itself has 3 characters or more. The other words are shown
+in grey and are not used.
+
+### The file of words
+
+A file to load is a text file in UTF-8 with one word per line: the reading, the word, the kind and the field, separated
+by a TAB. The kind and the field may be left out, and a line that starts with `#` is a comment:
+
+```
+# reading<TAB>word<TAB>kind<TAB>field
+こくりついでんがくけんきゅうしょ	国立遺伝学研究所	organization	biology
+あおばけいさんき	蒼葉計算機
+```
+
+The file that the dictionary tool of Mozc exports can be loaded as it is. Lines without a reading and a word are
+skipped, and the window tells how many.
+
+The user dictionary itself is a file of the same form, `~/.local/share/slm-ime/user_dictionary.tsv`.
+
 ## How it works
 
 ```
@@ -51,21 +94,13 @@ fcitx5 -> application: the preedit, the candidate window and the committed text
 4. When the user moves to a phrasal unit to change it, the engine asks the converter for its candidates. The
    converter returns the model's text, then the candidates of Anthy, which the model puts in order after the text
    before the phrasal unit.
-5. When the user commits, the engine sends the text to the application through fcitx5.
+5. When the user commits, the engine sends the text to the application through fcitx5. The choice is not recorded:
+   another candidate changes that conversion only.
 
 While the user pauses or types a punctuation mark, a live conversion replaces the kana in the preedit. The last
 phrasal unit stays in kana unless the reading ends with a punctuation mark.
 The live conversion can be turned off in the configuration of SLM IME in `fcitx5-configtool`; the reading then stays in
 kana until the convert key is pressed.
-
-## User dictionary
-
-Words that the user wants converted their way are added to the user dictionary with the editor `slm-ime-dictionary`,
-which the configuration starts. The words whose readings the typed reading holds are given to the model as hints, in
-front of the reading, and the model copies them; a word with a character the model cannot write is put in by rule
-after the conversion. A field gets its own words by its own entries, with no new training. The editor also shows a
-table of hard words (`/usr/share/slm-ime/hard_words.tsv`), from which the user takes words into the dictionary. The
-candidates chosen before are not recorded: picking another candidate changes that conversion only.
 
 ## Models
 
@@ -86,7 +121,7 @@ Version 1.5 has Debian packages only. A model package has a version of its own, 
 
 The figures of this section were measured with the standard model, `fcitx5-slm-ime-model`,
 trained on the Japanese Wikipedia, with nothing in the user dictionary. `MODEL_CARD.md` gives the figures of both
-models, with and without hints.
+models, with and without words of a dictionary.
 
 Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts sentences of the
 Japanese Wikipedia with fewer errors: 81 % of them without an error (Mozc 51 %, Anthy 44 %). The difference is
@@ -355,16 +390,14 @@ standard model has 4,776,020 training rows and 42,487 validation rows.
 
 ### 6. Add the hints
 
-A hint is a word of a dictionary written in front of the row as `reading=word`. The model learns to copy it, and this is
-what makes the user dictionary work without new training. The class `HintRows` of `data-processing/plan` writes the
-hints. The dictionary has 469,063 words from JMdict and the Manbyo dictionary; it is the table of hard words that the
-package `fcitx5-slm-ime-data` installs.
+A part of the rows gets words of a dictionary in front, as `reading=word`; the user dictionary gives its words to the
+model in the same form. The class `HintRows` of `data-processing/plan` adds them. The dictionary is the table of hard
+words of the package `fcitx5-slm-ime-data`, 469,063 words from JMdict and the Manbyo dictionary.
 
-A word becomes a hint of a row if its reading, of 5 kana or more, is found in the reading of the row, if it has 3
-characters or more, and if it occurs in the answer of the row; a row gets at most 10. The user dictionary may also offer
-a word that does not fit, so about a tenth of the rows with hints are to get one wrong word, which the model learns not
-to copy. 784,829 of the 4,776,020 training rows have hints. The others stay as they are, and the model learns from them
-to convert without hints.
+- A row gets a word if the reading of the word has 5 kana or more and is found in the reading of the row, and if the word
+  has 3 characters or more and occurs in the answer of the row; at most 10 words.
+- About a tenth of the rows with hints are to get one wrong word.
+- 784,829 of the 4,776,020 training rows have hints.
 
 ### 7. Train
 
