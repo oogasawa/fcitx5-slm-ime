@@ -143,14 +143,32 @@ Upgrade from an earlier version: the command above also removes `slm-ime-model`,
 
 ### After installing
 
-1. Make fcitx5 the input method framework. Ubuntu and Debian with GNOME use IBus by default: run
-   `im-config -n fcitx5` and log out and in again. If fcitx5 is already running, for example with Mozc, restart it
-   instead (`fcitx5 -r -d`): until it is restarted, SLM IME is not among its input methods.
-2. Open `fcitx5-configtool` and move "SLM IME" from the available input methods to the current ones; fcitx5 does not
-   add it by itself. Nothing else has to be set: the model and the keys of the Default profile are used as they are.
-3. `Ctrl+Space` or `半角/全角` turns the input method on and off. When Mozc is also among the current input methods,
-   the key keeps turning on Mozc. Remove Mozc from the list to use SLM IME alone, or choose between the two from the
-   fcitx5 icon in the panel.
+The packages do not add SLM IME to the input methods of fcitx5, and fcitx5 does not add it by itself. Add it as
+follows.
+
+1. Restart fcitx5:
+
+   ```bash
+   fcitx5 -r -d
+   ```
+
+   fcitx5 now knows SLM IME. Before the restart it does not, and SLM IME cannot be chosen in the next step.
+
+2. Run `fcitx5-configtool`. In the tab "Input Method", select "SLM IME" in the list "Available Input Method", move it
+   to the list "Current Input Method" with the button "Add" (an arrow) between the lists, and press "Apply".
+
+   SLM IME is now among the current input methods. Nothing else has to be set: the model and the keys of the Default
+   profile are used as they are. When SLM IME is the only Japanese input method in the list, `Ctrl+Space` or
+   `半角/全角` turns it on and off.
+
+3. When Mozc or another Japanese input method is also in "Current Input Method", the key still turns that one on. To
+   use SLM IME, select the other one in "Current Input Method" in `fcitx5-configtool`, press
+   "Remove" and then "Apply".
+
+   `Ctrl+Space` or `半角/全角` now turns SLM IME on and off.
+
+These steps need a desktop on which fcitx5 is the input method framework. GNOME on Ubuntu and Debian uses IBus instead:
+there, run `im-config -n fcitx5` and log out and in again before step 1.
 
 ## Install with the RPM packages
 
