@@ -7,7 +7,6 @@ Forwarded: not-needed
 Last-Update: 2026-12-25
 ---
 --- a/engine/src/test/cpp/hints-test.cpp
---- a/engine/src/test/cpp/hints-test.cpp
 +++ b/engine/src/test/cpp/hints-test.cpp
 @@ -39,7 +39,7 @@
      return list;
