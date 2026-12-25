@@ -742,8 +742,8 @@ private:
     /**
      * Sets the timer of the pause after the last key for a reading, unless it was already set for that reading (the
      * preedit is also redrawn when no key was typed: a conversion came). When the timer runs out with the reading
-     * unchanged, the reading is converted. No timer is set when the pause is configured as 0, when the cursor is not at
-     * the end, or when {@code wantsPausedConversion} declines the reading.
+     * unchanged, the reading is converted. No timer is set when the live conversion is off, when the pause is
+     * configured as 0, when the cursor is not at the end, or when {@code wantsPausedConversion} declines the reading.
      *
      * @param ic the input context
      * @param state its state
@@ -751,7 +751,7 @@ private:
      */
     void awaitPause(InputContext *ic, LlmImeState *state, const std::string &hiragana) {
         const int ms = *config_.liveConversionPauseMs;
-        if (ms <= 0 || hiragana == state->livePauseFor_) {
+        if (!*config_.liveConversion || ms <= 0 || hiragana == state->livePauseFor_) {
             return;
         }
         state->livePauseFor_ = hiragana;
@@ -1455,7 +1455,8 @@ private:
     }
 
     /**
-     * Asks for the live conversion of the reading on another thread, when one is due.
+     * Asks for the live conversion of the reading on another thread, when one is due. Nothing is asked for when the
+     * live conversion is off in the configuration.
      *
      * It is due when the reading has grown enough or ends with a punctuation mark, or, with {@code paused}, when the
      * user has stopped typing (see {@code live-conversion.h}). One request runs at a time. The answer is shown when it
@@ -1469,6 +1470,9 @@ private:
      */
     void requestLiveConversion(InputContext *ic, LlmImeState *state, const std::string &hiragana,
                                bool paused = false) {
+        if (!*config_.liveConversion) {
+            return;
+        }
         size_t chars = utf8CharCount(hiragana);
         if (paused && state->liveAsking_) {
             state->livePausePending_ = true;  // asked for when the answer being waited for comes

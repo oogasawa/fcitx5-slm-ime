@@ -217,3 +217,14 @@ msgstr ""
 
 msgid "Not given to the model as a hint"
 msgstr "ヒントとしてモデルに渡されません"
+
+msgid "Show the reading converted while typing, before the convert key is pressed"
+msgstr "入力中に、変換キーを押す前から変換結果を表示する（リアルタイム変換）"
+
+msgid ""
+"Show the reading converted also once it has this many characters, and at each as many more (0: only at a punctuation "
+"mark and a pause)"
+msgstr "リアルタイム変換を、読みがこの文字数に達するたびにも行う（0：句読点と入力の休止のときだけ）"
+
+msgid "Show the reading converted when no key has been typed for this many milliseconds (0: never)"
+msgstr "キー入力がこのミリ秒だけ止まったら、リアルタイム変換を行う（0：行わない）"

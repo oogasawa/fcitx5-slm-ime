@@ -398,12 +398,62 @@ void backspaceInsideKana() {
     });
 }
 
+// Sets options of the engine as the configuration tool does; the others keep their values
+void configure(const std::map<std::string, std::string> &options) {
+    RawConfig raw;
+    for (const auto &[name, value] : options) {
+        raw.setValueByPath(name, value);
+    }
+    instance->addonManager().addon("llm-ime")->setConfig(raw);
+}
+
+// The live conversion on: shown at a punctuation mark and after a pause, without the convert key
+void liveConversionOn() {
+    script::answer("live:あいう。", segments({{"あい", {"愛"}}, {"う。", {"鵜。"}}}));
+    script::answer("live:あいう", segments({{"あい", {"愛"}}, {"う", {"鵜"}}}));
+    then("type to a mark", [] {
+        configure({{"LiveConversion", "True"}, {"LiveConversionPauseMs", "0"}});
+        type("aiu.");
+    });
+    when("the conversion is shown at the mark", [] { return shown() == "愛鵜。"; });
+    then("type and pause", [] {
+        send("Return");
+        configure({{"LiveConversionPauseMs", "1"}});
+        type("aiu");
+    });
+    when("the conversion is shown after the pause", [] { return shown() == "愛う"; });
+}
+
+// The live conversion off: neither a mark, nor the number of characters, nor a pause asks for one, and Space converts
+void liveConversionOff() {
+    script::answer("live:あいう。", segments({{"あい", {"愛"}}, {"う。", {"鵜。"}}}));
+    script::answer("convert:あいう。", segments({{"あい", {"愛"}}, {"う。", {"鵜。"}}}));
+    auto typedAt = std::make_shared<uint64_t>(0);
+    then("type to a mark", [typedAt] {
+        configure({{"LiveConversion", "False"}, {"LiveConversionChars", "2"}, {"LiveConversionPauseMs", "1"}});
+        type("aiu.");
+        *typedAt = now(CLOCK_MONOTONIC);
+    });
+    // 200 times the pause: a conversion that is asked for has arrived by then
+    when("the pause is over", [typedAt] { return now(CLOCK_MONOTONIC) - *typedAt > 200'000; }, [] {
+        for (const char *reading : {"live:あい", "live:あいう", "live:あいう。"}) {
+            expect(script::arrived(reading) == 0, std::string("not asked for: ") + reading);
+        }
+        expectText(shown(), "あいう。", "the reading stays in kana");
+        send("space");
+    });
+    idle();
+    then("converted", [] { expectText(shown(), "愛鵜。", "Space converts the reading"); });
+}
+
 const std::map<std::string, void (*)()> scenarios = {
     {"backspace-kana", backspaceKana},
     {"left-inside-kana", leftInsideKana},
     {"delete-inside-kana", deleteInsideKana},
     {"backspace-inside-kana", backspaceInsideKana},
     {"late-prefetch", latePrefetch},
+    {"live-conversion-off", liveConversionOff},
+    {"live-conversion-on", liveConversionOn},
     {"next-page-before-list", nextPageBeforeList},
     {"number-before-list", numberBeforeList},
     {"release-while-waiting", releaseWhileWaiting},

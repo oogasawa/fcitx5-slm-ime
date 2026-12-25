@@ -58,6 +58,23 @@ int main() {
     configTakeKeysOf(atok, KeyProfile::ATOK);
     check("the keys of a custom profile are those of the file", keysInEffect(custom) == keysInEffect(atok));
 
+    // The switch of the live conversion: on in a new configuration and in a file written before it existed
+    check("the live conversion is on by default", *config.liveConversion);
+    SlmImeConfig off;
+    off.liveConversion.setValue(false);
+    fcitx::RawConfig rawOff;
+    off.save(rawOff);
+    check("the live conversion is saved under its name",
+          rawOff.valueByPath("LiveConversion") != nullptr && *rawOff.valueByPath("LiveConversion") == "False");
+    SlmImeConfig loadedOff;
+    loadedOff.load(rawOff);
+    check("the live conversion stays off after a save and a load", !*loadedOff.liveConversion);
+    fcitx::RawConfig older;
+    older.setValueByPath("LiveConversionPauseMs", "500");
+    SlmImeConfig loadedOlder;
+    loadedOlder.load(older);
+    check("a file without the switch leaves it on", *loadedOlder.liveConversion);
+
     if (failures == 0) {
         std::printf("slm-ime-config-test: all passed\n");
     }

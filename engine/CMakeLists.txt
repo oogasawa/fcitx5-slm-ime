@@ -193,7 +193,9 @@ foreach(scenario take-back-then-escape
         backspace-kana
         left-inside-kana
         delete-inside-kana
-        backspace-inside-kana)
+        backspace-inside-kana
+        live-conversion-on
+        live-conversion-off)
     add_test(NAME e2e-${scenario} COMMAND engine-e2e-test ${scenario})
     set_tests_properties(e2e-${scenario} PROPERTIES TIMEOUT 60)
 endforeach()

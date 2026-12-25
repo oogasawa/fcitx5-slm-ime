@@ -149,16 +149,20 @@ FCITX_SPECIALIZE_TYPENAME(SlmImeKeyGroup<2>, "SlmImeKeyGroup2")
  * {@code keyTable} (a button that opens the table of the keys of every profile in a browser, slm-ime-keys),
  * {@code userDictionary} (a button that opens the editor of the user dictionary, slm-ime-dictionary: words given to
  * the model as hints), {@code typingKeys}, {@code convertingKeys} and {@code bothKeys} (the keys of the three
- * groups), {@code liveConversionChars} and {@code liveConversionPauseMs}.
+ * groups), {@code liveConversion}, {@code liveConversionChars} and {@code liveConversionPauseMs}.
+ *
+ * {@code liveConversion} (key "LiveConversion", default true): whether the reading is converted and shown in its place
+ * while the user types. False turns the live conversion off altogether, also the one at a punctuation mark: the
+ * reading stays in kana until the convert key is pressed, and the two options below have no effect.
  *
  * {@code liveConversionChars} (key "LiveConversionChars", from 0 to 1000, default 0): the reading is converted and
- * shown in its place once it has this many characters and at each as many more; 0 turns it off, so that only a
+ * shown in its place once it has this many characters and at each as many more; 0 turns this off, so that only a
  * punctuation mark and a pause ask for a conversion. The default is 0 because the model takes a conversion at a time,
  * and a conversion asked for every few characters keeps it busy while the user types and makes the convert key wait.
  * The upper bound 1000 is chosen by hand; no measurement is recorded.
  *
  * {@code liveConversionPauseMs} (key "LiveConversionPauseMs", from 0 to 60000, default 1000): the milliseconds with no
- * key typed after which the reading is converted and shown; 0 turns it off. A smaller value shows the conversion
+ * key typed after which the reading is converted and shown; 0 turns this off. A smaller value shows the conversion
  * sooner and asks the model more often; a larger one waits longer. The default 1000 and the upper bound 60000 are
  * chosen by hand; no measurement is recorded.
  */
@@ -179,8 +183,11 @@ FCITX_CONFIGURATION(
         this, "TypingKeys", _("Keys while typing the reading (changing one makes the profile Custom)")};
     fcitx::Option<SlmImeKeyGroup<1>> convertingKeys{this, "ConvertingKeys", _("Keys while converting")};
     fcitx::Option<SlmImeKeyGroup<2>> bothKeys{this, "KeysInBoth", _("Keys in both")};
-    // Live conversion: the reading converted and shown in its place when a punctuation mark is typed and, unless 0, at
-    // this many characters and at each as many more
+    // Live conversion: the reading converted and shown in its place while the user types, when a punctuation mark is
+    // typed and at the two moments below; off, the reading stays in kana until the convert key
+    fcitx::Option<bool> liveConversion{
+        this, "LiveConversion", _("Show the reading converted while typing, before the convert key is pressed"), true};
+    // Unless 0, at this many characters and at each as many more
     fcitx::Option<int, fcitx::IntConstrain> liveConversionChars{
         this, "LiveConversionChars",
         _("Show the reading converted also once it has this many characters, and at each as many more (0: only at a punctuation mark and a pause)"), 0,
