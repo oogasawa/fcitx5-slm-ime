@@ -33,10 +33,9 @@ Recommends:     xdg-utils
 %description
 A Japanese kana-to-kanji input method editor (IME) powered by a small language
 model (SLM): a character-level Transformer (encoder-decoder) that converts
-hiragana into kanji-kana text, with about 62.5 million parameters in the
-standard model and 72.6 million in the extended one. The model is
-small enough to run on the CPU of an ordinary laptop or mini PC alone; no GPU
-is needed. It runs on Linux, on top of fcitx5.
+hiragana into kanji-kana text, with about 62.5 million parameters. The model
+is small enough to run on the CPU of an ordinary laptop or mini PC alone; no
+GPU is needed. It runs on Linux, on top of fcitx5.
 
 Conventional Japanese input methods first cut the typed hiragana into words
 with a morphological analyzer, and choose the kanji using that cut. However, a

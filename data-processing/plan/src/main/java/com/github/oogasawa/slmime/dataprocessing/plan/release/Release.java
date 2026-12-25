@@ -34,11 +34,11 @@ import java.util.stream.Stream;
  * Makes the release packages of a tag and checks them, in six steps that each stop at a failure:
  * {@link #step1()} takes the source of the tag, {@link #step2()} builds and tests the engine in every
  * {@link ReleaseTarget}, {@link #step3()} builds the model and data packages, {@link #step4()} installs the built
- * files in new containers and types, {@link #step5()} upgrades from the previous release and swaps the models, and
+ * files in new containers and types, {@link #step5()} upgrades from the previous release, and
  * {@link #step6()} writes the report that the {@code publish} command reads.
  *
  * <p>The work directory holds {@code input/} (given: {@code hard_words.tsv} and
- * {@code <model>/{<weights>,tokenizer.json}}), {@code out/} (the files to publish) and {@code log/}.
+ * {@code standard/{<weights>,tokenizer.json}}), {@code out/} (the files to publish) and {@code log/}.
  *
  * <p>The tag chooses the {@link ReleaseLine}. A build of 1.5 takes the packaging of the model packages and the typing
  * program from the {@code HEAD} of the repository (the {@code 1.x} branch has neither), and needs the packages of 2.5
@@ -128,18 +128,15 @@ public class Release implements AutoCloseable {
             "graalvm-community-jdk-25.0.2_linux-aarch64_bin.tar.gz",
             "b4580d9f223d0a4b3a1757e58b18ff4c1db950e67e105fc5cb741457d2384a71");
 
-    /** The models, in the order of installing: the standard one first. */
-    private static final List<String> MODELS = List.of("standard", "extended");
+    /** The model of the packages: its directory below {@code input/} and {@code packaging/model/}. */
+    private static final String MODEL = "standard";
 
     /** The SHA-256 of every input; an empty one is of a file that is not made yet, and a build that needs it stops. */
     private static final Map<String, String> INPUT_SHA256 = Map.of(
             "hard_words.tsv", "2c73976e1fab76b4e953a8ecce43aa1cdf49d91d3fcd9aa55af369d685e58e44",
             "standard/model.pt", "cb40e5000cf628ca9754179675566f78419662a0b38eaa464f049fb1136fc251",
             "standard/model.safetensors", "a7ad35c0e6ccb9757cddeb8f21bfd1b050929f2e1c111a345c60f864cf822c6f",
-            "standard/tokenizer.json", "38456e4c648264aad9e9aa26794dfc2273bb877efe9f38a5771f44e1c62b6981",
-            "extended/model.pt", "4dd11190f895aa47766044cb1d8991095a40d8419a22fb8d44f5611b9212ebaf",
-            "extended/model.safetensors", "f989bd2c6e85b3ae2a40234b07275b9f27f2f3654c6416950cd5445a5a245cae",
-            "extended/tokenizer.json", "d86e3b3786b9732245f582fd67f3d54757751ae94865f7155f6da5729ee6cfaa");
+            "standard/tokenizer.json", "38456e4c648264aad9e9aa26794dfc2273bb877efe9f38a5771f44e1c62b6981");
 
     /** The repository that the tag is read from. */
     private final Path repo;
@@ -279,12 +276,7 @@ public class Release implements AutoCloseable {
      * @return the names relative to {@code input/}
      */
     private static List<String> inputNames(ReleaseLine line) {
-        List<String> names = new ArrayList<>(List.of("hard_words.tsv"));
-        for (String model : MODELS) {
-            names.add(model + "/" + line.modelFile());
-            names.add(model + "/tokenizer.json");
-        }
-        return names;
+        return List.of("hard_words.tsv", MODEL + "/" + line.modelFile(), MODEL + "/tokenizer.json");
     }
 
     /**
@@ -309,18 +301,16 @@ public class Release implements AutoCloseable {
         }
     }
 
-    /** Builds the data package and the two model packages as deb in one container of Debian 13 amd64 (2.5). */
+    /** Builds the data package and the model package as deb in one container of Debian 13 amd64 (2.5). */
     private void buildDataAndModelDebs() {
         BuildHost host = newHost(ReleaseTarget.DEBIAN13_AMD64, "models-deb", ReleaseTarget.DEBIAN13_AMD64.image());
         sendSource(host);
         host.send(input("hard_words.tsv"), "/work/data/hard_words.tsv");
-        sendModels(host);
+        sendModel(host);
         StringBuilder script = new StringBuilder(debBuildDependencies());
         script.append("DEB_BUILD_OPTIONS=parallel=4 packaging/debian/build-release.sh '' /work/data /work/out\n");
-        for (String model : MODELS) {
-            script.append("(cd packaging/model/").append(model).append(" && MODEL_DIR=/work/models/").append(model)
-                    .append(" dpkg-buildpackage -b -us -uc && cp ../*.deb /work/out/)\n");
-        }
+        script.append("(cd packaging/model/").append(MODEL).append(" && MODEL_DIR=/work/models/").append(MODEL)
+                .append(" dpkg-buildpackage -b -us -uc && cp ../*.deb /work/out/)\n");
         host.script(script.toString());
         fetchPackages(host, "cd /work/out && ls fcitx5-slm-ime-data_*_all.deb fcitx5-slm-ime-model*_all.deb");
         rows.add("check\tpackages\tmodel-deb\tok");
@@ -391,23 +381,21 @@ public class Release implements AutoCloseable {
         rows.add("image\t" + target.id() + "\t" + image);
     }
 
-    /** Builds the two model packages as RPM in one container of Fedora 44 (2.5). */
+    /** Builds the model package as RPM in one container of Fedora 44 (2.5). */
     private void buildModelRpms() {
         BuildHost host = newHost(ReleaseTarget.FEDORA44_X86_64, "models-rpm",
                 ReleaseTarget.FEDORA44_X86_64.image());
         sendSource(host);
-        sendModels(host);
+        sendModel(host);
         StringBuilder script = new StringBuilder(rpmTree()).append("dnf install -y -q rpm-build\n");
-        for (String model : MODELS) {
-            String name = line.modelPackage(model);
-            script.append("v=$(sed -n 's/^Version:[[:space:]]*//p' packaging/model/").append(model).append('/')
-                    .append(name).append(".spec)\n")
-                    .append("tar -C /work/models/").append(model).append(" -czf /work/rpm/SOURCES/").append(name)
-                    .append("-$v.tar.gz model.safetensors tokenizer.json\n")
-                    .append("cp LICENSE-model.txt MODEL_CARD.md /work/rpm/SOURCES/\n")
-                    .append("rpmbuild -bb --define \"_topdir /work/rpm\" packaging/model/").append(model)
-                    .append('/').append(name).append(".spec\n");
-        }
+        String name = line.modelPackage();
+        script.append("v=$(sed -n 's/^Version:[[:space:]]*//p' packaging/model/").append(MODEL).append('/')
+                .append(name).append(".spec)\n")
+                .append("tar -C /work/models/").append(MODEL).append(" -czf /work/rpm/SOURCES/").append(name)
+                .append("-$v.tar.gz model.safetensors tokenizer.json\n")
+                .append("cp LICENSE-model.txt MODEL_CARD.md /work/rpm/SOURCES/\n")
+                .append("rpmbuild -bb --define \"_topdir /work/rpm\" packaging/model/").append(MODEL)
+                .append('/').append(name).append(".spec\n");
         host.script(script.toString());
         fetchPackages(host, "cd /work/rpm/RPMS && ls noarch/fcitx5-slm-ime-model-*.rpm", "/work/rpm/RPMS");
         rows.add("check\tpackages\tmodel-rpm\tok");
@@ -451,22 +439,20 @@ public class Release implements AutoCloseable {
         }
     }
 
-    /** Builds the two TorchScript model packages as deb in one container of Debian 13 amd64 (1.5). */
+    /** Builds the TorchScript model package as deb in one container of Debian 13 amd64 (1.5). */
     private void buildTorchScriptModelDebs() {
         BuildHost host = newHost(ReleaseTarget.DEBIAN13_AMD64, "models-deb", ReleaseTarget.DEBIAN13_AMD64.image());
         sendSource(host);
-        sendModels(host);
+        sendModel(host);
         StringBuilder script = new StringBuilder("""
                 export DEBIAN_FRONTEND=noninteractive
                 apt-get update -q
                 apt-get install -y -q --no-install-recommends build-essential dpkg-dev debhelper
                 cd /work/src
                 """);
-        for (String model : MODELS) {
-            script.append("(cd packaging/model/").append(model).append("-torchscript && MODEL_DIR=/work/models/")
-                    .append(model).append(" dpkg-buildpackage -b -us -uc && mkdir -p /work/out && cp ../*.deb ")
-                    .append("/work/out/)\n");
-        }
+        script.append("(cd packaging/model/").append(MODEL).append("-torchscript && MODEL_DIR=/work/models/")
+                .append(MODEL).append(" dpkg-buildpackage -b -us -uc && mkdir -p /work/out && cp ../*.deb ")
+                .append("/work/out/)\n");
         host.script(script.toString());
         fetchPackages(host, "cd /work/out && ls fcitx5-slm-ime-model*_all.deb");
         rows.add("check\tpackages\tmodel-deb\tok");
@@ -638,14 +624,13 @@ public class Release implements AutoCloseable {
     }
 
     /**
-     * Returns the built files that an installation of a target takes: engine, data, the server of 1.5, the standard
-     * model and, with {@code extended}, the extended model last.
+     * Returns the built files that an installation of a target takes: engine, data, the server of 1.5 and the
+     * model.
      *
-     * @param target   the target
-     * @param extended whether the extended model is added
+     * @param target the target
      * @return the files
      */
-    private List<Path> packagesOf(ReleaseTarget target, boolean extended) {
+    private List<Path> packagesOf(ReleaseTarget target) {
         boolean deb = target.format() == ReleaseTarget.Format.DEB;
         String built = "_.*\\." + Pattern.quote(target.suffix()) + "_" + target.arch() + "\\.deb";
         List<String> patterns = new ArrayList<>(deb
@@ -654,9 +639,7 @@ public class Release implements AutoCloseable {
         if (line == ReleaseLine.VERSION_1_5) {
             patterns.add("slm-ime-server" + built);
         }
-        for (String model : extended ? MODELS : MODELS.subList(0, 1)) {
-            patterns.add(line.modelPackage(model) + (deb ? "_.*_all\\.deb" : "-[0-9].*\\.rpm"));
-        }
+        patterns.add(line.modelPackage() + (deb ? "_.*_all\\.deb" : "-[0-9].*\\.rpm"));
         return outputs(patterns.toArray(new String[0]));
     }
 
@@ -700,15 +683,13 @@ public class Release implements AutoCloseable {
     }
 
     /**
-     * Sends the weights and the tokenizer of every model to a container.
+     * Sends the weights and the tokenizer of the model to a container.
      *
      * @param host the container
      */
-    private void sendModels(BuildHost host) {
-        for (String model : MODELS) {
-            for (String file : List.of(line.modelFile(), "tokenizer.json")) {
-                host.send(input(model + "/" + file), "/work/models/" + model + "/" + file);
-            }
+    private void sendModel(BuildHost host) {
+        for (String file : List.of(line.modelFile(), "tokenizer.json")) {
+            host.send(input(MODEL + "/" + file), "/work/models/" + MODEL + "/" + file);
         }
     }
 
@@ -781,7 +762,7 @@ public class Release implements AutoCloseable {
     }
 
     /**
-     * Builds the two model packages, and for 2.5 the data package, once as deb and once as RPM. The data package of
+     * Builds the model package, and for 2.5 the data package, once as deb and once as RPM. The data package of
      * 1.5 comes from step 2.
      *
      * @throws IllegalStateException if an input is missing or a build failed
@@ -803,7 +784,7 @@ public class Release implements AutoCloseable {
      * @throws IllegalStateException if a target failed
      */
     public void step4() {
-        parallel("step4", target -> step4(target, packagesOf(target, false)));
+        parallel("step4", target -> step4(target, packagesOf(target)));
     }
 
     /**
@@ -822,18 +803,18 @@ public class Release implements AutoCloseable {
         // The config of the test frontend is in the testing directory of fcitx5, which fcitx5 does not search.
         host.script("tar -xf /work/typing.tar -C /\n"
                 + "cp /usr/share/fcitx5/testing/addon/testfrontend.conf /usr/share/fcitx5/addon/\n");
-        type(host, line, "standard");
+        type(host, line);
         rows.add("check\t" + target.id() + "\ttyping\tok");
         installed.put(target, host);
     }
 
     /**
-     * In the containers of step 4: upgrades from the previous release and swaps the two models.
+     * In the containers of step 4: upgrades from the previous release.
      *
      * @throws IllegalStateException if a target failed or has no container
      */
     public void step5() {
-        parallel("step5", this::upgradeAndSwap);
+        parallel("step5", this::upgrade);
     }
 
     /**
@@ -907,11 +888,10 @@ public class Release implements AutoCloseable {
      *
      * @param host          the container
      * @param installedLine the line of the installed engine
-     * @param model         {@code standard} or {@code extended}, the model that has to be installed
      * @throws IllegalStateException if the installed model is another one or the commit is not
      *                               {@link #EXPECTED_COMMIT}
      */
-    private void type(BuildHost host, ReleaseLine installedLine, String model) {
+    private void type(BuildHost host, ReleaseLine installedLine) {
         String server = installedLine != ReleaseLine.VERSION_1_5 ? "" : """
                 slm-ime-server > /work/server.log 2>&1 &
                 server=$!
@@ -927,9 +907,9 @@ public class Release implements AutoCloseable {
                 export LANG=C.UTF-8 HOME=$(mktemp -d)
                 %stimeout 120 /work/typing/release-typing %s
                 """.formatted(installedLine.modelFile(), server, READING));
-        String sum = INPUT_SHA256.get(model + "/" + installedLine.modelFile());
+        String sum = INPUT_SHA256.get(MODEL + "/" + installedLine.modelFile());
         if (output.lines().noneMatch(("model " + sum)::equals)) {
-            throw new IllegalStateException("the installed model is not " + model + ":\n" + output);
+            throw new IllegalStateException("the installed model is not " + MODEL + ":\n" + output);
         }
         if (output.lines().noneMatch(("committed: " + EXPECTED_COMMIT)::equals)) {
             throw new IllegalStateException("typing " + READING + " did not commit " + EXPECTED_COMMIT + ":\n"
@@ -965,18 +945,17 @@ public class Release implements AutoCloseable {
                     fi
                 done
                 """);
-        type(host, ReleaseLine.VERSION_2_5, "standard");
+        type(host, ReleaseLine.VERSION_2_5);
         rows.add("check\t" + target.id() + "\t" + ReleaseLine.SWITCH_CHECK + "\tok");
     }
 
     /**
-     * Upgrades the container of a target from the previous release to the built files, then swaps the standard and
-     * the extended model and back.
+     * Upgrades the container of a target from the previous release to the built files.
      *
      * @param target the target
      * @throws IllegalStateException if step 4 left no container for the target or a check fails
      */
-    private void upgradeAndSwap(ReleaseTarget target) {
+    private void upgrade(ReleaseTarget target) {
         BuildHost host = installed.get(target);
         if (host == null) {
             throw new IllegalStateException("step4 has no container for " + target.id());
@@ -989,24 +968,13 @@ public class Release implements AutoCloseable {
                 ? "DEBIAN_FRONTEND=noninteractive apt-get purge -y " + purge + "\n"
                 : "dnf remove -y " + purge + "\n");
         install(target, host, "/work/previous", previous);
-        List<Path> current = packagesOf(target, true);
-        install(target, host, "/work/new", current.subList(0, current.size() - 1));
+        install(target, host, "/work/new", packagesOf(target));
         host.script(deb
                 ? "! dpkg-query -W -f='${Status}' slm-ime-model 2>/dev/null | grep -q 'ok installed'\n"
                 : "! rpm -q slm-ime-model\n");
-        type(host, line, "standard");
+        type(host, line);
         rows.add("check\t" + target.id() + "\tupgrade\tok");
 
-        String standard = "/work/new/" + current.get(current.size() - 2).getFileName();
-        String extended = "/work/new/" + current.get(current.size() - 1).getFileName();
-        host.send(current.get(current.size() - 1), extended);
-        host.script(deb ? "dpkg -i '" + extended + "'\n"
-                : "dnf swap -y " + line.modelPackage("standard") + " '" + extended + "'\n");
-        type(host, line, "extended");
-        host.script(deb ? "DEBIAN_FRONTEND=noninteractive apt-get install -y '" + standard + "'\n"
-                : "dnf swap -y " + line.modelPackage("extended") + " '" + standard + "'\n");
-        type(host, line, "standard");
-        rows.add("check\t" + target.id() + "\tswap\tok");
         if (line == ReleaseLine.VERSION_1_5 && target == ReleaseLine.SWITCH_TARGET) {
             switchToVersion25(target, host);
         }

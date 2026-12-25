@@ -69,8 +69,8 @@ class ReleaseTest {
     @Test
     void publishStopsOnAMissingCheck() throws IOException {
         List<String> rows = report();
-        rows.remove("check\tfedora44-x86_64\tswap\tok");
-        assertTrue(stopped(rows).contains("missing check: fedora44-x86_64 swap"));
+        rows.remove("check\tfedora44-x86_64\tupgrade\tok");
+        assertTrue(stopped(rows).contains("missing check: fedora44-x86_64 upgrade"));
     }
 
     @Test
@@ -131,15 +131,12 @@ class ReleaseTest {
         assertEquals(List.of(ReleaseTarget.values()), ReleaseLine.VERSION_2_5.targets());
         assertEquals(List.of("amd64", "arm64", "amd64", "arm64", "amd64"),
                 ReleaseLine.VERSION_2_5.targets().stream().map(ReleaseTarget::arch).toList());
-        assertEquals("fcitx5-slm-ime-model-torchscript", ReleaseLine.VERSION_1_5.modelPackage("standard"));
-        assertEquals("fcitx5-slm-ime-model-extended-torchscript",
-                ReleaseLine.VERSION_1_5.modelPackage("extended"));
-        assertEquals("fcitx5-slm-ime-model", ReleaseLine.VERSION_2_5.modelPackage("standard"));
-        assertEquals("fcitx5-slm-ime-model-extended", ReleaseLine.VERSION_2_5.modelPackage("extended"));
+        assertEquals("fcitx5-slm-ime-model-torchscript", ReleaseLine.VERSION_1_5.modelPackage());
+        assertEquals("fcitx5-slm-ime-model", ReleaseLine.VERSION_2_5.modelPackage());
         assertEquals("model.pt", ReleaseLine.VERSION_1_5.modelFile());
         assertEquals("model.safetensors", ReleaseLine.VERSION_2_5.modelFile());
-        assertEquals(11, ReleaseLine.VERSION_1_5.expectedFiles());
-        assertEquals(12, ReleaseLine.VERSION_2_5.expectedFiles());
+        assertEquals(10, ReleaseLine.VERSION_1_5.expectedFiles());
+        assertEquals(10, ReleaseLine.VERSION_2_5.expectedFiles());
         assertFalse(ReleaseLine.VERSION_1_5.requiredChecks().contains("packages model-rpm"));
         assertTrue(ReleaseLine.VERSION_2_5.requiredChecks().contains("packages model-rpm"));
         assertFalse(ReleaseLine.VERSION_2_5.requiredChecks().contains("debian13-amd64 to-2.5"));
@@ -158,8 +155,8 @@ class ReleaseTest {
     void stopsWhileTheChecksumOfAModelIsNotKnown() {
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> Release
                 .checkKnownChecksums(ReleaseLine.VERSION_1_5, Map.of("hard_words.tsv", "0", "standard/tokenizer.json",
-                        "0", "extended/tokenizer.json", "0", "standard/model.pt", "")));
-        assertTrue(e.getMessage().contains("standard/model.pt and extended/model.pt is not known yet"));
+                        "0", "standard/model.pt", "")));
+        assertTrue(e.getMessage().contains("the sha256 of standard/model.pt is not known yet"));
         Release.checkKnownChecksums(ReleaseLine.VERSION_1_5);
         Release.checkKnownChecksums(ReleaseLine.VERSION_2_5);
     }
