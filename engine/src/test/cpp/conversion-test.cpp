@@ -143,11 +143,33 @@ static void noEmptyReading() {
     }
 }
 
+// The model loses count of a digit typed many times in a row; the answers here are ones it gave
+static void digitsAsTyped() {
+    check("a digit too many", toU8(typedDigits(U"4111111111111111", U"41111111111111111")), "4111111111111111");
+    check("a digit too few", toU8(typedDigits(U"1000000000えん", U"100000000|円")), "1000000000|円");
+    check("in a sentence", toU8(typedDigits(U"ばんごうは4000000000000です", U"番号は|400000000000000|です")),
+          "番号は|4000000000000|です");
+    check("a border inside the number goes", toU8(typedDigits(U"5999999", U"59999|999")), "5999999");
+    check("only the wrong one of two numbers",
+          toU8(typedDigits(U"12にんに1000000えん", U"１２人に|10000000円")), "１２人に|1000000円");
+    check("full-width digits as they were typed", toU8(typedDigits(U"１００００００えん", U"１０００００００|円")),
+          "１００００００|円");
+    check("the right digits keep the width of the answer", toU8(typedDigits(U"2022ねん", U"２０２２年")), "２０２２年");
+    check("the right digits keep the border", toU8(typedDigits(U"49329341136", U"493|2934|1136")), "493|2934|1136");
+    check("digits written for kana", toU8(typedDigits(U"さんがつ5にち", U"３月|5日")), "３月|5日");
+    check("digits written for kana beside a kanji numeral", toU8(typedDigits(U"さんがつ5にち", U"３月|五日")),
+          "３月|五日");
+    check("a word of the user dictionary", toU8(typedDigits(U"でんわ1", U"09012345678")), "09012345678");
+    check("no digits", toU8(typedDigits(U"きょうは", U"今日は")), "今日は");
+    check("an empty answer", toU8(typedDigits(U"100", U"")), "");
+}
+
 int main() {
     noEmptyReading();
     typedBars();
     readingAligner();
     coveredEnds();
+    digitsAsTyped();
     smallKana();
     anthy();
     if (failures == 0) {

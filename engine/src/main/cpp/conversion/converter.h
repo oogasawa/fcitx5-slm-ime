@@ -304,4 +304,20 @@ std::u32string translateKeepingBars(
  *         applies
  */
 std::u32string covered(const std::u32string &reading, const std::u32string &answer);
+
+/**
+ * Puts back the number of digits that was typed. The model copies digits one at a time and may lose count when the
+ * same digit stands many times in a row: 1000000000 may come out with a zero more, which is another amount.
+ *
+ * The runs of digits of the reading and of the answer are compared in order. A run of the answer that differs only in
+ * how many times a digit is repeated is replaced by the typed one, and a '|' inside it is dropped. Everything else is
+ * left alone: digits written for kana (３月 for さんがつ) or by a word of the user dictionary are not typed ones, and
+ * nothing is changed when the two texts do not have the same number of runs. Example: for the reading 100000えん and
+ * the answer 1000000|円 the result is 100000|円.
+ *
+ * @param reading the typed text, without '|'
+ * @param answer the model's conversion of it, with '|' between the bunsetsu
+ * @return the answer with the typed digits; the answer itself when there is nothing to put back
+ */
+std::u32string typedDigits(const std::u32string &reading, const std::u32string &answer);
 } // namespace llmime::conversion

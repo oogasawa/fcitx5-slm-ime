@@ -66,6 +66,53 @@ std::u32string joined(const std::vector<std::u32string> &parts) {
     return all;
 }
 
+/** A stretch of digits in a text. */
+struct DigitRun {
+    /** The index of its first digit in the text. */
+    size_t start;
+    /** The index after its last digit. */
+    size_t end;
+    /** The digits as ASCII, without the '|' between them. */
+    std::u32string digits;
+};
+
+/**
+ * Finds the runs of digits in a text. Full-width digits count as digits, and a '|' between two digits does not end a
+ * run: the model may put the border of a bunsetsu inside a long number.
+ *
+ * @param text the text; may be empty
+ * @return the runs in the order of the text
+ */
+std::vector<DigitRun> digitRuns(const std::u32string &text) {
+    std::vector<DigitRun> runs;
+    bool open = false; // only '|' signs, or nothing, since the last digit
+    for (size_t i = 0; i < text.size(); i++) {
+        char32_t c = foldWidth(text[i]);
+        if (c >= U'0' && c <= U'9') {
+            if (!open) {
+                runs.push_back({i, i, U""});
+                open = true;
+            }
+            runs.back().end = i + 1;
+            runs.back().digits.push_back(c);
+        } else if (c != U'|') {
+            open = false;
+        }
+    }
+    return runs;
+}
+
+/**
+ * Drops the repetitions of a character that follow it directly: 10000 becomes 10, 1223 becomes 123.
+ *
+ * @param text the text; may be empty
+ * @return the text with every repeated character once
+ */
+std::u32string withoutRepeats(std::u32string text) {
+    text.erase(std::unique(text.begin(), text.end()), text.end());
+    return text;
+}
+
 /**
  * Finds where the piece of a long reading that starts at {@code start} ends: after the last punctuation mark within
  * reach, else at the longest piece. The last piece of the reading ends at its end.
@@ -180,6 +227,25 @@ std::u32string covered(const std::u32string &reading, const std::u32string &answ
         }
     }
     return answer;
+}
+
+std::u32string typedDigits(const std::u32string &reading, const std::u32string &answer) {
+    std::vector<DigitRun> typed = digitRuns(reading);
+    std::vector<DigitRun> written = digitRuns(answer);
+    if (typed.size() != written.size()) {
+        return answer;
+    }
+    std::u32string result;
+    size_t copied = 0; // the characters of the answer that are in the result, or replaced in it
+    for (size_t i = 0; i < typed.size(); i++) {
+        if (typed[i].digits != written[i].digits &&
+            withoutRepeats(typed[i].digits) == withoutRepeats(written[i].digits)) {
+            result += answer.substr(copied, written[i].start - copied);
+            result += reading.substr(typed[i].start, typed[i].end - typed[i].start);
+            copied = written[i].end;
+        }
+    }
+    return result + answer.substr(copied);
 }
 
 std::vector<ReadText> readTexts(const std::u32string &reading, const std::vector<std::u32string> &texts) {
@@ -321,8 +387,9 @@ std::u32string Converter::run(const std::u32string &input, const std::u32string 
         }
         return translate(*encoded, input);
     });
-    // The words the model could not copy from its hints are put in by rule
-    return substituteHints(input, decoded, hints);
+    // The model may lose count of a digit typed many times in a row. The words it could not copy from its hints are
+    // put in by rule.
+    return substituteHints(input, typedDigits(input, decoded), hints);
 }
 
 std::vector<std::u32string> Converter::withAlternatives(const std::u32string &own, const std::u32string &reading,
