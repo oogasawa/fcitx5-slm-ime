@@ -11,6 +11,8 @@ URL:            https://github.com/oogasawa/fcitx5-slm-ime
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 # The table of hard words (hard_words.tsv), from the release of the same version
 Source1:        %{url}/releases/download/v%{version}/fcitx5-slm-ime-data-%{version}.tar.gz
+# Tested on little-endian machines only; the engine is written to read the weights on big-endian ones too
+ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
