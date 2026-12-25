@@ -20,48 +20,6 @@ Typing a Japanese passage at an ordinary speed with the live conversion turned o
 converts each sentence. In the third paragraph one phrasal unit is replaced by its second candidate: the Right key moves
 to it, Space chooses. `docs/demo/record-demo.sh` records this video.
 
-## User dictionary
-
-The names and terms of your own work that the model does not know go into the user dictionary. For example, the
-sentence `あおばけいさんきをつかう。` is converted to `青葉計算機を使う。`; with the word `蒼葉計算機` in the user
-dictionary, it becomes `蒼葉計算機を使う。`.
-
-![The window of the user dictionary](docs/user-dictionary.png)
-
-To open the window, select SLM IME in `fcitx5-configtool`, press the configure button, and press "Configure" next to
-"Edit the user dictionary". The command `slm-ime-dictionary` opens the same window.
-
-- **Add a word**: press "Add" and type the reading in hiragana and the word. "Kind" and "Field" are notes for yourself
-  and may stay empty.
-- **Change or delete words**: double-click a cell to change it. Select rows and press "Delete selected" to delete them.
-- **Take words from the table of hard words**: "Import from the hard words..." shows the table of 469,063 words that is
-  installed with the program: medical terms, four-character idioms and rare words. Narrow it by the field or by the
-  first characters of the reading, select the words and press "OK".
-- **Load many words at once**: "Load from a file..." adds the words of a file. Words that are already in the dictionary
-  are not added twice.
-- **Write the words to a file**: "Write to a file..." writes all words of the window to a file, as a backup or for
-  another machine, where "Load from a file..." reads it.
-
-Press "Save" at the end. The words are used from the next conversion on, without a restart of fcitx5.
-
-A word is used if its reading has 5 kana or more and the word itself has 3 characters or more. The other words are shown
-in grey and are not used.
-
-### The file of words
-
-A file to load is a text file in UTF-8 with one word per line: the reading, the word, the kind and the field, separated
-by a TAB. The kind and the field may be left out, and a line that starts with `#` is a comment:
-
-```
-# reading<TAB>word<TAB>kind<TAB>field
-こくりついでんがくけんきゅうしょ	国立遺伝学研究所	organization	biology
-あおばけいさんき	蒼葉計算機
-```
-
-The file that the dictionary tool of Mozc exports can be loaded as it is. Lines without a reading and a word are
-skipped, and the window tells how many.
-
-The user dictionary itself is a file of the same form, `~/.local/share/slm-ime/user_dictionary.tsv`.
 
 ## How it works
 
@@ -101,24 +59,7 @@ phrasal unit stays in kana unless the reading ends with a punctuation mark.
 The live conversion can be turned off in the configuration of SLM IME in `fcitx5-configtool`; the reading then stays in
 kana until the convert key is pressed.
 
-## Models
 
-The model is a package of its own and can be exchanged. It comes in two formats:
-`model.pt` (TorchScript) for version 1.5, whose conversion server computes the model with PyTorch, and
-`model.safetensors` for version 2.5, whose engine computes it in C++. A model package installs its weight file and
-`tokenizer.json` in `/usr/share/slm-ime/model/`; one model package is installed at a time.
-
-| Training text | Readings written by | Package for 1.5 | Package for 2.5 | Model files |
-|---|---|---|---|---|
-| Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
-
-The packages are on GitHub Releases: [version 2.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v2.5.0)
-and [version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0). Version 1.5 has Debian packages
-only. A model package has a version of its own, apart from that of the program. See [MODEL_CARD.md](MODEL_CARD.md).
-
-The model is installed together with the program: see
-[Install with the Debian packages](#install-with-the-debian-packages) and
-[Install with the RPM packages](#install-with-the-rpm-packages).
 
 ## Accuracy
 
@@ -282,6 +223,50 @@ The keys are shown and changed in `fcitx5-configtool`: select SLM IME among the 
 button. Choose a profile (Default, MS-IME or ATOK) or change the keys one by one. The button next to "Table of the keys
 of every profile" opens a table of the keys of every profile in a browser.
 
+## User dictionary
+
+The names and terms of your own work that the model does not know go into the user dictionary. For example, the
+sentence `あおばけいさんきをつかう。` is converted to `青葉計算機を使う。`; with the word `蒼葉計算機` in the user
+dictionary, it becomes `蒼葉計算機を使う。`.
+
+![The window of the user dictionary](docs/user-dictionary.png)
+
+To open the window, select SLM IME in `fcitx5-configtool`, press the configure button, and press "Configure" next to
+"Edit the user dictionary". The command `slm-ime-dictionary` opens the same window.
+
+- **Add a word**: press "Add" and type the reading in hiragana and the word. "Kind" and "Field" are notes for yourself
+  and may stay empty.
+- **Change or delete words**: double-click a cell to change it. Select rows and press "Delete selected" to delete them.
+- **Take words from the table of hard words**: "Import from the hard words..." shows the table of 469,063 words that is
+  installed with the program: medical terms, four-character idioms and rare words. Narrow it by the field or by the
+  first characters of the reading, select the words and press "OK".
+- **Load many words at once**: "Load from a file..." adds the words of a file. Words that are already in the dictionary
+  are not added twice.
+- **Write the words to a file**: "Write to a file..." writes all words of the window to a file, as a backup or for
+  another machine, where "Load from a file..." reads it.
+
+Press "Save" at the end. The words are used from the next conversion on, without a restart of fcitx5.
+
+A word is used if its reading has 5 kana or more and the word itself has 3 characters or more. The other words are shown
+in grey and are not used.
+
+### The file of words
+
+A file to load is a text file in UTF-8 with one word per line: the reading, the word, the kind and the field, separated
+by a TAB. The kind and the field may be left out, and a line that starts with `#` is a comment:
+
+```
+# reading<TAB>word<TAB>kind<TAB>field
+こくりついでんがくけんきゅうしょ	国立遺伝学研究所	organization	biology
+あおばけいさんき	蒼葉計算機
+```
+
+The file that the dictionary tool of Mozc exports can be loaded as it is. Lines without a reading and a word are
+skipped, and the window tells how many.
+
+The user dictionary itself is a file of the same form, `~/.local/share/slm-ime/user_dictionary.tsv`.
+
+
 ## Train
 
 The model learns from rows of a reading and the kanji-kana text of that reading, with the text before the cursor.
@@ -439,6 +424,25 @@ provides. The functions are the same.
 
 Version 2.5 is version 2 with the user dictionary and the exchangeable model. The `4.x` branch, where these were
 developed, is kept as it was.
+
+## Models
+
+The model is a package of its own and can be exchanged. It comes in two formats:
+`model.pt` (TorchScript) for version 1.5, whose conversion server computes the model with PyTorch, and
+`model.safetensors` for version 2.5, whose engine computes it in C++. A model package installs its weight file and
+`tokenizer.json` in `/usr/share/slm-ime/model/`; one model package is installed at a time.
+
+| Training text | Readings written by | Package for 1.5 | Package for 2.5 | Model files |
+|---|---|---|---|---|
+| Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
+
+The packages are on GitHub Releases: [version 2.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v2.5.0)
+and [version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0). Version 1.5 has Debian packages
+only. A model package has a version of its own, apart from that of the program. See [MODEL_CARD.md](MODEL_CARD.md).
+
+The model is installed together with the program: see
+[Install with the Debian packages](#install-with-the-debian-packages) and
+[Install with the RPM packages](#install-with-the-rpm-packages).
 
 ## License
 
