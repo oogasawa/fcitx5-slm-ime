@@ -16,7 +16,7 @@ separate morphological analyzer.
 
 https://github.com/user-attachments/assets/8806d070-e978-4a14-920b-7db2cb070582
 
-Typing a Japanese passage at an ordinary speed with the standard model and the live conversion turned off: one Space
+Typing a Japanese passage at an ordinary speed with the live conversion turned off: one Space
 converts each sentence. In the third paragraph one phrasal unit is replaced by its second candidate: the Right key moves
 to it, Space chooses. `docs/demo/record-demo.sh` records this video.
 
@@ -108,21 +108,21 @@ The model is a package of its own and can be exchanged. It comes in two formats:
 `model.safetensors` for version 2.5, whose engine computes it in C++. A model package installs its weight file and
 `tokenizer.json` in `/usr/share/slm-ime/model/`; one model package is installed at a time.
 
-| Model | Training text | Readings written by | Package for 1.5 | Package for 2.5 | Model files |
-|---|---|---|---|---|---|
-| standard, installed by default | Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
+| Training text | Readings written by | Package for 1.5 | Package for 2.5 | Model files |
+|---|---|---|---|---|
+| Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
 
 The packages are on GitHub Releases: [version 2.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v2.5.0)
 and [version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0). Version 1.5 has Debian packages
 only. A model package has a version of its own, apart from that of the program. See [MODEL_CARD.md](MODEL_CARD.md).
 
-The standard model is installed together with the program: see
+The model is installed together with the program: see
 [Install with the Debian packages](#install-with-the-debian-packages) and
 [Install with the RPM packages](#install-with-the-rpm-packages).
 
 ## Accuracy
 
-The figures of this section were measured with the standard model, `fcitx5-slm-ime-model`,
+The figures of this section were measured with the model of the package `fcitx5-slm-ime-model`,
 trained on the Japanese Wikipedia, with nothing in the user dictionary. `MODEL_CARD.md` gives the figures
 with and without words of a dictionary.
 
@@ -149,9 +149,9 @@ program is the accuracy of such a language model with this correction, on a PC w
 
 ## Speed
 
-The model is computed on the CPU alone. The times are those of the standard model on a workstation (AMD Ryzen
-Threadripper 3970X; the engine uses 4 threads, no GPU), for 200 texts taken evenly from the two test sets of the section
-"Accuracy", of 20 kana on average. A conversion takes 0.14 seconds on average and 0.12 seconds in the middle, and 95 of
+The model is computed on the CPU alone. The times were measured on a workstation (AMD Ryzen Threadripper 3970X;
+the engine uses 4 threads, no GPU), for 200 texts of 20 kana on average, taken from the Japanese Wikipedia and from web
+pages. A conversion takes 0.14 seconds on average and 0.12 seconds in the middle, and 95 of
 100 are done in 0.31 seconds. It takes longer the longer the text is:
 
 | Reading | Texts | Average |
@@ -288,8 +288,8 @@ The model learns from rows of a reading and the kanji-kana text of that reading,
 The kanji-kana text comes from published text. The readings and the phrasal unit (bunsetsu) boundaries are written by a
 large language model, checked with dictionaries, and corrected where the check fails.
 
-This section describes how the standard model was made, in the order of the work, with the program of each step. The
-steps were run by the programs of `data-processing/plan`, which hold the order and the settings. They also hold the addresses and
+This section describes how the model was made, in the order of the work, with the program of each step. The steps were
+run by the programs of `data-processing/plan`, which hold the order and the settings. They also hold the addresses and
 directories of the machines on which we ran them, so they do not run elsewhere as they are. The programs of the single
 steps below do.
 
@@ -317,7 +317,7 @@ java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChun
 
 The text is the dump of the Japanese Wikipedia of 2026-07-01. The first program skips redirects and pages that are not
 articles, and removes the wiki markup with simple rules. The second one cuts the paragraphs into sentences and writes
-them in chunks. The standard model uses the chunks whose number ends in 0 or 5: 10,118 chunks, a fifth of the
+them in chunks. The model uses the chunks whose number ends in 0 or 5: 10,118 chunks, a fifth of the
 Wikipedia, taken evenly over the whole dump.
 
 ### 2. Have a language model write the readings
@@ -347,7 +347,7 @@ The language model gets some readings wrong (相互作用 read そうごさく�
 that the reading of every phrasal unit can be made of the readings of its kanji in KANJIDIC2 or of its words in JMdict
 and JMnedict. A reading that fails is replaced by the reading of Sudachi for the same stretch of the sentence, if that
 one passes. A sentence that neither explains is marked `skip`: it is not used as an answer, only as the text before the
-cursor of the sentences after it. Of the 42.7 million phrasal units of the standard model, 5.8 % failed the check and
+cursor of the sentences after it. Of the 42.7 million phrasal units, 5.8 % failed the check and
 94 % of these were replaced; 2.9 % of the sentences were marked `skip`.
 
 ### 4. Set the test data apart
@@ -375,8 +375,8 @@ kanji-kana text of that reading with `|` kept.
   (`せいどがよ` for `せいどがよい`), as when the user has typed only a part of them.
 - The katakana of the readings is written in hiragana, as the user types it.
 
-The program chooses the chunks of step 4 by the same hash and writes `train.tsv`, `valid.tsv` and `test.tsv`. The
-standard model has 4,776,020 training rows and 42,487 validation rows.
+The program chooses the chunks of step 4 by the same hash and writes `train.tsv`, `valid.tsv` and `test.tsv`.
+There are 4,776,020 training rows and 42,487 validation rows.
 
 ### 6. Add the hints
 
@@ -398,11 +398,11 @@ python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-na
 ```
 
 The model is a Transformer of 512 dimensions, 8 heads, 6 encoder layers and 6 decoder layers. It reads characters: its
-vocabulary is the characters of the training rows, 11,957 for the standard model, and it has about 62.5 million
+vocabulary is the characters of the training rows, 11,957 characters, and it has about 62.5 million
 parameters. If `DATA_DIR` has no `tokenizer.json`, the program builds the vocabulary from `train.tsv` and saves it there.
 
 The optimizer is AdamW with a one-cycle schedule of the learning rate, whose highest value is 0.001. A step learns from
-1,024 rows; `--accum-steps 8` computes them in 8 parts of 128 rows, which fit in a GPU of 16 GB. The standard model was
+1,024 rows; `--accum-steps 8` computes them in 8 parts of 128 rows, which fit in a GPU of 16 GB. The model was
 trained on one RTX 4080, for 8 epochs of about 1 hour 50 minutes each. After every epoch the program saves
 `checkpoints/NAME/last.pt`, and `best.pt` when the loss on `valid.tsv` is the lowest so far. The released model is
 `best.pt`, here that of the last epoch. Two runs do not give the same weights bit for bit.
@@ -461,6 +461,6 @@ Main dependencies of the engine: Eigen (MPL-2.0); nlohmann/json (MIT); Anthy (`l
 - [`Anthy-dicts`](https://github.com/oogasawa/Anthy-dicts): the dictionary data of readings and kanji words, from
   which the words of the training data are taken.
 - [Training data](https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data): the pairs of a reading and
-  kanji-kana text that trained the standard model.
+  kanji-kana text that trained the model.
 - [Trained model](https://github.com/oogasawa/fcitx5-slm-ime/releases): the model is published in the releases, as the
   package `fcitx5-slm-ime-model`.
