@@ -425,13 +425,22 @@ with a library (DJL) that the distributions do not provide, so its package had t
 runtime of its own. Version 2 computes the same model inside the engine, in C++ with Eigen, which every distribution
 provides. The functions are the same.
 
-What version 2 still lacked was a way to tell it a word. No model knows the names of the user's own colleagues, machines
-and projects. Version 2 only remembered the choices that the user made: a name was first converted wrongly, and the user
-corrected it by hand. In version 2.5 the user writes such names in the [user dictionary](#user-dictionary) beforehand,
-and the model was trained to read the words of a dictionary together with the sentence. What the user wants the program
-to know is now in the dictionary, where it can be seen and changed, so the choices are no longer recorded. The package
-of the model also has a version of its own now, so that a new model can be installed without a new version of the
-program.
+What users missed in version 2 was a user dictionary. A conventional input method adds the user's words to the
+dictionary of its morphological analyzer. This program has no morphological analyzer: the model reads the typed hiragana
+and writes the whole sentence in one pass, so there was no place to put the words. Version 2.5 gives them to the model
+as hints. When the typed hiragana contains the reading of a word in the [user dictionary](#user-dictionary), the model
+gets that word together with the sentence:
+
+```
+hint:   あおばけいさんき = 蒼葉計算機
+typed:  あおばけいさんきをつかう。
+result: 蒼葉計算機を使う。
+```
+
+The model was trained to read such hints, also with wrong words among them, so that it learns to use a word where it
+fits the sentence. The user's own words thus take part in the conversion of the whole sentence, and the words around
+them are chosen together with them. Only when the model fails to write a word, for example because of a kanji it was
+never trained to write, is the word put in afterwards.
 
 Version 1.5 has the functions and the model of version 2.5, but computes the model with PyTorch in a server, as
 version 1 does.
