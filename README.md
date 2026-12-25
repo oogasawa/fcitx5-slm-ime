@@ -5,7 +5,6 @@ Transformer (encoder-decoder) that converts hiragana into kanji-kana text, with 
 is small enough to run on the CPU of an ordinary laptop or mini PC alone; no GPU is needed. It runs on Linux, on top
 of fcitx5.
 
-
 Conventional Japanese input methods first cut the typed hiragana into words with a morphological analyzer, and choose
 the kanji using that cut. However, a correct cut requires understanding the meaning of the whole sentence, and
 understanding the meaning of the whole sentence requires a correct cut: there is a circular dependency.
@@ -16,10 +15,9 @@ separate morphological analyzer.
 
 https://github.com/user-attachments/assets/8806d070-e978-4a14-920b-7db2cb070582
 
-Typing a Japanese passage at an ordinary speed with the live conversion turned off: one Space
-converts each sentence. In the third paragraph one phrasal unit is replaced by its second candidate: the Right key moves
-to it, Space chooses. `docs/demo/record-demo.sh` records this video.
-
+Typing a Japanese passage at an ordinary speed: one Space converts each sentence. The live conversion, which converts
+while the user types, is turned off here. In the third paragraph one phrasal unit is replaced by its second candidate:
+the Right key moves to it, Space chooses. `docs/demo/record-demo.sh` records this video.
 
 ## How it works
 
@@ -45,7 +43,8 @@ fcitx5 -> application: the preedit, the candidate window and the committed text
 2. When the user presses the convert key, the engine takes the text before the cursor from the application through
    fcitx5. If the application does not provide it, the engine takes the text the user committed before in the same
    input field. The engine gives the converter the reading and the last 100 characters of that text.
-3. The converter gives both to the model, and the model writes the kanji-kana text with `|` between the phrasal units
+3. The converter gives both to the model, together with the words of the [user dictionary](#user-dictionary) whose
+   readings are found in the reading, and the model writes the kanji-kana text with `|` between the phrasal units
    (bunsetsu). The converter finds the reading of each phrasal unit and returns the phrasal units to the engine, which
    shows them.
 4. When the user moves to a phrasal unit to change it, the engine asks the converter for its candidates. The
@@ -59,11 +58,9 @@ phrasal unit stays in kana unless the reading ends with a punctuation mark.
 The live conversion can be turned off in the configuration of SLM IME in `fcitx5-configtool`; the reading then stays in
 kana until the convert key is pressed.
 
-
-
 ## Accuracy
 
-The figures of this section were measured with the model of the package `fcitx5-slm-ime-model`,
+The figures of this section were measured with the model that is installed with the program,
 trained on the Japanese Wikipedia, with nothing in the user dictionary. `MODEL_CARD.md` gives the figures
 with and without words of a dictionary.
 
@@ -119,19 +116,22 @@ it also reaches rare words, single kanji and proper nouns that a small model is 
 
 ## Install with the Debian packages
 
-Built for Ubuntu 24.04 and Debian 13; the Ubuntu 24.04 package also installs on Ubuntu 26.04. The program consists
-of three Debian packages:
+The current version is 2.5; [Versions 1, 2 and 2.5](#versions-1-2-and-25) tells how it differs from the earlier ones.
+The packages are built for Ubuntu 24.04 and Debian 13; the Ubuntu 24.04 package also installs on Ubuntu 26.04. The
+program consists of three Debian packages:
 
-- `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, with the conversion, and the dictionary editor
-- `fcitx5-slm-ime-data`, the table of hard words
+- `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, with the conversion, and the editor of the user
+  dictionary
+- `fcitx5-slm-ime-data`, a table of hard words (medical terms, four-character idioms and rare words), from which the
+  user can take words into the user dictionary
 - `fcitx5-slm-ime-model`, the weights and the tokenizer of the model
 
 `apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). The three packages are on GitHub
 Releases and not in an `apt` repository, so all three files are named on the command line. The release has
-`fcitx5-slm-ime` for Ubuntu 24.04 (`ubuntu24.04` in the file name) and Debian 13 (`deb13`), each for `amd64` and
-`arm64` (`dpkg --print-architecture` prints the architecture of the machine); the other two packages are the same
-everywhere. Download the files from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one directory and run
-this command in it (on Debian 13, `deb13` in place of `ubuntu24.04`):
+`fcitx5-slm-ime` for Ubuntu 24.04 (`ubuntu24.04` in the file name) and Debian 13 (`deb13`), each for `amd64` and `arm64`
+(`dpkg --print-architecture` prints the architecture of the machine); the other two packages are the same everywhere.
+Download the files from <https://github.com/oogasawa/fcitx5-slm-ime/releases/latest> into one directory and run this
+command in it (on Debian 13, `deb13` in place of `ubuntu24.04`):
 
 ```bash
 sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb ./fcitx5-slm-ime-data_*_all.deb \
@@ -141,13 +141,13 @@ sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb 
 Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
 
 Upgrade from an earlier version: the command above also removes `slm-ime-model`, the model package of version 2, and
-`slm-ime-server`, the conversion server of version 1. The file of earlier choices
+`slm-ime-server`, the conversion server of version 1. The file in which these versions recorded the choices of the user
 (`~/.local/share/slm-ime/user_history.tsv`) is left as it is and is not read. Restart fcitx5 after the upgrade.
 
 ## Install with the RPM packages
 
 Tested on Fedora 44. The packages are the same three: `fcitx5-slm-ime`, `fcitx5-slm-ime-data` and
-`fcitx5-slm-ime-model`. Download them from <https://github.com/oogasawa/fcitx5-slm-ime/releases> into one
+`fcitx5-slm-ime-model`. Download them from <https://github.com/oogasawa/fcitx5-slm-ime/releases/latest> into one
 directory and run this command in it:
 
 ```bash
@@ -172,19 +172,22 @@ sudo cmake --install build
 ```
 
 Then put the model in `/usr/share/slm-ime/model` (or in the directory named by the environment variable
-`SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json`, taken out of a model package
-(`dpkg-deb -x PACKAGE.deb DIR`), or made from a checkpoint as in "8. Export the model". The table of hard words of the
-dictionary editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_WORDS`). Restart fcitx5
-(`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`.
+`SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json`, taken out of a model package (`dpkg-deb -x
+PACKAGE.deb DIR`), or made from a checkpoint as in step 8 of [Train](#train). The table of hard words of the dictionary
+editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_WORDS`). Restart fcitx5 (`fcitx5 -r -d`) and add
+the input method in `fcitx5-configtool`.
 
 In a source install the engine is still named `llm-ime`, its former name.
 
 ## Make a release
 
-The release packages are made and checked by a program, `ReleaseMain` in `data-processing/plan`. The tag says which
-version it makes: `v2.` is version 2.5 and `v1.` is version 1.5 (the `1.x` branch). It builds the engine from the tag
+The release packages are made and checked by a program, `ReleaseMain` in `data-processing/plan`. It makes
+version 2.5 and also version 1.5, the same program with the model computed in a separate server (see
+[Versions 1, 2 and 2.5](#versions-1-2-and-25)). The tag says which: `v2.` is version 2.5 and `v1.` is version 1.5 (the
+`1.x` branch). It builds the engine from the tag
 in a new container of each target, builds the model and data packages, installs the built files in new containers and
-types a reading into fcitx5, and upgrades from the previous release (2.1.0 for 2.5, 1.3.0 for 1.5). It stops at the first failed step.
+types a reading into fcitx5, and upgrades from the previous release (2.1.0 for
+2.5, 1.3.0 for 1.5). It stops at the first failed step.
 
 The targets of 2.5 are Ubuntu 24.04 and Debian 13, each `amd64` and `arm64`, and Fedora 44. Version 1.5 has the four
 Debian and Ubuntu targets only; its packages also include `slm-ime-server`, and on Debian 13 `amd64` the program also
@@ -225,9 +228,9 @@ of every profile" opens a table of the keys of every profile in a browser.
 
 ## User dictionary
 
-The names and terms of your own work that the model does not know go into the user dictionary. For example, the
-sentence `あおばけいさんきをつかう。` is converted to `青葉計算機を使う。`; with the word `蒼葉計算機` in the user
-dictionary, it becomes `蒼葉計算機を使う。`.
+The names and terms of your own work that the model does not know go into the user dictionary. For example, the sentence
+`あおばけいさんきをつかう。` is converted to `青葉計算機を使う。`; with the word `蒼葉計算機`
+in the user dictionary, it becomes `蒼葉計算機を使う。`.
 
 ![The window of the user dictionary](docs/user-dictionary.png)
 
@@ -265,7 +268,6 @@ The file that the dictionary tool of Mozc exports can be loaded as it is. Lines 
 skipped, and the window tells how many.
 
 The user dictionary itself is a file of the same form, `~/.local/share/slm-ime/user_dictionary.tsv`.
-
 
 ## Train
 
@@ -328,12 +330,12 @@ java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR clean-readings PAIRS_DIR 
      --kanjidic kanjidic2.xml.gz --jmdict jmdict_pairs.tsv --sudachi-dict $SUDACHI_DIC --workers 8
 ```
 
-The language model gets some readings wrong (相互作用 read そうごさくよう, 来日 read らいにゅう). The program checks
-that the reading of every phrasal unit can be made of the readings of its kanji in KANJIDIC2 or of its words in JMdict
-and JMnedict. A reading that fails is replaced by the reading of Sudachi for the same stretch of the sentence, if that
-one passes. A sentence that neither explains is marked `skip`: it is not used as an answer, only as the text before the
-cursor of the sentences after it. Of the 42.7 million phrasal units, 5.8 % failed the check and
-94 % of these were replaced; 2.9 % of the sentences were marked `skip`.
+The language model gets some readings wrong (相互作用 read そうごさくよう, 来日 read らいにゅう). The
+program checks that the reading of every phrasal unit can be made of the readings of its kanji in KANJIDIC2 or of its
+words in JMdict and JMnedict. A reading that fails is replaced by the reading of Sudachi for the same stretch of the
+sentence, if that one passes. A sentence that neither explains is marked `skip`: it is not used as an answer, only as
+the text before the cursor of the sentences after it. Of the 42.7 million phrasal units, 5.8 % failed the check and 94 %
+of these were replaced; 2.9 % of the sentences were marked `skip`.
 
 ### 4. Set the test data apart
 
@@ -369,8 +371,8 @@ A part of the rows gets words of a dictionary in front, as `reading=word`; the u
 model in the same form. The class `HintRows` of `data-processing/plan` adds them. The dictionary is the table of hard
 words of the package `fcitx5-slm-ime-data`, 469,063 words from JMdict and the Manbyo dictionary.
 
-- A row gets a word if the reading of the word has 5 kana or more and is found in the reading of the row, and if the word
-  has 3 characters or more and occurs in the answer of the row; at most 10 words.
+- A row gets a word if the reading of the word has 5 kana or more and is found in the reading of the row, and if the
+  word has 3 characters or more and occurs in the answer of the row; at most 10 words.
 - About a tenth of the rows with hints are to get one wrong word.
 - 784,829 of the 4,776,020 training rows have hints.
 
@@ -383,8 +385,8 @@ python3 -u data-processing/src/main/python/train.py --data-dir DATA_DIR --run-na
 ```
 
 The model is a Transformer of 512 dimensions, 8 heads, 6 encoder layers and 6 decoder layers. It reads characters: its
-vocabulary is the characters of the training rows, 11,957 characters, and it has about 62.5 million
-parameters. If `DATA_DIR` has no `tokenizer.json`, the program builds the vocabulary from `train.tsv` and saves it there.
+vocabulary is the characters of the training rows, 11,957 characters, and it has about 62.5 million parameters. If
+`DATA_DIR` has no `tokenizer.json`, the program builds the vocabulary from `train.tsv` and saves it there.
 
 The optimizer is AdamW with a one-cycle schedule of the learning rate, whose highest value is 0.001. A step learns from
 1,024 rows; `--accum-steps 8` computes them in 8 parts of 128 rows, which fit in a GPU of 16 GB. The model was
@@ -400,7 +402,8 @@ cp DATA_DIR/tokenizer.json MODEL_DIR/
 ```
 
 This writes the weights in the safetensors format, which the engine of version 2.5 reads; `MODEL_DIR` is the model
-directory of "Install from source". `export_torchscript.py` in the same directory writes `model.pt` for version 1.5.
+directory of "Install from source". `export_torchscript.py` in the same directory writes `model.pt` for version 1.5
+(see [Versions 1, 2 and 2.5](#versions-1-2-and-25)).
 `engine/src/test/cpp/model-check.cpp` compares the C++ computation with PyTorch on cases that
 `data-processing/src/main/python/eval/make_cpp_golden.py` writes from the same checkpoint.
 
@@ -414,7 +417,7 @@ The program converts the rows of `test.tsv` with the checkpoint, in the same way
 prints the character error rate, the share of exact matches, the error rate of the `|` marks alone, and a few examples.
 The operation `compare-systems` of `data-processing/prod` compares models, Mozc and Anthy on the same rows.
 
-## Version 1 and version 2
+## Versions 1, 2 and 2.5
 
 The aim is that anyone can install this program from their distribution, as Debian and Fedora packages. Such packages
 may use only the libraries that the distribution provides. Version 1 computed the model in a server written in Java,
@@ -422,8 +425,16 @@ with a library (DJL) that the distributions do not provide, so its package had t
 runtime of its own. Version 2 computes the same model inside the engine, in C++ with Eigen, which every distribution
 provides. The functions are the same.
 
-Version 2.5 is version 2 with the user dictionary and the exchangeable model. The `4.x` branch, where these were
-developed, is kept as it was.
+What version 2 still lacked was a way to tell it a word. No model knows the names of the user's own colleagues, machines
+and projects. Version 2 only remembered the choices that the user made: a name was first converted wrongly, and the user
+corrected it by hand. In version 2.5 the user writes such names in the [user dictionary](#user-dictionary) beforehand,
+and the model was trained to read the words of a dictionary together with the sentence. What the user wants the program
+to know is now in the dictionary, where it can be seen and changed, so the choices are no longer recorded. The package
+of the model also has a version of its own now, so that a new model can be installed without a new version of the
+program.
+
+Version 1.5 has the functions and the model of version 2.5, but computes the model with PyTorch in a server, as
+version 1 does.
 
 ## Models
 
