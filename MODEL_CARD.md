@@ -15,7 +15,7 @@ The parameters are the trained weights (the fixed table of position encodings, `
 
 The files of the model are on Hugging Face: https://huggingface.co/oogasawa/fcitx5-slm-ime.
 
-The extended model, an unofficial one trained on the Japanese Wikipedia and FineWeb-2, has a repository of its own:
+The extended model, trained on the Japanese Wikipedia and FineWeb-2, has a repository of its own:
 https://github.com/oogasawa/fcitx5-slm-ime-extended-model.
 
 ## Files
