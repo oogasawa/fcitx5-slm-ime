@@ -10,6 +10,8 @@
 #include <QDBusReply>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -99,6 +101,8 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
     table_ = new QTableWidget(0, 4, central);
     table_->setHorizontalHeaderLabels(
         {tr_("Reading (hiragana)"), tr_("Word"), tr_("Kind"), tr_("Field")});
+    table_->setColumnWidth(0, 260);
+    table_->setColumnWidth(1, 260);
     table_->horizontalHeader()->setStretchLastSection(true);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     layout->addWidget(table_);
@@ -107,8 +111,10 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
     auto *add = new QPushButton(tr_("Add"), central);
     auto *del = new QPushButton(tr_("Delete selected"), central);
     auto *imp = new QPushButton(tr_("Import from the hard words..."), central);
+    auto *load = new QPushButton(tr_("Load from a file..."), central);
+    auto *write = new QPushButton(tr_("Write to a file..."), central);
     auto *saveButton = new QPushButton(tr_("Save"), central);
-    for (QPushButton *b : {add, del, imp}) buttons->addWidget(b);
+    for (QPushButton *b : {add, del, imp, load, write}) buttons->addWidget(b);
     buttons->addStretch();
     buttons->addWidget(saveButton);
     layout->addLayout(buttons);
@@ -116,11 +122,13 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
     status_ = new QLabel(central);
     layout->addWidget(status_);
     setCentralWidget(central);
-    resize(720, 480);
+    resize(860, 480);
 
     connect(add, &QPushButton::clicked, this, &DictionaryWindow::addRow);
     connect(del, &QPushButton::clicked, this, &DictionaryWindow::deleteRows);
     connect(imp, &QPushButton::clicked, this, &DictionaryWindow::importFromHardWords);
+    connect(load, &QPushButton::clicked, this, &DictionaryWindow::loadFromFile);
+    connect(write, &QPushButton::clicked, this, &DictionaryWindow::writeToFile);
     connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
     connect(filter_, &QLineEdit::textChanged, this, &DictionaryWindow::applyFilter);
 
@@ -270,6 +278,27 @@ void DictionaryWindow::importFromHardWords() {
     status_->setText(QString::number(added) + tr_(" words added; press Save to use them."));
 }
 
+bool DictionaryWindow::loadFile(const std::filesystem::path &file) {
+    std::vector<DictionaryEntry> words;
+    size_t skipped = 0;
+    try {
+        words = readWordList(file, skipped);
+    } catch (const std::exception &e) {
+        status_->setText(tr_("Not loaded: ") + QString::fromUtf8(e.what()));
+        return false;
+    }
+    const size_t added = importEntries(words);
+    status_->setText(tr_("%1 words added, %2 already there, %3 lines skipped. Press Save to use the words.")
+                         .arg(added).arg(words.size() - added).arg(skipped));
+    return true;
+}
+
+void DictionaryWindow::loadFromFile() {
+    const QString file = QFileDialog::getOpenFileName(this, tr_("Load words from a file"), QDir::homePath(),
+                                                      tr_("Word lists (*.tsv *.txt);;All files (*)"));
+    if (!file.isEmpty()) loadFile(file.toStdString());
+}
+
 bool DictionaryWindow::rowMarked(int row) const {
     const QTableWidgetItem *item = table_->item(row, 0);
     return item && !item->toolTip().isEmpty();
@@ -296,4 +325,23 @@ bool DictionaryWindow::save() {
 }
 
 QString DictionaryWindow::status() const { return status_->text(); }
+
+bool DictionaryWindow::writeFile(const std::filesystem::path &file) {
+    const std::vector<DictionaryEntry> words = entries();
+    try {
+        writeDictionary(file, words);
+    } catch (const std::exception &e) {
+        status_->setText(tr_("Not written: ") + QString::fromUtf8(e.what()));
+        return false;
+    }
+    status_->setText(tr_("%1 words written to %2").arg(words.size()).arg(QString::fromStdString(file.string())));
+    return true;
+}
+
+void DictionaryWindow::writeToFile() {
+    const QString file = QFileDialog::getSaveFileName(this, tr_("Write the words to a file"),
+                                                      QDir::home().filePath(QStringLiteral("slm-ime-words.tsv")),
+                                                      tr_("Word lists (*.tsv *.txt);;All files (*)"));
+    if (!file.isEmpty()) writeFile(file.toStdString());
+}
 }  // namespace llmime

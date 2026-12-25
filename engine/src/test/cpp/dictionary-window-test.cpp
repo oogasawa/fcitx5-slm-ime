@@ -107,6 +107,37 @@ int main(int argc, char **argv) {
     DictionaryWindow again(user, hard, [] { return QString(); });
     CHECK(again.entries().size() == 3, "the saved words come back");
 
+    // Words written to a file and loaded into an empty dictionary are the same words; loading them again adds none
+    {
+        fs::path list = dir / "list.tsv";
+        CHECK(again.writeFile(list), "the words are written to a file");
+        DictionaryWindow other(dir / "other" / "user_dictionary.tsv", hard, [] { return QString(); });
+        CHECK(other.loadFile(list), "the file is loaded");
+        CHECK(other.entries() == again.entries(), "the loaded words are the written ones");
+        CHECK(other.loadFile(list) && other.entries().size() == 3, "loading twice adds no word twice");
+        CHECK(other.status().startsWith("0 words added, 3 already there, 0 lines skipped"), "the status counts them");
+        CHECK(!fs::exists(dir / "other"), "loading does not save");
+        CHECK(!other.loadFile(dir / "no-such-file"), "a missing file is reported");
+        CHECK(other.status().startsWith("Not loaded: "), "the status says that nothing was loaded");
+        CHECK(!other.writeFile(dir), "a file that cannot be written is reported");
+    }
+
+    // The file that the dictionary tool of Mozc exports: reading, word, part of speech, comment
+    {
+        fs::path mozc = dir / "mozc.txt";
+        std::ofstream(mozc) << "\xEF\xBB\xBFいでんけん\t遺伝研\t組織\t国立遺伝学研究所\r\n"
+                               "# a comment\n\n"
+                               "はんだごて\t半田鏝\t名詞\t\n"
+                               "しゃっくり\t吃逆\t抑制単語\t\n"
+                               "no word here\n"
+                               "\x82\xa0\x82\xa2\t\x88\xc0\t\t\n";
+        size_t skipped = 0;
+        const std::vector<DictionaryEntry> want = {{"いでんけん", "遺伝研", "組織", "国立遺伝学研究所"},
+                                                   {"はんだごて", "半田鏝", "名詞", ""}};
+        CHECK(readWordList(mozc, skipped) == want, "the words of the Mozc file");
+        CHECK(skipped == 3, "a suppressed word, a line without a word and a Shift_JIS line are skipped");
+    }
+
     // The condition for a hint: the text states the limits of the engine, and the rows that fail it are marked
     {
         DictionaryWindow marks(user, hard, [] { return QString(); });

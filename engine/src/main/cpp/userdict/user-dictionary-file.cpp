@@ -86,6 +86,26 @@ std::filesystem::path linkedFile(std::filesystem::path path) {
     }
     throw std::runtime_error("cannot follow the link " + path.string());
 }
+
+/**
+ * Tells whether a text is UTF-8 without NUL characters. A file in another encoding (Shift_JIS, UTF-16) fails this.
+ *
+ * @param text the bytes of the text
+ * @return true if every character is well-formed and none is NUL
+ */
+bool isUtf8Text(const std::string &text) {
+    for (size_t i = 0; i < text.size();) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        const size_t length = c == 0 ? 0 : c < 0x80 ? 1 : c >= 0xC2 && c < 0xE0 ? 2 : c >= 0xE0 && c < 0xF0 ? 3
+                              : c >= 0xF0 && c < 0xF5 ? 4 : 0;
+        if (length == 0 || i + length > text.size()) return false;
+        for (size_t k = 1; k < length; k++) {
+            if ((static_cast<unsigned char>(text[i + k]) & 0xC0) != 0x80) return false;
+        }
+        i += length;
+    }
+    return true;
+}
 }  // namespace
 
 size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen) {
@@ -122,6 +142,30 @@ std::filesystem::path hardWordsPath() {
     const char *env = std::getenv("SLM_IME_HARD_WORDS");
     if (env && *env) return env;
     return "/usr/share/slm-ime/hard_words.tsv";
+}
+
+std::vector<DictionaryEntry> readWordList(const std::filesystem::path &path, size_t &skipped) {
+    if (!std::filesystem::exists(path)) throw std::runtime_error("cannot read " + path.string());
+    const std::string mark = "\xEF\xBB\xBF";
+    std::vector<std::string> others;
+    std::vector<DictionaryEntry> out;
+    skipped = 0;
+    for (DictionaryEntry &e : readDictionary(path, &others)) {
+        if (out.empty() && e.reading.compare(0, mark.size(), mark) == 0) {
+            e.reading.erase(0, mark.size());
+            if (e.reading[0] == '#') continue;
+        }
+        const bool readable = !e.reading.empty() && isUtf8Text(e.reading + e.word + e.kind + e.field);
+        if (!readable || e.kind == "抑制単語") {
+            ++skipped;
+        } else {
+            out.push_back(std::move(e));
+        }
+    }
+    for (const std::string &line : others) {
+        if (line[0] != '#' && line.compare(0, mark.size() + 1, mark + "#") != 0 && line != mark) ++skipped;
+    }
+    return out;
 }
 
 std::filesystem::path userDictionaryPath() {

@@ -40,14 +40,16 @@ std::u32string lastChars(const std::u32string &text, size_t room) {
 } // namespace
 
 std::vector<Hint> hintsRead(const std::u32string &reading, std::vector<Hint> hints, size_t maxLen) {
-    if (!hints.empty() && headOf(hints).size() + 1 + reading.size() > maxLen) {
-        hints.clear();
+    // From the end, where the words with the shortest readings are
+    while (!hints.empty() && headOf(hints).size() + 1 + reading.size() > maxLen) {
+        hints.pop_back();
     }
     return hints;
 }
 
 std::u32string hintedSource(const std::u32string &context, const std::u32string &reading, size_t contextChars,
                             const std::vector<Hint> &hints, size_t maxLen) {
+    const std::vector<Hint> read = hintsRead(reading, hints, maxLen);
     const char32_t sep = U'\x1f';
     std::u32string before = lastChars(context, contextChars);
     // Without hints the source is the text before the cursor, SEP and the reading, the text cut from the left so that
@@ -56,10 +58,10 @@ std::u32string hintedSource(const std::u32string &context, const std::u32string 
         size_t room = maxLen > reading.size() + 1 ? maxLen - reading.size() - 1 : 0;
         return lastChars(before, room) + sep + reading;
     };
-    if (hintsRead(reading, hints, maxLen).empty()) {
+    if (read.empty()) {
         return plain();
     }
-    const std::u32string head = headOf(hints);
+    const std::u32string head = headOf(read);
     return head + lastChars(before, maxLen - head.size() - 1 - reading.size()) + sep + reading;
 }
 

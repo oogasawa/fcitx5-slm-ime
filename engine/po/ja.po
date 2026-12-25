@@ -172,8 +172,35 @@ msgstr "選択した行を削除"
 msgid "Import from the hard words..."
 msgstr "配布の難語表から取り込む..."
 
+msgid "Load from a file..."
+msgstr "ファイルから読み込む..."
+
+msgid "Write to a file..."
+msgstr "ファイルへ書き出す..."
+
 msgid "Save"
 msgstr "保存"
+
+msgid "Load words from a file"
+msgstr "ファイルから単語を読み込む"
+
+msgid "Write the words to a file"
+msgstr "単語をファイルへ書き出す"
+
+msgid "Word lists (*.tsv *.txt);;All files (*)"
+msgstr "単語の一覧 (*.tsv *.txt);;すべてのファイル (*)"
+
+msgid "%1 words added, %2 already there, %3 lines skipped. Press Save to use the words."
+msgstr "%1 語を追加しました（登録済み %2 語、読み飛ばした行 %3）。使うには「保存」を押してください。"
+
+msgid "Not loaded: "
+msgstr "読み込めませんでした: "
+
+msgid "%1 words written to %2"
+msgstr "%1 語を %2 に書き出しました"
+
+msgid "Not written: "
+msgstr "書き出せませんでした: "
 
 msgid "Edit the words, then press Save."
 msgstr "単語を編集して「保存」を押してください。"

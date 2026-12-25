@@ -1,7 +1,7 @@
 /**
  * @file
  * The window of slm-ime-dictionary: the words of the user dictionary in a table, to add, edit, delete, and to import
- * from the distributed table of hard words. Saving writes the file and asks the engine to read it again.
+ * from the distributed table of hard words or from a file. Saving writes the file and asks the engine to read it again.
  *
  * The window is a Qt widget: create it and call its functions on the thread of the Qt event loop only.
  */
@@ -31,7 +31,7 @@ bool givenAsHint(const DictionaryEntry &entry);
 
 /**
  * The editing window of the user dictionary: a table of the words (reading, word, kind, field), a search field, and
- * buttons to add, delete, import and save.
+ * buttons to add, delete, import, load, write and save.
  *
  * It is made by {@code main} of slm-ime-dictionary and by the tests, and uses {@link llmime::readDictionary} and
  * {@link llmime::writeDictionary}. A row whose reading and word the engine would not give to the model is shown in
@@ -103,6 +103,14 @@ public:
      */
     size_t importEntries(const std::vector<DictionaryEntry> &chosen);
     /**
+     * Adds the words of a file that are not yet in the table; the table is not saved. The status line says how many
+     * words were added, how many were there already and how many lines were skipped, or why the file cannot be read.
+     *
+     * @param file a file that {@link llmime::readWordList} reads
+     * @return true if the file was read, also when it had no new word
+     */
+    bool loadFile(const std::filesystem::path &file);
+    /**
      * Tells whether a row is marked as not given to the model as a hint (grey, with a tooltip).
      *
      * @param row the index of the row, from 0
@@ -124,6 +132,14 @@ public:
      * @return the text of the status line
      */
     QString status() const;
+    /**
+     * Writes the words of the table, saved or not, to a file, which loadFile() reads. The user dictionary is not
+     * changed. The status line says how many words were written, or why the file cannot be written.
+     *
+     * @param file the file to write; it is replaced if it exists
+     * @return true if the file was written
+     */
+    bool writeFile(const std::filesystem::path &file);
 
 public slots:
     /**
@@ -141,6 +157,14 @@ public slots:
      * status line says so and no dialog opens. The file is not changed until save().
      */
     void importFromHardWords();
+    /**
+     * Lets the user choose a file and gives it to loadFile(); does nothing when the dialog is cancelled.
+     */
+    void loadFromFile();
+    /**
+     * Lets the user choose a file name and gives it to writeFile(); does nothing when the dialog is cancelled.
+     */
+    void writeToFile();
 
 private:
     /**

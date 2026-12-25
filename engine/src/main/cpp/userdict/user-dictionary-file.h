@@ -96,6 +96,22 @@ std::vector<DictionaryEntry> readDictionary(const std::filesystem::path &path,
                                             std::vector<std::string> *others = nullptr);
 
 /**
+ * Reads the words of a file that the user loads into the dictionary: a table of this program, or the file that the
+ * dictionary tool of Mozc exports.
+ *
+ * Both have the columns of {@link llmime::readDictionary}; Mozc writes the part of speech and the comment into the
+ * columns of the kind and the field, where they stay. A word whose part of speech is "抑制単語" is skipped, because it
+ * is a word that Mozc must not show. A byte order mark at the start of the file is ignored.
+ *
+ * @param path the file, in UTF-8
+ * @param skipped receives the number of skipped lines: those without a reading and a word, those that are not UTF-8
+ *        and the suppressed words. Empty lines and comments are not counted.
+ * @return the words, in the order of the file
+ * @throws std::runtime_error if the file is missing or cannot be read
+ */
+std::vector<DictionaryEntry> readWordList(const std::filesystem::path &path, size_t &skipped);
+
+/**
  * Gives the place of the user dictionary.
  *
  * @return $XDG_DATA_HOME/slm-ime/user_dictionary.tsv, or ~/.local/share/slm-ime/user_dictionary.tsv when XDG_DATA_HOME

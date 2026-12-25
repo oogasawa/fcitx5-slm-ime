@@ -109,6 +109,14 @@ static void droppedHintsAreNotRead() {
         std::printf("FAIL the hints read are those written into the source\n");
         failures++;
     }
+    // Of two hints, the first is read when there is no room for both
+    std::vector<Hint> two = hints({"りゅうせんけい=流線型", "せんけい=線形式"});
+    if (hintsRead(reading, two, needed).size() != 1 || hintsRead(reading, two, needed + 9).size() != 2) {
+        std::printf("FAIL as many hints are read as fit\n");
+        failures++;
+    }
+    check("the hint that fits is in the source", hintedSource(U"", reading, 100, two, needed),
+          U"りゅうせんけい=流線型\x1f\x1f" + reading);
     check("the dropped hints are not in the source", hintedSource(U"", reading, 100, list, needed - 1),
           U"\x1f" + reading);
 }

@@ -195,14 +195,14 @@ private:
 };
 
 /**
- * Returns the hints that {@code hintedSource} writes into the source for this reading: all of {@code hints}, or none
- * when they and the reading alone are longer than {@code maxLen}.
+ * Returns the hints that {@code hintedSource} writes into the source for this reading: as many of {@code hints}, from
+ * the first, as fit in {@code maxLen} together with the reading. The text before the cursor gets the room that is left.
  *
  * @param reading the hiragana the user typed
  * @param hints the candidate hints, from {@code DictionaryHints::of}
  * @param maxLen the most characters of the source, in characters
- * @return {@code hints}, or an empty vector when the text of the hints, SEP, the reading and one more SEP do not fit
- *         in {@code maxLen}
+ * @return the first hints of {@code hints} whose text, SEP, one more SEP and the reading fit in {@code maxLen}; empty
+ *         when not even the first one fits
  */
 std::vector<Hint> hintsRead(const std::u32string &reading, std::vector<Hint> hints, size_t maxLen);
 
@@ -210,7 +210,7 @@ std::vector<Hint> hintsRead(const std::u32string &reading, std::vector<Hint> hin
  * Returns the source of a model trained with hints, as text, with U+001F where the tokenizer is to put SEP:
  * "reading=word ... SEP &lt;text before the cursor&gt; SEP &lt;reading&gt;", the text before the cursor cut to its last
  * {@code contextChars} characters and then from the left so that the source stays within {@code maxLen} characters.
- * Without hints, or when the hints and the reading alone are too long, "&lt;text before the cursor&gt; SEP
+ * Only the hints of {@code hintsRead} are written. Without any, the source is "&lt;text before the cursor&gt; SEP
  * &lt;reading&gt;". The reading is never cut, so the result is longer than {@code maxLen} when the reading alone is.
  *
  * @param context the text before the cursor; may be empty
