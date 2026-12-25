@@ -86,8 +86,15 @@ sleep 0.5; press space; sleep 1; press Return
 type_romaji 'korehaarayurukagakunonakademomottomoyuuyoudeari,ippantaishuunoaidadekoreijounifukyuushiteirugakumonbunnyahaosorakunaidarou.'
 sleep 0.5; press space; sleep 1.5; press Return Return
 type_romaji 'sorenitaishitesuuronha,mottomoouyounitoboshiisuugakunobunnyada.'
-sleep 0.5; press space; sleep 1; press Return Return
+sleep 0.5; press space; sleep 1; press Return
 type_romaji 'koremadegijutsunoshinponinanimoeikyouwooyoboshitekonakattadakedenaku,junsuisuugakunoryouikidemotsunenikoritsushitaichiwoshime,kagakuzentaitohawazukanamusubitsukishikamotteinai.'
+sleep 0.5; press space; sleep 1.5; press Return Return
+type_romaji 'bunkashiwojitsuyoumendakedekaishakushitagaruhitonara,sanjutsunohougasuuronnyorisakiniumaretatoketsuronduketakunarudarou.'
+# The fifth phrasal unit comes out in kana; the passage has its second candidate, which is in kanji
+sleep 0.5; press space; sleep 1; press Right Right Right Right; sleep 0.5; press space; sleep 1; press Return
+type_romaji 'shikashishinjitsuhasonogyakuda.'
+sleep 0.5; press space; sleep 1; press Return
+type_romaji 'seisuuronhasuugakunonakademomottomofuruibunnyadeari,ippou,gendainosanjutsuhayatto400saininattatokoronanodearu.'
 sleep 0.5; press space; sleep 1.5; press Return
 sleep 2.5
 

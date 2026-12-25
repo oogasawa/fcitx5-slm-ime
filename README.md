@@ -18,7 +18,8 @@ separate morphological analyzer.
 https://github.com/user-attachments/assets/8806d070-e978-4a14-920b-7db2cb070582
 
 Typing a Japanese passage at an ordinary speed with the standard model and the live conversion turned off: one Space
-converts each sentence. `docs/demo/record-demo.sh` records this video.
+converts each sentence. In the third paragraph one phrasal unit is replaced by its second candidate: the Right key moves
+to it, Space chooses. `docs/demo/record-demo.sh` records this video.
 
 ## How it works
 
