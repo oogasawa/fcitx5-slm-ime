@@ -135,11 +135,22 @@ sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb 
                  ./fcitx5-slm-ime-model_*_all.deb
 ```
 
-Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
+Then follow [After installing](#after-installing).
 
 Upgrade from an earlier version: the command above also removes `slm-ime-model`, the model package of version 2, and
 `slm-ime-server`, the conversion server of version 1. The file in which these versions recorded the choices of the user
 (`~/.local/share/slm-ime/user_history.tsv`) is left as it is and is not read. Restart fcitx5 after the upgrade.
+
+### After installing
+
+1. Make fcitx5 the input method framework. Ubuntu and Debian with GNOME use IBus by default: run
+   `im-config -n fcitx5` and log out and in again. If fcitx5 is already running, for example with Mozc, restart it
+   instead (`fcitx5 -r -d`): until it is restarted, SLM IME is not among its input methods.
+2. Open `fcitx5-configtool` and move "SLM IME" from the available input methods to the current ones; fcitx5 does not
+   add it by itself. Nothing else has to be set: the model and the keys of the Default profile are used as they are.
+3. `Ctrl+Space` or `半角/全角` turns the input method on and off. When Mozc is also among the current input methods,
+   the key keeps turning on Mozc. Remove Mozc from the list to use SLM IME alone, or choose between the two from the
+   fcitx5 icon in the panel.
 
 ## Install with the RPM packages
 
@@ -151,7 +162,7 @@ directory and run this command in it:
 sudo dnf install ./fcitx5-slm-ime-*.rpm
 ```
 
-Then restart fcitx5 and add `SLM IME` to the input methods with `fcitx5-configtool`.
+Then follow [After installing](#after-installing).
 
 ## Install from source
 
@@ -171,8 +182,8 @@ sudo cmake --install build
 Then put the model in `/usr/share/slm-ime/model` (or in the directory named by the environment variable
 `SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json`, taken out of a model package (`dpkg-deb -x
 PACKAGE.deb DIR`), or made from a checkpoint as in step 8 of [Train](#train). The table of hard words of the dictionary
-editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_WORDS`). Restart fcitx5 (`fcitx5 -r -d`) and add
-the input method in `fcitx5-configtool`.
+editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_WORDS`). Then follow
+[After installing](#after-installing).
 
 In a source install the engine is still named `llm-ime`, its former name.
 
