@@ -322,11 +322,14 @@ java -jar $PAIRS_JAR LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_
 ```
 
 `LLM_URL` is the chat completions URL of an OpenAI-compatible server that serves Gemma 4; set one up as you like, for
-example with [vLLM](https://docs.vllm.ai/). For every
-paragraph, Gemma 4 first cuts the sentences into phrasal units, and then writes the reading of every unit. The result
-is a file `<chunk>_pairs.tsv`, in which a sentence is written as a reading and as kanji-kana text, both cut by `|`; the
-n-th unit of the reading answers the n-th unit of the text. 4,580,058 sentences got a reading. This is the only step
-that needs a large language model.
+example with [vLLM](https://docs.vllm.ai/). For every paragraph, Gemma 4 first cuts the sentences into phrasal units,
+and then writes the reading of every unit. The result is a file `<chunk>_pairs.tsv`, in which a sentence is written as
+a reading and as kanji-kana text, both cut by `|`; the n-th unit of the reading answers the n-th unit of the text.
+4,580,058 sentences got a reading. This is the only step that needs a large language model.
+
+Gemma 4 does not always do as it is told. About 7,500 rows (0.17 %) are not sentences of the article but answers of
+Gemma 4 itself, such as 「申し訳ありませんが、対象となる「OCRテキスト」が入力されていないようです。」 These rows were not
+removed: the model was trained and tested with them. In the published training data their `title` is empty.
 
 ### 3. Correct the readings with dictionaries
 
