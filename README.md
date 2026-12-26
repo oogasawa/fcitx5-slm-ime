@@ -286,7 +286,7 @@ by a TAB. The kind and the field may be left out, and a line that starts with `#
 
 ```
 # reading<TAB>word<TAB>kind<TAB>field
-こくりついでんがくけんきゅうしょ	国立遺伝学研究所	organization	biology
+おうもんきんゆうかいしょう	横紋筋融解症	term	medicine
 あおばけいさんき	蒼葉計算機
 ```
 
