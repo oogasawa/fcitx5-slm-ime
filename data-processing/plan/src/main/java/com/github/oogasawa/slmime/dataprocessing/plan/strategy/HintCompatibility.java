@@ -18,8 +18,8 @@ import java.util.Map;
 import java.util.logging.Logger;
 
 /**
- * Measures how the way hints are given to the model changes the conversion of the C++ engine of version 4 (plan
- * "Strategy2HintCompatibilityPlan_261221_oo01"). Every variant is one model, run with or without a table of hint
+ * Measures how the way hints are given to the model changes the conversion of the C++ engine of version 4.
+ * Every variant is one model, run with or without a table of hint
  * words and with a number of hints at most; all variants convert every row of test-A and test-B and are scored
  * with {@link EngineEvaluation}, so the rows of a metrics table are those of step 10. Two variants are then compared
  * row by row: how many rows change, how accurate each is on the rows that change, and some examples.
