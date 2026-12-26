@@ -19,6 +19,9 @@ Typing a Japanese passage at an ordinary speed: one Space converts each sentence
 while the user types, is turned off here. In the third paragraph one phrasal unit is replaced by its second candidate:
 the Right key moves to it, Space chooses. `docs/demo/record-demo.sh` records this video.
 
+The passage typed in the video is quoted from Tobias Dantzig, *Number: The Language of Science* (edited by Joseph
+Mazur), in the Japanese translation by Jun Mizutani: 『数は科学の言葉』 (水谷淳訳, 日経BP社, 2007), pp. 43–44.
+
 ## How it works
 
 ```
