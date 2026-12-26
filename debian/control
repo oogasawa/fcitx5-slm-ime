@@ -1,13 +1,11 @@
 Source: fcitx5-slm-ime
 Section: utils
-Priority: optional
 Maintainer: Osamu Ogasawara <osamu.ogasawara@gmail.com>
 Build-Depends: debhelper-compat (= 13), cmake, pkgconf, gettext, libfcitx5core-dev, fcitx5-modules-dev, nlohmann-json3-dev, libeigen3-dev, libanthy-dev, qtbase5-dev
 Standards-Version: 4.7.0
 Homepage: https://github.com/oogasawa/fcitx5-slm-ime
 Vcs-Git: https://github.com/oogasawa/fcitx5-slm-ime.git -b debian/latest
 Vcs-Browser: https://github.com/oogasawa/fcitx5-slm-ime/tree/debian/latest
-Rules-Requires-Root: no
 
 Package: fcitx5-slm-ime
 Architecture: amd64 arm64

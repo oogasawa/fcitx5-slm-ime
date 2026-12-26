@@ -1,13 +1,11 @@
 Source: fcitx5-slm-ime-model
 Section: utils
-Priority: optional
 Maintainer: Osamu Ogasawara <osamu.ogasawara@gmail.com>
 Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.7.0
 Homepage: https://huggingface.co/oogasawa/fcitx5-slm-ime
 Vcs-Git: https://github.com/oogasawa/fcitx5-slm-ime.git -b debian/latest [packaging/model/standard]
 Vcs-Browser: https://github.com/oogasawa/fcitx5-slm-ime/tree/debian/latest/packaging/model/standard
-Rules-Requires-Root: no
 
 Package: fcitx5-slm-ime-model
 Architecture: all
