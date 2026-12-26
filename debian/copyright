@@ -4,6 +4,7 @@ Upstream-Contact: Osamu Ogasawara <osamu.ogasawara@gmail.com>
 Source: https://github.com/oogasawa/fcitx5-slm-ime
 Files-Excluded:
  docs/demo
+ docs/user-dictionary.png
  engine/src/test/cpp/data/hints/cases.tsv
 Comment: See debian/README.source for why these files are excluded.
 

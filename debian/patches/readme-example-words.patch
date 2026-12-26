@@ -1,0 +1,28 @@
+Description: Use neutral words in the examples of the user dictionary
+ Upstream changed the example of README.md and took the screenshot again after
+ 2.5.0. The old screenshot is excluded from the Debian source package
+ (Files-Excluded), so its line is left out.
+Author: Osamu Ogasawara <osamu.ogasawara@gmail.com>
+Origin: upstream, https://github.com/oogasawa/fcitx5-slm-ime/commit/f7f7363
+Last-Update: 2026-12-26
+---
+--- a/README.md
++++ b/README.md
+@@ -26,8 +26,6 @@
+ The names and terms of your own work that the model does not know go into the user dictionary. For example, the
+ sentence `あおばけいさんきをつかう。` is converted to `青葉計算機を使う。`; with the word `蒼葉計算機` in the user
+ dictionary, it becomes `蒼葉計算機を使う。`.
+-
+-![The window of the user dictionary](docs/user-dictionary.png)
+ 
+ To open the window, select SLM IME in `fcitx5-configtool`, press the configure button, and press "Configure" next to
+ "Edit the user dictionary". The command `slm-ime-dictionary` opens the same window.
+@@ -55,7 +53,7 @@
+ 
+ ```
+ # reading<TAB>word<TAB>kind<TAB>field
+-こくりついでんがくけんきゅうしょ	国立遺伝学研究所	organization	biology
++おうもんきんゆうかいしょう	横紋筋融解症	term	medicine
+ あおばけいさんき	蒼葉計算機
+ ```
+ 

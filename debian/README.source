@@ -5,6 +5,8 @@ The upstream tarball is repacked (+ds) without the files that Files-Excluded in
 debian/copyright names:
 
  * docs/demo: the demo video types a passage of a published translation.
+ * docs/user-dictionary.png: an older screenshot, replaced upstream after 2.5.0.
+   debian/patches/readme-example-words.patch leaves it out of README.md.
  * engine/src/test/cpp/data/hints/cases.tsv: the input of one part of
    hints-test, cut from training text that includes web pages of FineWeb-2.
    debian/patches/skip-training-rows-test.patch leaves that part out.
