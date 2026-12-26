@@ -540,6 +540,21 @@ The model is installed together with the program: see
 [Install with the Debian packages](#install-with-the-debian-packages) and
 [Install with the RPM packages](#install-with-the-rpm-packages).
 
+## Future directions
+
+**More training data.** The [extended model](https://github.com/oogasawa/fcitx5-slm-ime-extended-model) already shows
+what more training data brings. It learned from about 19 times as much data as the standard model, made from all of the
+Japanese Wikipedia and from web pages. The share of sentences that need no correction rose from 81 % to 84 % on
+Wikipedia, and from 70 % to 81 % on web pages. It still runs on an ordinary CPU.
+
+**Dictionaries of special fields.** The model takes the words of the [user dictionary](#user-dictionary) into account
+when it converts a sentence. With well-prepared dictionaries of technical terms, for example of medicine, law or
+engineering, the text of such a field should need fewer corrections, without training the model again.
+
+**Voice input.** The model turns a sequence of kana into a sentence of kanji and kana, choosing the words by the
+context. It does not matter to the model whether the kana were typed or spoken, so it may also serve as the kanji
+conversion of a voice input system, after a speech recognizer that writes kana. This has not been tried yet.
+
 ## License
 
 The source code is licensed under the Apache License 2.0 (see `LICENSE`).
