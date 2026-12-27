@@ -51,8 +51,7 @@ std::shared_ptr<Converter> load() {
     settings.weightsPath = model + "/model.safetensors";
     settings.tokenizerPath = model + "/tokenizer.json";
     // The words given to the model as hints: the user dictionary ($SLM_IME_HINTS names another table, for tests). The
-    // table may not exist: the model then gets no hints. The distributed dictionary of terms, hard_words.tsv, is not
-    // read: the user takes words from it into the user dictionary.
+    // table may not exist: the model then gets no hints.
     settings.hintsPath = environment("SLM_IME_HINTS", (data / "user_dictionary.tsv").string());
     std::unique_ptr<CandidateSource> anthy;
     try {

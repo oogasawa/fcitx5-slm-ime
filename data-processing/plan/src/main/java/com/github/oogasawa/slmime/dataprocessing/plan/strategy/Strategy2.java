@@ -65,8 +65,7 @@ import java.util.stream.Stream;
  *
  * <h2>Step 10: comparison with Zenzai v3.2-small</h2>
  *
- * <p>Step 10, comparison with Zenzai v3.2-small (the plan of step 10 of strategy 2,
- * Strategy2ZenzaiComparisonPlan_261221_oo01). This code is the one source of truth of how Zenzai is built, run
+ * <p>This code is the one source of truth of how Zenzai is built, run
  * and scored; the manual recipe of the earlier experiment (zenzai_RECIPE.txt on 5.13) is only its reference.</p>
  *
  * <p>Purpose: show how far strategy2-v2 is above Zenzai v3.2-small on the same rows and with the same scoring
@@ -76,7 +75,7 @@ import java.util.stream.Stream;
  * <p>Not measured: the time per row of Zenzai (it runs on a different machine from the other systems, so the times
  * cannot be compared; ms_per_row is left empty).</p>
  *
- * <p>Step 10 also measures "zenz v3.2-small alone" (section G of the plan). Zenzai only returns strings that are
+ * <p>Step 10 also measures "zenz v3.2-small alone". Zenzai only returns strings that are
  * made of dictionary words and match the typed reading. Zenz alone has no dictionary: the model writes the
  * characters freely, which is the same form as the model of SLM-IME. Measured on the same rows with the same
  * scoring, it shows (1) the difference between the two models (strategy2-v2 and zenz alone) and (2) the effect

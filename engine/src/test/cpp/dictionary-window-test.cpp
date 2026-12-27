@@ -28,15 +28,7 @@ int main(int argc, char **argv) {
     fs::path dir = fs::temp_directory_path() / ("dictionary-window-test-" + std::to_string(::getpid()));
     fs::remove_all(dir);
     fs::path user = dir / "slm-ime" / "user_dictionary.tsv";
-    fs::path hard = dir / "hard_words.tsv";
     fs::create_directories(dir);
-    {
-        std::ofstream h(hard);
-        h << "あおもりけん\t青森県\trare\t\n"
-             "いそうがん\t位相顔\trare\tmedicine\n"
-             "いそうけつ\t異常結\trare\tmedicine\n"
-             "あゆついしょう\t阿諛追従\tyoji\t\n";
-    }
 
     // Saving through a symbolic link replaces the file it points to and keeps the link
     {
@@ -71,16 +63,10 @@ int main(int argc, char **argv) {
 
     // The file functions
     CHECK(readDictionary(user).empty(), "a missing file is an empty dictionary");
-    std::vector<DictionaryEntry> all = readDictionary(hard);
-    CHECK(all.size() == 4, "four hard words");
-    CHECK(fieldsOf(all) == std::vector<std::string>{"medicine"}, "one field");
-    CHECK(filterDictionary(all, "medicine", "").size() == 2, "filter by field");
-    CHECK(filterDictionary(all, "", "あ").size() == 2, "filter by reading");
-    CHECK(filterDictionary(all, "medicine", "いそうが").size() == 1, "filter by both");
 
     int reloads = 0;
     QString reloadError;
-    DictionaryWindow window(user, hard, [&] { ++reloads; return reloadError; });
+    DictionaryWindow window(user, [&] { ++reloads; return reloadError; });
     CHECK(window.entries().empty(), "the window starts empty");
 
     // Add a word and save: the file is written and the reload is asked for
@@ -89,14 +75,16 @@ int main(int argc, char **argv) {
     CHECK(reloads == 1, "the reload was asked for once");
     CHECK(slurp(user) == "こうみゃくそ\t硬脈素\n", "the file holds the word");
 
-    // Import only the selected words, and not twice
-    size_t added = window.importEntries({all[1], all[3]});
+    // Import words, and not twice
+    const DictionaryEntry withField{"いそうがん", "位相顔", "rare", "medicine"};
+    const DictionaryEntry withKind{"あゆついしょう", "阿諛追従", "yoji", ""};
+    size_t added = window.importEntries({withField, withKind});
     CHECK(added == 2, "two words imported");
-    CHECK(window.importEntries({all[1]}) == 0, "a word already there is not added again");
+    CHECK(window.importEntries({withField}) == 0, "a word already there is not added again");
     CHECK(window.entries().size() == 3, "three words in the table");
     CHECK(window.save(), "save after import");
     std::vector<DictionaryEntry> now = readDictionary(user);
-    CHECK(now.size() == 3 && now[1] == all[1] && now[2] == all[3], "only the chosen words were written");
+    CHECK(now.size() == 3 && now[1] == withField && now[2] == withKind, "the imported words were written");
 
     // A reload that fails is reported, and the file is still written
     reloadError = "no fcitx5";
@@ -104,14 +92,14 @@ int main(int argc, char **argv) {
     CHECK(window.status().contains("no fcitx5"), "the status says why");
 
     // A window opened later sees the file
-    DictionaryWindow again(user, hard, [] { return QString(); });
+    DictionaryWindow again(user, [] { return QString(); });
     CHECK(again.entries().size() == 3, "the saved words come back");
 
     // Words written to a file and loaded into an empty dictionary are the same words; loading them again adds none
     {
         fs::path list = dir / "list.tsv";
         CHECK(again.writeFile(list), "the words are written to a file");
-        DictionaryWindow other(dir / "other" / "user_dictionary.tsv", hard, [] { return QString(); });
+        DictionaryWindow other(dir / "other" / "user_dictionary.tsv", [] { return QString(); });
         CHECK(other.loadFile(list), "the file is loaded");
         CHECK(other.entries() == again.entries(), "the loaded words are the written ones");
         CHECK(other.loadFile(list) && other.entries().size() == 3, "loading twice adds no word twice");
@@ -140,7 +128,7 @@ int main(int argc, char **argv) {
 
     // The condition for a hint: the text states the limits of the engine, and the rows that fail it are marked
     {
-        DictionaryWindow marks(user, hard, [] { return QString(); });
+        DictionaryWindow marks(user, [] { return QString(); });
         namespace cv = llmime::conversion;
         CHECK(cv::kShortestReading == 5 && cv::kFewestWordChars == 3, "the limits of the engine of version 2.5");
         CHECK(marks.condition().contains(QString::number(cv::kShortestReading)), "the text has the reading limit");
@@ -197,7 +185,7 @@ int main(int argc, char **argv) {
             threw = true;
         }
         CHECK(threw, "a directory in place of the dictionary cannot be read");
-        DictionaryWindow window(asDirectory, hard, [] { return QString(); });
+        DictionaryWindow window(asDirectory, [] { return QString(); });
         CHECK(window.status().startsWith("Cannot read"), "the window says that the file cannot be read");
         CHECK(!window.save(), "the window does not save over a file it could not read");
 
@@ -209,7 +197,7 @@ int main(int argc, char **argv) {
             const std::string words = "よみよみよみ\t単語単語\n";
             std::ofstream(locked) << words;
             fs::permissions(locked, fs::perms::none);
-            DictionaryWindow shut(locked, hard, [] { return QString(); });
+            DictionaryWindow shut(locked, [] { return QString(); });
             CHECK(shut.status().startsWith("Cannot read"), "the window says that the unreadable file cannot be read");
             CHECK(!shut.save(), "the window does not save over an unreadable file");
             fs::permissions(locked, fs::perms::owner_read | fs::perms::owner_write);
@@ -221,7 +209,7 @@ int main(int argc, char **argv) {
         fs::path notes = dir / "notes" / "user_dictionary.tsv";
         fs::create_directories(notes.parent_path());
         std::ofstream(notes) << "# my words\nよみよみよみ\t単語単語\nthis line has no tab\n\n";
-        DictionaryWindow window(notes, hard, [] { return QString(); });
+        DictionaryWindow window(notes, [] { return QString(); });
         CHECK(window.save(), "the file with comments is saved");
         std::string after = slurp(notes);
         CHECK(after.find("# my words\n") != std::string::npos, "the comment line is kept when saving");

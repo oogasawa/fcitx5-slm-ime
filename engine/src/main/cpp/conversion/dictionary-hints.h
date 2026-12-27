@@ -81,12 +81,12 @@ public:
     /** Makes a table without words: no hints. */
     DictionaryHints() = default;
     /**
-     * Reads a table of "reading TAB word [TAB kind [TAB field]]" lines
-     * (data-processing/src/main/python/prep/hard_words.py), keeping the words of at least {@code fewestChars}
-     * characters in the order of the file; the words of a reading shorter than {@code shortest} are not kept, as they
-     * can never be found. A CR before the line end is ignored, and so is a line that starts with "#" (a TAB before the
-     * "#" makes the line a word whose reading starts with "#"). A line without a TAB is ignored. The time and the
-     * memory grow with the size of the file. The defaults are the limits of the constants above.
+     * Reads a table of "reading TAB word [TAB kind [TAB field]]" lines, such as the user dictionary, keeping the
+     * words of at least {@code fewestChars} characters in the order of the file; the words of a reading shorter than
+     * {@code shortest} are not kept, as they can never be found. A CR before the line end is ignored, and so is a line
+     * that starts with "#" (a TAB before the "#" makes the line a word whose reading starts with "#"). A line without
+     * a TAB is ignored. The time and the memory grow with the size of the file. The defaults are the limits of the
+     * constants above.
      *
      * @param path the table file
      * @param shortest the fewest characters of a reading that is kept

@@ -2,6 +2,9 @@
 # Records the demo of README.md: types a Japanese passage into gedit through fcitx5-slm-ime, with the live conversion
 # off, on a virtual display of its own.
 #
+# The passage is quoted from Tobias Dantzig, "Number: The Language of Science" (edited by Joseph Mazur), in the
+# Japanese translation by Jun Mizutani (Nikkei BP, 2007, ISBN 978-4-8222-4573-3), pp. 43-44.
+#
 # Usage: docs/demo/record-demo.sh OUT_DIR      writes typing-demo.mp4, typing-demo.gif and book.txt to OUT_DIR
 #
 # Run it in a container or virtual machine that has the engine and a model installed, not on a desktop in use: it

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Write the sentences of books in Markdown (OCR output, one file of a few pages each, as in doc_Base011) as chunk files
+Write the sentences of books in Markdown (OCR output, one file of a few pages each, as in doc_Base050) as chunk files
 for the pair workers (pairs/), to test the conversion on the text of a field: the text of the book, its readings
 written by the language model, and the words of a dictionary of that field as hints.
 

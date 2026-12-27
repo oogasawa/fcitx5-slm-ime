@@ -7,7 +7,7 @@
  *
  * The model is in $SLM_IME_MODEL_DIR, or /usr/share/slm-ime/model: model.safetensors and tokenizer.json, and the
  * words given to it as hints are those of the user dictionary, $XDG_DATA_HOME/slm-ime/user_dictionary.tsv
- * ($SLM_IME_HINTS names another table); the engine does not read hard_words.tsv.
+ * ($SLM_IME_HINTS names another table).
  * Anthy gives the dictionary candidates; without Anthy there are none.
  */
 #include <nlohmann/json.hpp>

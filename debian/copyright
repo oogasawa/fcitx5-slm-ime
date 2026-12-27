@@ -4,23 +4,12 @@ Upstream-Contact: Osamu Ogasawara <osamu.ogasawara@gmail.com>
 Source: https://github.com/oogasawa/fcitx5-slm-ime
 Files-Excluded:
  docs/demo
- docs/user-dictionary.png
  engine/src/test/cpp/data/hints/cases.tsv
 Comment: See debian/README.source for why these files are excluded.
 
 Files: *
 Copyright: 2026 Osamu Ogasawara
 License: Apache-2.0
-
-Files: hard-words/hard_words.tsv
-Copyright: 2026 The Electronic Dictionary Research and Development Group
-           2021 NAIST Social Computing Lab
-License: CC-BY-SA-4.0 and CC-BY-4.0
-Comment: The table of hard words shown by the dictionary editor: the hard words of JMdict (CC BY-SA 4.0,
- https://www.edrdg.org/edrdg/licence.html), chosen by
- data-processing/src/main/python/prep/hard_words.py, and the medical terms of the
- Manbyo dictionary of NAIST (CC BY 4.0, https://sociocom.naist.jp/manbyou-dic/),
- chosen by data-processing/src/main/python/prep/manbyo_words.py.
 
 Files: engine/src/test/cpp/data/hints/table.tsv
 Copyright: 2026 The Electronic Dictionary Research and Development Group
@@ -77,11 +66,3 @@ License: CC-BY-SA-4.0
  .
  On Debian systems, the complete text of the license is in
  /usr/share/common-licenses/CC-BY-SA-4.0.
-
-License: CC-BY-4.0
- This work is licensed under the Creative Commons Attribution 4.0
- International License. To view a copy of this license, visit
- https://creativecommons.org/licenses/by/4.0/
- .
- On Debian systems, the complete text of the license is in
- /usr/share/common-licenses/CC-BY-4.0.

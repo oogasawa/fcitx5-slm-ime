@@ -68,15 +68,14 @@ public enum ReleaseLine {
     }
 
     /**
-     * The number of files of a release: the packages of every target and the data and model packages, which are the
+     * The number of files of a release: the packages of every target and the model packages, which are the
      * same for all targets of a format.
      *
      * @return the number of files
      */
     int expectedFiles() {
-        // 1.5: engine and server per target, data, two models; 2.5: engine per target, data and two models twice, and
-        // the tar of the data that Source1 of the Fedora spec points to
-        return this == VERSION_1_5 ? targets().size() * 2 + 3 : targets().size() + 7;
+        // 1.5: engine and server per target, model; 2.5: engine per target, model as deb and as RPM
+        return this == VERSION_1_5 ? targets().size() * 2 + 1 : targets().size() + 2;
     }
 
     /**
@@ -89,13 +88,12 @@ public enum ReleaseLine {
     }
 
     /**
-     * Returns the package name of a model.
+     * Returns the package name of the model.
      *
-     * @param model {@code standard} or {@code extended}
      * @return the package name
      */
-    String modelPackage(String model) {
-        return "fcitx5-slm-ime-model" + (model.equals("standard") ? "" : "-" + model) + modelSuffix;
+    String modelPackage() {
+        return "fcitx5-slm-ime-model" + modelSuffix;
     }
 
     /**
@@ -143,7 +141,7 @@ public enum ReleaseLine {
             checks.add("packages model-rpm");
         }
         for (ReleaseTarget target : targets()) {
-            for (String check : List.of("build", "install", "typing", "upgrade", "swap")) {
+            for (String check : List.of("build", "install", "typing", "upgrade")) {
                 checks.add(target.id() + " " + check);
             }
         }
