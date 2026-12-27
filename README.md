@@ -65,9 +65,8 @@ start to `~/.local/share/slm-ime/server-token`, which only that user can read.
 Words that the user wants converted their way are added to the user dictionary with the editor `slm-ime-dictionary`,
 which the configuration starts. The words whose readings the typed reading holds are given to the model as hints, in
 front of the reading, and the model copies them; a word with a character the model cannot write is put in by rule
-after the conversion. A field gets its own words by its own entries, with no new training. The editor also shows a
-table of hard words (`/usr/share/slm-ime/hard_words.tsv`), from which the user takes words into the dictionary. The
-candidates chosen before are not recorded: picking another candidate changes that conversion only.
+after the conversion. A field gets its own words by its own entries, with no new training. The candidates chosen before
+are not recorded: picking another candidate changes that conversion only.
 
 ## Models
 
@@ -81,21 +80,22 @@ The model is a package of its own and can be exchanged. Both packages install `m
 
 A model package has a version of its own, apart from that of the program. See `MODEL_CARD.md`.
 
-## Install with the Debian packages
+## Install with Debian packages
 
-Built for Ubuntu 24.04 and Debian 13. Version 1.5 consists of four Debian packages:
+Of version 1.5, only the package of the model is on GitHub Releases
+([version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0)). The packages of the program are made
+from the source, as told at the end of [Install from source](#install-from-source), on Ubuntu 24.04 or Debian 13. The
+Debian packages are:
 
 - `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, and the dictionary editor
-- `fcitx5-slm-ime-data`, the table of hard words
 - `slm-ime-server`, the conversion server, with its own Java runtime and the PyTorch libraries
 - `fcitx5-slm-ime-model-torchscript`, the weights and the tokenizer of the model
 
-`apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). Put the four files into one
+`apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). Put the three files into one
 directory and run this command in it:
 
 ```bash
-sudo apt install ./fcitx5-slm-ime_*.deb ./fcitx5-slm-ime-data_*_all.deb ./slm-ime-server_*.deb \
-                 ./fcitx5-slm-ime-model-torchscript_*_all.deb
+sudo apt install ./fcitx5-slm-ime_*.deb ./slm-ime-server_*.deb ./fcitx5-slm-ime-model-torchscript_*_all.deb
 systemctl --user start slm-ime-server      # or log in again
 ```
 
@@ -137,12 +137,12 @@ PYTORCH_FLAVOR=cpu java --enable-native-access=ALL-UNNAMED -Dmodel.dir=MODEL_DIR
     -jar engine/target/slm-ime-server-*-shaded.jar --server 8190
 ```
 
-The table of hard words of the dictionary editor goes to `/usr/share/slm-ime/hard_words.tsv` (or
-`SLM_IME_HARD_WORDS`). Restart fcitx5 (`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`. In a source
-install the engine is still named `llm-ime`, its former name.
+Restart fcitx5 (`fcitx5 -r -d`) and add the input method in `fcitx5-configtool`. In a source install the engine is
+still named `llm-ime`, its former name.
 
-The Debian packages of the program are made with `dpkg-buildpackage -b -us -uc` after `mvn install`, with `JAVA_HOME`
-set to a JDK 25 and `hard_words.tsv` in `data-release/`. The model packages are made on the `main` branch.
+The Debian packages of the program are made with `dpkg-buildpackage -b -us -uc` after `mvn install` and a first start of
+the server, whose download of PyTorch goes into the package, with `JAVA_HOME` set to a JDK 25. The model packages are
+made on the `main` branch.
 
 ## Keys
 
@@ -172,8 +172,7 @@ part of FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2, ODC-
 unit (bunsetsu) boundaries were made by an LLM, Gemma 4 (Apache License 2.0) for the standard model and Qwen3.8
 (`Qwen/Qwen3.8-Flash-Next`, Qwen Community License 1.0) for the extended one, and checked with KANJIDIC2 and JMdict
 (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi (SudachiDict, Apache License
-2.0). The table of hard words is made from JMdict (CC BY-SA 4.0) and the Manbyo dictionary of NAIST (CC BY 4.0,
-https://sociocom.naist.jp/manbyou-dic/).
+2.0).
 
 Main dependencies of the engine: fcitx5 (LGPL-2.1 or later); libcurl (curl license); nlohmann/json (MIT); Qt5
 (LGPL-3). Of the server: DJL (Apache-2.0); PyTorch (BSD-3-Clause); Gson (Apache-2.0); POJO-actor (Apache-2.0); Anthy

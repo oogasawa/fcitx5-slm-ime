@@ -1,5 +1,5 @@
-// The user dictionary file (~/.local/share/slm-ime/user_dictionary.tsv) and the hard-word table it is filled from,
-// without any GUI: the editing window (slm-ime-dictionary) and its tests use this.
+// The user dictionary file (~/.local/share/slm-ime/user_dictionary.tsv), without any GUI: the editing window
+// (slm-ime-dictionary) and its tests use this.
 // A line is: reading TAB word [TAB kind [TAB field]]. Empty lines, lines starting with '#' (comments) and lines
 // without a reading and a word are not entries (the engine skips them too). Reading hands the lines that are no entry
 // and not empty back, and writing puts them in front of the entries, so that saving loses none of them.
@@ -15,7 +15,7 @@ namespace llmime {
 struct DictionaryEntry {
     std::string reading;
     std::string word;
-    std::string kind;   ///< "yoji", "rare" or empty
+    std::string kind;   ///< what the word is (term, person, ...) or empty
     std::string field;  ///< medicine, law, ... or empty
 
     /// Whether all four columns are equal.
@@ -23,19 +23,6 @@ struct DictionaryEntry {
         return reading == o.reading && word == o.word && kind == o.kind && field == o.field;
     }
 };
-
-/// Adds the entries of `chosen` that `into` does not hold yet (the same reading and word); returns how many.
-size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen);
-
-/// The distinct non-empty fields of `all`, sorted.
-std::vector<std::string> fieldsOf(const std::vector<DictionaryEntry> &all);
-
-/// The entries whose field equals `field` (when not empty) and whose reading starts with `readingPrefix` (when not empty).
-std::vector<DictionaryEntry> filterDictionary(const std::vector<DictionaryEntry> &all, const std::string &field,
-                                              const std::string &readingPrefix);
-
-/// The distributed table: $SLM_IME_HARD_WORDS or /usr/share/slm-ime/hard_words.tsv.
-std::filesystem::path hardWordsPath();
 
 /// Reads a table. A missing file gives an empty list. Throws std::runtime_error when the path exists and cannot be read
 /// (no permission, a directory). The lines that are no entry and not empty, unchanged, are put in `others` when it

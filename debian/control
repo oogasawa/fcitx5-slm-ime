@@ -9,8 +9,9 @@ Rules-Requires-Root: no
 
 Package: fcitx5-slm-ime
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, fcitx5-slm-ime-data (>= ${source:Upstream-Version}), fcitx5-slm-ime-data (<< ${source:Upstream-Version}+), fcitx5-slm-ime-model-torchscript, slm-ime-server (= ${binary:Version})
+Depends: ${shlibs:Depends}, ${misc:Depends}, fcitx5, fcitx5-slm-ime-model-torchscript, slm-ime-server (= ${binary:Version})
 Recommends: xdg-utils
+Breaks: fcitx5-slm-ime-data
 Description: Japanese input method for fcitx5 using a small language model
  Input method engine of fcitx5. It turns typed romaji into hiragana, sends the
  reading and the text before the cursor to the conversion server
@@ -21,16 +22,6 @@ Description: Japanese input method for fcitx5 using a small language model
  with fcitx5-configtool. Words the model should know are added to the user
  dictionary, ~/.local/share/slm-ime/user_dictionary.tsv, with the editor
  slm-ime-dictionary, which the configuration starts.
-
-Package: fcitx5-slm-ime-data
-Architecture: all
-Depends: ${misc:Depends}
-Description: Table of hard words for the user dictionary of fcitx5-slm-ime
- Words that the conversion model of fcitx5-slm-ime rarely writes by itself,
- among them medical terms. The dictionary editor slm-ime-dictionary shows the
- table, and the user takes words from it into the user dictionary.
- .
- The conversion model is in a package of its own, fcitx5-slm-ime-model-torchscript.
 
 Package: slm-ime-server
 Architecture: amd64 arm64

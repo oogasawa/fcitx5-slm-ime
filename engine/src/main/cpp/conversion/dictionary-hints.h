@@ -48,9 +48,9 @@ class DictionaryHints {
 public:
     // No words: no hints.
     DictionaryHints() = default;
-    // Reads a table of "reading TAB word [TAB kind [TAB field]]" lines
-    // (data-processing/src/main/python/prep/hard_words.py), keeping the words of at least `fewestChars` characters in
-    // the order of the file; the words of a reading shorter than `shortest` are not kept, as they can never be found.
+    // Reads a table of "reading TAB word [TAB kind [TAB field]]" lines, such as the user dictionary, keeping the words
+    // of at least `fewestChars` characters in the order of the file; the words of a reading shorter than `shortest`
+    // are not kept, as they can never be found.
     // A CR before the line end is ignored, and so is a line that starts with "#". `most` 0 gives no hints at all.
     // Throws std::runtime_error when it cannot be read (it is no file that can be opened). The defaults are the
     // limits of the constants above.

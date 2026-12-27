@@ -1,5 +1,5 @@
-// The window of slm-ime-dictionary: the words of the user dictionary in a table, to add, edit, delete, and to import
-// from the distributed table of hard words. Saving writes the file and asks the engine to read it again.
+// The window of slm-ime-dictionary: the words of the user dictionary in a table, to add, edit and
+// delete. Saving writes the file and asks the engine to read it again.
 #pragma once
 
 #include "user-dictionary-file.h"
@@ -24,7 +24,6 @@ class DictionaryWindow : public QMainWindow {
     Q_OBJECT
 private:
     std::filesystem::path userFile_;
-    std::filesystem::path hardWordsFile_;
     std::vector<std::string> otherLines_; // the lines of the file that are no entry (comments), written back by save()
     bool unreadable_ = false;             // the file exists and could not be read: save() leaves it as it is
     std::function<QString()> reload_;
@@ -36,8 +35,8 @@ private:
 public:
     /// `reload` is called after a save; it returns an empty string on success or the error text. The default
     /// calls org.fcitx.Fcitx.Controller1.ReloadAddonConfig("llm-ime") of fcitx5 over the session D-Bus.
-    explicit DictionaryWindow(std::filesystem::path userFile, std::filesystem::path hardWordsFile,
-                              std::function<QString()> reload = {}, QWidget *parent = nullptr);
+    explicit DictionaryWindow(std::filesystem::path userFile, std::function<QString()> reload = {},
+                              QWidget *parent = nullptr);
 
     /// Appends a row.
     void addEntry(const DictionaryEntry &entry);
@@ -45,8 +44,6 @@ public:
     QString condition() const;
     /// The rows of the table as entries (rows with an empty reading or word are left out).
     std::vector<DictionaryEntry> entries() const;
-    /// Adds the entries not yet in the table; returns how many were added (the table is not saved).
-    size_t importEntries(const std::vector<DictionaryEntry> &chosen);
     /// True when the row is marked as not given to the model as a hint (grey, with a tooltip).
     bool rowMarked(int row) const;
     /// Writes the file and calls the reload; returns true when both worked. The result is shown in the window. A file
@@ -60,8 +57,6 @@ public slots:
     void addRow();
     /// Deletes the selected rows.
     void deleteRows();
-    /// Opens the list of the distributed hard words to choose from and adds the chosen ones.
-    void importFromHardWords();
 
 private:
     /// Shows only the rows whose reading or word holds `text`.

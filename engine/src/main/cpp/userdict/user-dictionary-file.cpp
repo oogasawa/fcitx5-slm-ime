@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
-#include <set>
 #include <stdexcept>
 #include <unistd.h>
 
@@ -44,42 +43,6 @@ std::string oneCell(std::string text) {
     return text;
 }
 }  // namespace
-
-size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen) {
-    std::set<std::pair<std::string, std::string>> have;
-    for (const DictionaryEntry &e : into) have.emplace(e.reading, e.word);
-    size_t added = 0;
-    for (const DictionaryEntry &e : chosen) {
-        if (have.emplace(e.reading, e.word).second) {
-            into.push_back(e);
-            ++added;
-        }
-    }
-    return added;
-}
-
-std::vector<std::string> fieldsOf(const std::vector<DictionaryEntry> &all) {
-    std::set<std::string> fields;
-    for (const DictionaryEntry &e : all) if (!e.field.empty()) fields.insert(e.field);
-    return {fields.begin(), fields.end()};
-}
-
-std::vector<DictionaryEntry> filterDictionary(const std::vector<DictionaryEntry> &all, const std::string &field,
-                                              const std::string &readingPrefix) {
-    std::vector<DictionaryEntry> out;
-    for (const DictionaryEntry &e : all) {
-        if (!field.empty() && e.field != field) continue;
-        if (!readingPrefix.empty() && e.reading.compare(0, readingPrefix.size(), readingPrefix) != 0) continue;
-        out.push_back(e);
-    }
-    return out;
-}
-
-std::filesystem::path hardWordsPath() {
-    const char *env = std::getenv("SLM_IME_HARD_WORDS");
-    if (env && *env) return env;
-    return "/usr/share/slm-ime/hard_words.tsv";
-}
 
 std::filesystem::path userDictionaryPath() {
     const char *xdg = std::getenv("XDG_DATA_HOME");

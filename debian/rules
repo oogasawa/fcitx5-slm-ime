@@ -1,10 +1,8 @@
 #!/usr/bin/make -f
 # Inputs that are made before the package is built:
 #   engine/target/slm-ime-server-*-shaded.jar   rm -rf engine/target && mvn install   (in the top directory)
-#   DATA_DIR                                    a directory with hard_words.tsv, the table of hard words that the dictionary editor shows
 #   DJL_CACHE                                   the PyTorch native libraries that DJL downloaded once (~/.djl.ai)
 #   JLINK_JDK                                   a JDK 25 that has jlink and jmods (default: JAVA_HOME)
-DATA_DIR ?= $(CURDIR)/data-release
 DJL_CACHE ?= $(HOME)/.djl.ai
 JLINK_JDK ?= $(JAVA_HOME)
 # The conversion model is packaged separately, on the main branch: see packaging/model/ there.
@@ -27,7 +25,6 @@ override_dh_auto_install:
 	$(JLINK_JDK)/bin/jlink --add-modules $(JAVA_MODULES) --strip-debug --no-header-files --no-man-pages \
 	    --compress zip-6 --output debian/slm-ime-server/usr/lib/slm-ime-server/runtime
 	rm -f debian/slm-ime-server/usr/lib/slm-ime-server/runtime/lib/libjvmcicompiler.so
-	install -D -m 644 $(DATA_DIR)/hard_words.tsv debian/fcitx5-slm-ime-data/usr/share/slm-ime/hard_words.tsv
 
 # The libraries of PyTorch and the Java runtime are used as they are.
 override_dh_strip:

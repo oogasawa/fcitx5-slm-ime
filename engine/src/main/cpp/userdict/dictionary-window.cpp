@@ -4,12 +4,9 @@
 #include "conversion/text.h"
 
 #include <QAbstractItemView>
-#include <QComboBox>
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusReply>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -36,9 +33,6 @@ QString text(const QTableWidget *t, int row, int col) {
 // The translation of `msg` in the domain of the package.
 QString tr_(const char *msg) { return QString::fromUtf8(dgettext("fcitx5-slm-ime", msg)); }
 
-// How many hard words the import dialog lists at most.
-constexpr size_t kMaxImportRows = 5000;
-
 // The sentence that states the conditions of a hint, with the limits the engine uses.
 QString conditionText() {
     return tr_("Only words whose reading has at least %1 kana and whose word has at least %2 characters are given to "
@@ -60,9 +54,8 @@ QString reloadThroughFcitx5() {
     return reply.isValid() ? QString() : reply.error().message();
 }
 
-DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesystem::path hardWordsFile,
-                                   std::function<QString()> reload, QWidget *parent)
-    : QMainWindow(parent), userFile_(std::move(userFile)), hardWordsFile_(std::move(hardWordsFile)),
+DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::function<QString()> reload, QWidget *parent)
+    : QMainWindow(parent), userFile_(std::move(userFile)),
       reload_(reload ? std::move(reload) : std::function<QString()>(reloadThroughFcitx5)) {
     setWindowTitle(tr_("SLM IME user dictionary"));
     auto *central = new QWidget(this);
@@ -86,9 +79,8 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
     auto *buttons = new QHBoxLayout;
     auto *add = new QPushButton(tr_("Add"), central);
     auto *del = new QPushButton(tr_("Delete selected"), central);
-    auto *imp = new QPushButton(tr_("Import from the hard words..."), central);
     auto *saveButton = new QPushButton(tr_("Save"), central);
-    for (QPushButton *b : {add, del, imp}) buttons->addWidget(b);
+    for (QPushButton *b : {add, del}) buttons->addWidget(b);
     buttons->addStretch();
     buttons->addWidget(saveButton);
     layout->addLayout(buttons);
@@ -100,7 +92,6 @@ DictionaryWindow::DictionaryWindow(std::filesystem::path userFile, std::filesyst
 
     connect(add, &QPushButton::clicked, this, &DictionaryWindow::addRow);
     connect(del, &QPushButton::clicked, this, &DictionaryWindow::deleteRows);
-    connect(imp, &QPushButton::clicked, this, &DictionaryWindow::importFromHardWords);
     connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
     connect(filter_, &QLineEdit::textChanged, this, &DictionaryWindow::applyFilter);
 
@@ -178,76 +169,6 @@ void DictionaryWindow::addEntry(const DictionaryEntry &e) {
 void DictionaryWindow::fill(const std::vector<DictionaryEntry> &entries) {
     table_->setRowCount(0);
     for (const DictionaryEntry &e : entries) addEntry(e);
-}
-
-size_t DictionaryWindow::importEntries(const std::vector<DictionaryEntry> &chosen) {
-    std::vector<DictionaryEntry> now = entries();
-    size_t before = now.size();
-    size_t added = addMissing(now, chosen);
-    for (size_t i = before; i < now.size(); ++i) addEntry(now[i]);
-    return added;
-}
-
-void DictionaryWindow::importFromHardWords() {
-    std::vector<DictionaryEntry> all;
-    try {
-        all = readDictionary(hardWordsFile_);
-    } catch (const std::exception &e) {
-        status_->setText(QString::fromUtf8(e.what()));
-        return;
-    }
-    if (all.empty()) {
-        status_->setText(tr_("No hard words found in ") + QString::fromStdString(hardWordsFile_.string()));
-        return;
-    }
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr_("Import from the hard words"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *top = new QHBoxLayout;
-    auto *field = new QComboBox(&dialog);
-    field->addItem(tr_("(all fields)"), QString());
-    for (const std::string &f : fieldsOf(all)) field->addItem(QString::fromStdString(f), QString::fromStdString(f));
-    auto *prefix = new QLineEdit(&dialog);
-    prefix->setPlaceholderText(tr_("Reading starts with"));
-    top->addWidget(field);
-    top->addWidget(prefix);
-    layout->addLayout(top);
-    auto *list = new QTableWidget(0, 4, &dialog);
-    list->setHorizontalHeaderLabels({tr_("Reading (hiragana)"), tr_("Word"), tr_("Kind"), tr_("Field")});
-    list->setSelectionBehavior(QAbstractItemView::SelectRows);
-    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    list->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    layout->addWidget(list);
-    auto *note = new QLabel(&dialog);
-    layout->addWidget(note);
-    auto *box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(box);
-    connect(box, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(box, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-
-    std::vector<DictionaryEntry> shown;
-    auto refill = [&] {
-        shown = filterDictionary(all, field->currentData().toString().toStdString(), prefix->text().toStdString());
-        size_t n = std::min(shown.size(), kMaxImportRows);
-        list->setRowCount(0);
-        for (size_t i = 0; i < n; ++i) {
-            list->insertRow(static_cast<int>(i));
-            const DictionaryEntry &e = shown[i];
-            const QString cells[4] = {QString::fromStdString(e.reading), QString::fromStdString(e.word),
-                                      QString::fromStdString(e.kind), QString::fromStdString(e.field)};
-            for (int c = 0; c < 4; ++c) list->setItem(static_cast<int>(i), c, new QTableWidgetItem(cells[c]));
-        }
-        note->setText(shown.size() > n ? tr_("Only the first rows are shown; narrow the search.") : QString());
-    };
-    connect(field, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, refill);
-    connect(prefix, &QLineEdit::textChanged, &dialog, refill);
-    refill();
-    dialog.resize(640, 480);
-    if (dialog.exec() != QDialog::Accepted) return;
-    std::vector<DictionaryEntry> chosen;
-    for (const QModelIndex &i : list->selectionModel()->selectedRows()) chosen.push_back(shown[i.row()]);
-    size_t added = importEntries(chosen);
-    status_->setText(QString::number(added) + tr_(" words added; press Save to use them."));
 }
 
 bool DictionaryWindow::rowMarked(int row) const {

@@ -11,7 +11,7 @@ int main(int argc, char **argv) {
     bindtextdomain("fcitx5-slm-ime", FCITX_INSTALL_LOCALEDIR);
     bind_textdomain_codeset("fcitx5-slm-ime", "UTF-8");
     QApplication app(argc, argv);
-    llmime::DictionaryWindow window(llmime::userDictionaryPath(), llmime::hardWordsPath());
+    llmime::DictionaryWindow window(llmime::userDictionaryPath());
     window.show();
     return app.exec();
 }
