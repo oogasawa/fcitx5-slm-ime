@@ -118,30 +118,28 @@ it also reaches rare words, single kanji and proper nouns that a small model is 
 
 The current version is 2.5; [Versions 1, 2 and 2.5](#versions-1-2-and-25) tells how it differs from the earlier ones.
 The packages are built for Ubuntu 24.04 and Debian 13; the Ubuntu 24.04 package also installs on Ubuntu 26.04. The
-program consists of three Debian packages:
+program consists of two Debian packages:
 
 - `fcitx5-slm-ime`, the engine that runs inside `fcitx5`, with the conversion, and the editor of the user
   dictionary
-- `fcitx5-slm-ime-data`, a table of hard words (medical terms, four-character idioms and rare words), from which the
-  user can take words into the user dictionary
 - `fcitx5-slm-ime-model`, the weights and the tokenizer of the model
 
-`apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). The three packages are on GitHub
-Releases and not in an `apt` repository, so all three files are named on the command line. The release has
+`apt` installs the other packages that they need (`fcitx5`, Anthy and libraries). The two packages are on GitHub
+Releases and not in an `apt` repository, so both files are named on the command line. The release has
 `fcitx5-slm-ime` for Ubuntu 24.04 (`ubuntu24.04` in the file name) and Debian 13 (`deb13`), each for `amd64` and `arm64`
-(`dpkg --print-architecture` prints the architecture of the machine); the other two packages are the same everywhere.
+(`dpkg --print-architecture` prints the architecture of the machine); the model package is the same everywhere.
 Download the files from <https://github.com/oogasawa/fcitx5-slm-ime/releases/latest> into one directory and run this
 command in it (on Debian 13, `deb13` in place of `ubuntu24.04`):
 
 ```bash
-sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb ./fcitx5-slm-ime-data_*_all.deb \
-                 ./fcitx5-slm-ime-model_*_all.deb
+sudo apt install ./fcitx5-slm-ime_*ubuntu24.04_$(dpkg --print-architecture).deb ./fcitx5-slm-ime-model_*_all.deb
 ```
 
 Then follow [After installing](#after-installing).
 
 Upgrade from an earlier version: the command above also removes `slm-ime-model`, the model package of version 2, and
-`slm-ime-server`, the conversion server of version 1. The file in which these versions recorded the choices of the user
+`slm-ime-server`, the conversion server of version 1, and the package of 2.5.0 with a table of words for the dictionary
+editor, which is not part of the program any more. The file in which these versions recorded the choices of the user
 (`~/.local/share/slm-ime/user_history.tsv`) is left as it is and is not read. Restart fcitx5 after the upgrade.
 
 ### After installing
@@ -175,9 +173,8 @@ there, run `im-config -n fcitx5` and log out and in again before step 1.
 
 ## Install with the RPM packages
 
-Tested on Fedora 44. The packages are the same three: `fcitx5-slm-ime`, `fcitx5-slm-ime-data` and
-`fcitx5-slm-ime-model`. Download them from <https://github.com/oogasawa/fcitx5-slm-ime/releases/latest> into one
-directory and run this command in it:
+Tested on Fedora 44. The packages are the same two: `fcitx5-slm-ime` and `fcitx5-slm-ime-model`. Download them from
+<https://github.com/oogasawa/fcitx5-slm-ime/releases/latest> into one directory and run this command in it:
 
 ```bash
 sudo dnf install ./fcitx5-slm-ime-*.rpm
@@ -202,9 +199,8 @@ sudo cmake --install build
 
 Then put the model in `/usr/share/slm-ime/model` (or in the directory named by the environment variable
 `SLM_IME_MODEL_DIR` of fcitx5): `model.safetensors` and `tokenizer.json`, taken out of a model package (`dpkg-deb -x
-PACKAGE.deb DIR`), or made from a checkpoint as in step 8 of [Train](#train). The table of hard words of the dictionary
-editor goes to `/usr/share/slm-ime/hard_words.tsv` (or `SLM_IME_HARD_WORDS`). Then follow
-[After installing](#after-installing).
+PACKAGE.deb DIR`), or made from a checkpoint as in step 8 of [Train](#train). Then follow [After
+installing](#after-installing).
 
 In a source install the engine is still named `llm-ime`, its former name.
 
@@ -214,7 +210,7 @@ The release packages are made and checked by a program, `ReleaseMain` in `data-p
 version 2.5 and also version 1.5, the same program with the model computed in a separate server (see
 [Versions 1, 2 and 2.5](#versions-1-2-and-25)). The tag says which: `v2.` is version 2.5 and `v1.` is version 1.5 (the
 `1.x` branch). It builds the engine from the tag
-in a new container of each target, builds the model and data packages, installs the built files in new containers and
+in a new container of each target, builds the model packages, installs the built files in new containers and
 types a reading into fcitx5, and upgrades from the previous release (2.1.0 for
 2.5, 1.3.0 for 1.5). It stops at the first failed step.
 
@@ -228,10 +224,9 @@ with `mvn package -pl data-processing/plan -am`, and run it in a checkout of `ma
 followed by the version of `debian/changelog` (and, for 2.5, of the Fedora spec), with `-` for `~`. The work directory
 needs:
 
-- `input/hard_words.tsv`
 - `input/standard/tokenizer.json`
 - `input/standard/model.safetensors` for 2.5, `input/standard/model.pt` for 1.5
-- for 1.5 only, `input/version2.5/` with `fcitx5-slm-ime`, `fcitx5-slm-ime-data` and `fcitx5-slm-ime-model` of 2.5 for
+- for 1.5 only, `input/version2.5/` with `fcitx5-slm-ime` and `fcitx5-slm-ime-model` of 2.5 for
   Debian 13 `amd64`, taken from `out/` of the build of 2.5, which therefore comes first
 
 The checksums of the input files are written in the code; the build stops while one of them is not written. A build of
@@ -239,9 +234,9 @@ The checksums of the input files are written in the code; the build stops while 
 of the checkout, because the `1.x` branch has neither.
 
 ```bash
-JAR=data-processing/plan/target/plan-2.5.0-shaded.jar
+JAR=data-processing/plan/target/plan-2.5.1-shaded.jar
 MAIN=com.github.oogasawa.slmime.dataprocessing.plan.release.ReleaseMain
-java -cp $JAR $MAIN build v2.5.0 WORK_DIR    # in the repository
+java -cp $JAR $MAIN build v2.5.1 WORK_DIR    # in the repository
 java -cp $JAR $MAIN publish WORK_DIR         # a draft on GitHub Releases, after the tag is pushed
 ```
 
@@ -269,9 +264,6 @@ To open the window, select SLM IME in `fcitx5-configtool`, press the configure b
 - **Add a word**: press "Add" and type the reading in hiragana and the word. "Kind" and "Field" are notes for yourself
   and may stay empty.
 - **Change or delete words**: double-click a cell to change it. Select rows and press "Delete selected" to delete them.
-- **Take words from the table of hard words**: "Import from the hard words..." shows the table of 469,063 words that is
-  installed with the program: medical terms, four-character idioms and rare words. Narrow it by the field or by the
-  first characters of the reading, select the words and press "OK".
 - **Load many words at once**: "Load from a file..." adds the words of a file. Words that are already in the dictionary
   are not added twice.
 - **Write the words to a file**: "Write to a file..." writes all words of the window to a file, as a backup or for
@@ -415,6 +407,8 @@ There are 4,776,020 training rows and 42,487 validation rows.
 ### 6. Add the hints
 
 ```bash
+# the words that the hints are taken from; made for this step only
+data-processing/src/main/shell/make_hard_words.sh --jmed-dir JMED_DIR --out hard_words.tsv
 # the vocabulary is made from the rows without hints
 PYTHONPATH=$PY python3 -c 'import sys
 from train import build_tokenizer, load_tsv
@@ -423,7 +417,7 @@ mkdir HINT_DIR
 cp DATA_DIR/tokenizer.json HINT_DIR/
 jshell --class-path $PLAN_JAR - <<'EOF'
 import com.github.oogasawa.slmime.dataprocessing.plan.ops.HintRows
-var words = HintRows.loadHardWords(Path.of("/usr/share/slm-ime/hard_words.tsv"), 3)
+var words = HintRows.loadHardWords(Path.of("hard_words.tsv"), 3)
 var hints = HintRows.answerAware(words, 5, 10, 192, 38)
 hints.convertFile(Path.of("DATA_DIR/train.tsv"), Path.of("HINT_DIR/train.tsv"), true, 8)
 hints.convertFile(Path.of("DATA_DIR/valid.tsv"), Path.of("HINT_DIR/valid.tsv"), true, 8)
@@ -433,8 +427,13 @@ EOF
 
 A part of the rows gets words of a dictionary in front, as `reading=word`; the user dictionary gives its words to the
 model in the same form. The class `HintRows` of `data-processing/plan` adds them; it has no command of its own, so
-`jshell` calls it. The dictionary is the table of hard
-words of the package `fcitx5-slm-ime-data`, 469,063 words from JMdict and the Manbyo dictionary.
+`jshell` calls it. The dictionary is a table of hard words, 469,063 words from JMdict and JMED-DICT mini, which
+`make_hard_words.sh` makes at the beginning of this step.
+`JMED_DIR` has the four CSV files of JMED-DICT mini, downloaded from <https://sip3-d2.naist.jp/jmed-dict.html>; the
+script fetches JMdict itself, so the number of words changes a little with its date.
+
+Only this step uses the table. The input method does not need it, and it is not a user dictionary: hints work with a
+small dictionary of the user's own words. The table is not published.
 
 - A row gets a word if the reading of the word has 5 kana or more and is found in the reading of the row, and if the
   word has 3 characters or more and occurs in the answer of the row; at most 10 words.
@@ -530,11 +529,11 @@ The model is a package of its own and can be exchanged. It comes in two formats:
 
 | Training text | Readings written by | Package for 1.5 | Package for 2.5 | Model files |
 |---|---|---|---|---|
-| Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.0/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
+| Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
 
-The packages are on GitHub Releases: [version 2.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v2.5.0)
-and [version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0). Version 1.5 has Debian packages
-only. A model package has a version of its own, apart from that of the program. See [MODEL_CARD.md](MODEL_CARD.md).
+The packages are on GitHub Releases: [version 2.5.1](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v2.5.1)
+and [version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0). Of version 1.5 only the model
+package is there; the program is built from the source of the `1.x` branch. A model package has a version of its own, apart from that of the program. See [MODEL_CARD.md](MODEL_CARD.md).
 
 The model is installed together with the program: see
 [Install with the Debian packages](#install-with-the-debian-packages) and
@@ -565,8 +564,8 @@ https://creativecommons.org/licenses/by-sa/4.0/). They are made from the text of
 (https://ja.wikipedia.org/, CC BY-SA 4.0). The readings and the phrasal
 unit (bunsetsu) boundaries were made by an LLM, Gemma 4 (Apache License 2.0), and checked with KANJIDIC2 and JMdict
 (CC BY-SA 4.0, the Electronic Dictionary Research and Development Group) and Sudachi (SudachiDict, Apache License
-2.0). The table of hard words is made from JMdict (CC BY-SA 4.0) and the Manbyo dictionary of NAIST (CC BY 4.0,
-https://sociocom.naist.jp/manbyou-dic/).
+2.0). The words of the hints in the training rows were taken from JMdict and from JMED-DICT mini (Nagai et al., Journal
+of Natural Language Processing 33(1), 2026, https://doi.org/10.5715/jnlp.33.3).
 
 Main dependencies of the engine: Eigen (MPL-2.0); nlohmann/json (MIT); Anthy (`libanthy`), LGPL-3 or later
 (part of its dictionary data is GPL-2); fcitx5 (LGPL-2.1 or later).

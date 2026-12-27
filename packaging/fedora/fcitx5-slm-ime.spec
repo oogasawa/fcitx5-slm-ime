@@ -2,15 +2,13 @@
 %global _vpath_srcdir engine
 
 Name:           fcitx5-slm-ime
-Version:        2.5.0
+Version:        2.5.1
 Release:        1%{?dist}
 Summary:        Japanese input method for fcitx5 based on a small Transformer model
 
 License:        Apache-2.0
 URL:            https://github.com/oogasawa/fcitx5-slm-ime
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
-# The table of hard words (hard_words.tsv), from the release of the same version
-Source1:        %{url}/releases/download/v%{version}/fcitx5-slm-ime-data-%{version}.tar.gz
 # Tested on little-endian machines only; the engine is written to read the weights on big-endian ones too
 ExclusiveArch:  x86_64 aarch64
 
@@ -27,10 +25,11 @@ BuildRequires:  anthy-unicode-devel
 BuildRequires:  cmake(Qt5Widgets)
 BuildRequires:  cmake(Qt5DBus)
 Requires:       fcitx5
-Requires:       fcitx5-slm-ime-data = %{version}-%{release}
 # the model: the standard one, or another package that provides this name (packaging/model/)
 Requires:       fcitx5-slm-ime-model
 Recommends:     xdg-utils
+# a table of words that only the dictionary editor of 2.5.0 showed
+Obsoletes:      fcitx5-slm-ime-data < 2.5.1
 
 %description
 A Japanese kana-to-kanji input method editor (IME) powered by a small language
@@ -50,19 +49,8 @@ small language model reads the typed hiragana and writes the kanji-kana text
 together with the phrasal unit (bunsetsu) boundaries in one pass, with no
 separate morphological analyzer.
 
-%package data
-Summary:        Table of hard words for the user dictionary of fcitx5-slm-ime
-License:        CC-BY-SA-4.0
-BuildArch:      noarch
-
-%description data
-Words that the conversion model of fcitx5-slm-ime rarely writes by itself, among them medical terms. The dictionary
-editor slm-ime-dictionary shows the table, and the user takes words from it into the user dictionary.
-
 %prep
 %autosetup -n %{name}-%{version}
-mkdir -p data-release
-tar -xf %{SOURCE1} -C data-release
 
 %build
 %cmake
@@ -70,7 +58,6 @@ tar -xf %{SOURCE1} -C data-release
 
 %install
 %cmake_install
-install -D -m 644 data-release/hard_words.tsv %{buildroot}%{_datadir}/slm-ime/hard_words.tsv
 %find_lang %{name}
 
 %check
@@ -85,12 +72,10 @@ install -D -m 644 data-release/hard_words.tsv %{buildroot}%{_datadir}/slm-ime/ha
 %{_datadir}/fcitx5/addon/llm-ime.conf
 %{_datadir}/fcitx5/inputmethod/llm-ime.conf
 
-%files data
-%license LICENSE-model.txt
-%dir %{_datadir}/slm-ime
-%{_datadir}/slm-ime/hard_words.tsv
-
 %changelog
+* Sun Dec 27 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.5.1-1
+- The package fcitx5-slm-ime-data and its table of words are removed, with the button of the dictionary editor for it
+
 * Fri Dec 25 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.5.0-1
 - A user dictionary, read by the model as hints and put in by rule where it cannot copy them
 - The history of the choices of the user is removed

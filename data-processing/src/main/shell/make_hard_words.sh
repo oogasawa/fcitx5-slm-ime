@@ -5,7 +5,8 @@
 # it, no package holds it, and it is not to be loaded into the user dictionary: hints work with a small dictionary of
 # the user's own words. The table is experimental, and is not a dictionary of a special field.
 #
-# Do not publish the table: the page of JMED-DICT mini does not say that the data may be redistributed.
+# Do not publish the table. The page of JMED-DICT mini names no licence; its card on Hugging Face says CC BY 4.0, but
+# also says that the rights of the sources have to be checked with their makers before the data is redistributed.
 #
 # Usage: make_hard_words.sh --jmed-dir DIR [--jmdict FILE] --out FILE
 #   --jmed-dir DIR  directory with DISEASE_mini.csv, MEDICATION_mini.csv, BODY_mini.csv and TEST_mini.csv, obtained

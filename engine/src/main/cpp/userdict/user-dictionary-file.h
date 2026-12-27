@@ -55,32 +55,6 @@ struct DictionaryEntry {
 size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<DictionaryEntry> &chosen);
 
 /**
- * Collects the fields of a list.
- *
- * @param all the entries
- * @return the distinct non-empty fields of {@code all}, sorted
- */
-std::vector<std::string> fieldsOf(const std::vector<DictionaryEntry> &all);
-
-/**
- * Selects the entries of a list by field and by the start of the reading.
- *
- * @param all the entries
- * @param field the field the entries must have; empty selects every field
- * @param readingPrefix the start the reading must have, compared byte by byte; empty selects every reading
- * @return the entries of {@code all} that match both, in their order
- */
-std::vector<DictionaryEntry> filterDictionary(const std::vector<DictionaryEntry> &all, const std::string &field,
-                                              const std::string &readingPrefix);
-
-/**
- * Gives the place of the distributed table of hard words.
- *
- * @return $SLM_IME_HARD_WORDS, or /usr/share/slm-ime/hard_words.tsv when it is unset or empty; the file may not exist
- */
-std::filesystem::path hardWordsPath();
-
-/**
  * Reads a table.
  *
  * The lines that are no entry and not empty (comments, lines without a reading and a word) are not lost: they are put

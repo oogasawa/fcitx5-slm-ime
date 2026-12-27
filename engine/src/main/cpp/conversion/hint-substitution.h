@@ -15,7 +15,7 @@
  *  - the text does not end in kana: the model wrote that kana as the ending of a word, and the hint stands across a
  *    boundary (影響か|ら with えいきょうか=影響下),
  *  - the text does not begin with a kana that the word does not begin with (the honorific of ご了承 is meant so).
- * On the medical case and radiology reports of the Real-MedNLP Test Collection, with the Manbyo dictionary, the
+ * On the medical case and radiology reports of the Real-MedNLP Test Collection, with a dictionary of medical terms, the
  * medical words that the training text never holds were written right 68.1 % of the time with the rule and 56.7 %
  * with the hints alone (47.7 % with the model of version 2); on 5000 rows of ordinary text it changed two outputs.
  * The same rule as HintSubstitution of the Java conversion server of version 3.

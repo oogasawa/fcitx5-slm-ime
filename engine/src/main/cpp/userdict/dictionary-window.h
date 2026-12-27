@@ -1,7 +1,7 @@
 /**
  * @file
- * The window of slm-ime-dictionary: the words of the user dictionary in a table, to add, edit, delete, and to import
- * from the distributed table of hard words or from a file. Saving writes the file and asks the engine to read it again.
+ * The window of slm-ime-dictionary: the words of the user dictionary in a table, to add, edit, delete, and to load from
+ * a file. Saving writes the file and asks the engine to read it again.
  *
  * The window is a Qt widget: create it and call its functions on the thread of the Qt event loop only.
  */
@@ -31,7 +31,7 @@ bool givenAsHint(const DictionaryEntry &entry);
 
 /**
  * The editing window of the user dictionary: a table of the words (reading, word, kind, field), a search field, and
- * buttons to add, delete, import, load, write and save.
+ * buttons to add, delete, load, write and save.
  *
  * It is made by {@code main} of slm-ime-dictionary and by the tests, and uses {@link llmime::readDictionary} and
  * {@link llmime::writeDictionary}. A row whose reading and word the engine would not give to the model is shown in
@@ -42,8 +42,6 @@ class DictionaryWindow : public QMainWindow {
 private:
     /** The user dictionary that is edited and saved. */
     std::filesystem::path userFile_;
-    /** The distributed table that the import dialog lists. */
-    std::filesystem::path hardWordsFile_;
     /** The lines of the file that are no entry (comments), written back by save(). */
     std::vector<std::string> otherLines_;
     /** True when the file exists and could not be read: save() leaves it as it is. */
@@ -67,13 +65,12 @@ public:
      * replaced; the status line says why.
      *
      * @param userFile the user dictionary to edit; a missing file gives an empty table
-     * @param hardWordsFile the distributed table of hard words to import from
      * @param reload called after a save; it returns an empty string on success or the error text. The default
      *        (empty) is {@link llmime::reloadThroughFcitx5}.
      * @param parent the parent widget, or null
      */
-    explicit DictionaryWindow(std::filesystem::path userFile, std::filesystem::path hardWordsFile,
-                              std::function<QString()> reload = {}, QWidget *parent = nullptr);
+    explicit DictionaryWindow(std::filesystem::path userFile, std::function<QString()> reload = {},
+                              QWidget *parent = nullptr);
 
     /**
      * Appends a row and marks it when its word would not be given to the model.
@@ -150,13 +147,6 @@ public slots:
      * Deletes the selected rows from the table; the file is not changed until save().
      */
     void deleteRows();
-    /**
-     * Opens the list of the distributed hard words to choose from and adds the chosen ones to the table.
-     *
-     * The dialog blocks the window until it is closed. If the table of hard words cannot be read or is empty, the
-     * status line says so and no dialog opens. The file is not changed until save().
-     */
-    void importFromHardWords();
     /**
      * Lets the user choose a file and gives it to loadFile(); does nothing when the dialog is cancelled.
      */

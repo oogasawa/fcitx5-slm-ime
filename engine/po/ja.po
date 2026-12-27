@@ -169,9 +169,6 @@ msgstr "追加"
 msgid "Delete selected"
 msgstr "選択した行を削除"
 
-msgid "Import from the hard words..."
-msgstr "配布の難語表から取り込む..."
-
 msgid "Load from a file..."
 msgstr "ファイルから読み込む..."
 
@@ -216,24 +213,6 @@ msgstr "保存しました。エンジンが単語を読み直します。"
 
 msgid "fcitx5 is not running; the engine reads the file when it starts next"
 msgstr "fcitx5 が動いていません。次に起動したときにエンジンがファイルを読みます"
-
-msgid "No hard words found in "
-msgstr "難語表が見つかりません: "
-
-msgid "Import from the hard words"
-msgstr "配布の難語表から取り込む"
-
-msgid "(all fields)"
-msgstr "（すべての分野）"
-
-msgid "Reading starts with"
-msgstr "読みの先頭"
-
-msgid "Only the first rows are shown; narrow the search."
-msgstr "先頭の行だけを表示しています。絞り込んでください。"
-
-msgid " words added; press Save to use them."
-msgstr " 語を追加しました。使うには「保存」を押してください。"
 
 msgid ""
 "Only words whose reading has at least %1 kana and whose word has at least %2 characters are given to the model as "

@@ -1,7 +1,7 @@
 // Answers requests of the engine with the C++ conversion, to compare its answers with those of the conversion
 // server of version 1 (data-processing/src/main/python/eval/compare_cpp_java.py).
 //
-// Usage: conversion-dump <weights> <tokenizer.json> [hard_words.tsv] < requests > answers
+// Usage: conversion-dump <weights> <tokenizer.json> [words.tsv] < requests > answers
 // $SLM_IME_MOST_HINTS (the most hints of a reading, kMostHints when not set) changes how the engine is set.
 // Every input line is {"path": "/api/...", "request": {...}}; every output line is the answer, JSON, and the time
 // it took. Anthy gives the dictionary candidates.
@@ -16,7 +16,7 @@ using namespace llmime::conversion;
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        std::cerr << "usage: conversion-dump <weights> <tokenizer.json> [hard_words.tsv] < requests\n";
+        std::cerr << "usage: conversion-dump <weights> <tokenizer.json> [words.tsv] < requests\n";
         return 2;
     }
     ConverterSettings settings;

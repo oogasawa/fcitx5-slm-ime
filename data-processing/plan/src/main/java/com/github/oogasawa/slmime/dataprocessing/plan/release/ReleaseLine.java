@@ -68,15 +68,14 @@ public enum ReleaseLine {
     }
 
     /**
-     * The number of files of a release: the packages of every target and the data and model packages, which are the
+     * The number of files of a release: the packages of every target and the model packages, which are the
      * same for all targets of a format.
      *
      * @return the number of files
      */
     int expectedFiles() {
-        // 1.5: engine and server per target, data, model; 2.5: engine per target, data and model twice, and
-        // the tar of the data that Source1 of the Fedora spec points to
-        return this == VERSION_1_5 ? targets().size() * 2 + 2 : targets().size() + 5;
+        // 1.5: engine and server per target, model; 2.5: engine per target, model as deb and as RPM
+        return this == VERSION_1_5 ? targets().size() * 2 + 1 : targets().size() + 2;
     }
 
     /**

@@ -1,3 +1,12 @@
+fcitx5-slm-ime (2.5.1-1) unstable; urgency=medium
+
+  * The package fcitx5-slm-ime-data and its table of words are removed, and
+    with them the button of the dictionary editor that showed the table. The
+    words of the user dictionary are not changed. The conversion never read
+    the table.
+
+ -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Sun, 27 Dec 2026 13:00:00 +0900
+
 fcitx5-slm-ime (2.5.0-1) unstable; urgency=medium
 
   * A user dictionary, edited with slm-ime-dictionary: the model reads the

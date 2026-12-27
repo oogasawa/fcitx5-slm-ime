@@ -135,8 +135,8 @@ class ReleaseTest {
         assertEquals("fcitx5-slm-ime-model", ReleaseLine.VERSION_2_5.modelPackage());
         assertEquals("model.pt", ReleaseLine.VERSION_1_5.modelFile());
         assertEquals("model.safetensors", ReleaseLine.VERSION_2_5.modelFile());
-        assertEquals(10, ReleaseLine.VERSION_1_5.expectedFiles());
-        assertEquals(10, ReleaseLine.VERSION_2_5.expectedFiles());
+        assertEquals(9, ReleaseLine.VERSION_1_5.expectedFiles());
+        assertEquals(7, ReleaseLine.VERSION_2_5.expectedFiles());
         assertFalse(ReleaseLine.VERSION_1_5.requiredChecks().contains("packages model-rpm"));
         assertTrue(ReleaseLine.VERSION_2_5.requiredChecks().contains("packages model-rpm"));
         assertFalse(ReleaseLine.VERSION_2_5.requiredChecks().contains("debian13-amd64 to-2.5"));
@@ -154,8 +154,8 @@ class ReleaseTest {
     @Test
     void stopsWhileTheChecksumOfAModelIsNotKnown() {
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> Release
-                .checkKnownChecksums(ReleaseLine.VERSION_1_5, Map.of("hard_words.tsv", "0", "standard/tokenizer.json",
-                        "0", "standard/model.pt", "")));
+                .checkKnownChecksums(ReleaseLine.VERSION_1_5, Map.of("standard/tokenizer.json", "0",
+                        "standard/model.pt", "")));
         assertTrue(e.getMessage().contains("the sha256 of standard/model.pt is not known yet"));
         Release.checkKnownChecksums(ReleaseLine.VERSION_1_5);
         Release.checkKnownChecksums(ReleaseLine.VERSION_2_5);
@@ -167,12 +167,11 @@ class ReleaseTest {
         assertThrows(IllegalStateException.class, () -> Release.checkSwitchPackages(directory));
         Files.createDirectories(directory);
         Files.createFile(directory.resolve("fcitx5-slm-ime_2.5.0-1.deb13_amd64.deb"));
-        Files.createFile(directory.resolve("fcitx5-slm-ime-data_2.5.0-1_all.deb"));
         IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> Release.checkSwitchPackages(directory));
         assertTrue(e.getMessage().contains("build 2.5 first"));
         Files.createFile(directory.resolve("fcitx5-slm-ime-model_1-1_all.deb"));
-        assertEquals(3, Release.checkSwitchPackages(directory).size());
+        assertEquals(2, Release.checkSwitchPackages(directory).size());
     }
 
     @Test

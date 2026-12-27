@@ -121,29 +121,6 @@ size_t addMissing(std::vector<DictionaryEntry> &into, const std::vector<Dictiona
     return added;
 }
 
-std::vector<std::string> fieldsOf(const std::vector<DictionaryEntry> &all) {
-    std::set<std::string> fields;
-    for (const DictionaryEntry &e : all) if (!e.field.empty()) fields.insert(e.field);
-    return {fields.begin(), fields.end()};
-}
-
-std::vector<DictionaryEntry> filterDictionary(const std::vector<DictionaryEntry> &all, const std::string &field,
-                                              const std::string &readingPrefix) {
-    std::vector<DictionaryEntry> out;
-    for (const DictionaryEntry &e : all) {
-        if (!field.empty() && e.field != field) continue;
-        if (!readingPrefix.empty() && e.reading.compare(0, readingPrefix.size(), readingPrefix) != 0) continue;
-        out.push_back(e);
-    }
-    return out;
-}
-
-std::filesystem::path hardWordsPath() {
-    const char *env = std::getenv("SLM_IME_HARD_WORDS");
-    if (env && *env) return env;
-    return "/usr/share/slm-ime/hard_words.tsv";
-}
-
 std::vector<DictionaryEntry> readWordList(const std::filesystem::path &path, size_t &skipped) {
     if (!std::filesystem::exists(path)) throw std::runtime_error("cannot read " + path.string());
     const std::string mark = "\xEF\xBB\xBF";

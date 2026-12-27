@@ -17,7 +17,6 @@ release_stage/
 /debian/fcitx5-slm-ime/
 /debian/slm-ime-server/
 /debian/slm-ime-model/
-/debian/fcitx5-slm-ime-data/
 /data-release/
 /packaging/model/*/model-release/
 /packaging/model/*/debian/.debhelper/
