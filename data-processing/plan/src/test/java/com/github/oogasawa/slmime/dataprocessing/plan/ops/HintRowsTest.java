@@ -24,10 +24,10 @@ class HintRowsTest {
     private static final String SEP = "\u001f";
 
     private static final Map<String, List<String>> WORDS =
-            Map.of("かんせいこんすい", List.of("肝性昏睡"), "よしのや", List.of("吉野家"), "いでんけん", List.of("遺伝研"));
+            Map.of("かんせいこんすい", List.of("肝性昏睡"), "よしのや", List.of("吉野家"), "かがくしつ", List.of("化学室"));
 
     private static final Map<String, List<String>> HOMOPHONES = Map.of(
-            "いでんけん", List.of("遺伝研", "遺伝兼"), "かんせいこんすい", List.of("肝性昏睡", "乾性昏睡"));
+            "かがくしつ", List.of("化学室", "化学質"), "かんせいこんすい", List.of("肝性昏睡", "乾性昏睡"));
 
     private static HintRows rows(int shortest, int maxLen) {
         return new HintRows(WORDS, shortest, 4, maxLen, 0);
@@ -88,12 +88,12 @@ class HintRowsTest {
     @Test
     void rowGetsOnlyTheHintsThatTheAnswerHas() {
         HintRows rows = HintRows.answerAware(HOMOPHONES, 5, 10, 192, 0);
-        assertEquals("いでんけん=遺伝研" + SEP + "ここは" + SEP + "いでんけん\tここは|遺伝研\n",
-                rows.convertTrainingLine("ここは" + SEP + "いでんけん\tここは|遺伝研"));
-        assertEquals("ここは" + SEP + "いでんけん\tここは|いでん研\n",
-                rows.convertTrainingLine("ここは" + SEP + "いでんけん\tここは|いでん研"));
-        assertEquals("ここは" + SEP + "いでんけん\tここは|いでんけん\n",
-                rows.convertTrainingLine("ここは" + SEP + "いでんけん\tここは|いでんけん"));
+        assertEquals("かがくしつ=化学室" + SEP + "ここは" + SEP + "かがくしつ\tここは|化学室\n",
+                rows.convertTrainingLine("ここは" + SEP + "かがくしつ\tここは|化学室"));
+        assertEquals("ここは" + SEP + "かがくしつ\tここは|かがく室\n",
+                rows.convertTrainingLine("ここは" + SEP + "かがくしつ\tここは|かがく室"));
+        assertEquals("ここは" + SEP + "かがくしつ\tここは|かがくしつ\n",
+                rows.convertTrainingLine("ここは" + SEP + "かがくしつ\tここは|かがくしつ"));
     }
 
     @Test
@@ -101,11 +101,11 @@ class HintRowsTest {
         HintRows rows = HintRows.answerAware(WORDS, 5, 10, 192, 10);
         int wrong = 0;
         for (int i = 0; i < 5_000; i++) {
-            String answer = "文" + i + "遺伝研と完成";
+            String answer = "文" + i + "化学室と完成";
             String converted = rows.convertTrainingLine(
-                    "文" + i + SEP + "いでんけんとかんせいこんすい\t文" + i + "|遺伝研|と|完成");
+                    "文" + i + SEP + "かがくしつとかんせいこんすい\t文" + i + "|化学室|と|完成");
             List<String> hints = List.of(converted.substring(0, converted.indexOf(SEP)).split(" "));
-            assertTrue(hints.contains("いでんけん=遺伝研"), converted);
+            assertTrue(hints.contains("かがくしつ=化学室"), converted);
             for (String hint : hints) {
                 String word = hint.substring(hint.indexOf('=') + 1);
                 if (!answer.contains(word)) {
@@ -121,15 +121,15 @@ class HintRowsTest {
     @Test
     void wrongHintStaysWithinTheMostHints() {
         HintRows rows = HintRows.answerAware(WORDS, 5, 1, 192, 100);
-        String converted = rows.convertTrainingLine(SEP + "いでんけんとかんせいこんすい\t遺伝研|と|完成");
+        String converted = rows.convertTrainingLine(SEP + "かがくしつとかんせいこんすい\t化学室|と|完成");
         assertEquals(1, converted.substring(0, converted.indexOf(SEP)).split(" ").length, converted);
     }
 
     @Test
     void readingOfFiveKanaGetsAHint() {
-        assertEquals("いでんけん=遺伝研" + SEP + SEP + "いでんけん\t遺伝研\n",
-                rows(5, 192).convertTrainingLine(SEP + "いでんけん\t遺伝研"));
-        assertEquals(SEP + "いでんけん\t遺伝研\n", rows(6, 192).convertTrainingLine(SEP + "いでんけん\t遺伝研"));
+        assertEquals("かがくしつ=化学室" + SEP + SEP + "かがくしつ\t化学室\n",
+                rows(5, 192).convertTrainingLine(SEP + "かがくしつ\t化学室"));
+        assertEquals(SEP + "かがくしつ\t化学室\n", rows(6, 192).convertTrainingLine(SEP + "かがくしつ\t化学室"));
     }
 
     @Test

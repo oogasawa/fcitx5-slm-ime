@@ -163,14 +163,14 @@ static void substitution() {
 // The table that the engine reads takes the limits of the constants: a reading of exactly kShortestReading kana
 static void theTableGivesTheShortestReading() {
     std::string path = "/tmp/hints-test-shortest.tsv";
-    std::ofstream(path) << "いでんけん\t遺伝研\n";
+    std::ofstream(path) << "かがくしつ\t化学室\n";
     HintTable table(path);
-    std::vector<Hint> found = table.of(toU32("いでんけん"));
+    std::vector<Hint> found = table.of(toU32("かがくしつ"));
     if (found.size() != 1) {
         std::printf("FAIL a reading of 5 kana must be a hint of the table, got %zu hints\n", found.size());
         failures++;
     } else {
-        check("the word of a reading of 5 kana", found[0].word, toU32("遺伝研"));
+        check("the word of a reading of 5 kana", found[0].word, toU32("化学室"));
     }
     std::filesystem::remove(path);
 }

@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.logging.Logger;
 
 /**
- * A training job on a B200 node of the NIG supercomputer, run through Slurm from {@code at022vm02}.
+ * A training job on a B200 node of the supercomputer, run through Slurm from {@code at022vm02}.
  *
  * <p>The job runs {@code train.py} of {@code ~/slm-ime-train/} with {@link TrainingSettings}. With one GPU it is run
  * by Python, with more by {@code torchrun}, one process per GPU (DistributedDataParallel). The training data and the

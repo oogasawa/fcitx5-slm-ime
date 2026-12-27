@@ -7,7 +7,7 @@
 #SBATCH --mem=400G
 #SBATCH --time=36:00:00
 #SBATCH --output=%x-%j.log
-# One training cycle entirely on the B200 node, nothing leaves NIG:
+# One training cycle entirely on the B200 node, nothing leaves the site:
 #   1. the readings of the chunks not cleaned yet are cleaned (the clean-readings operation of data-processing/prod; the cleaned chunks are kept in
 #      ~/slm-ime-prep/clean and used again by the next cycle),
 #   2. the rows are cut and given hints with the arguments of the units 1 to 2 (--partial-start-percent 20 too),
