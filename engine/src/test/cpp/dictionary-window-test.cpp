@@ -70,16 +70,16 @@ int main(int argc, char **argv) {
         CHECK(marks.condition().contains(QString::number(cv::kShortestReading)), "the text has the reading limit");
         CHECK(marks.condition().contains(QString::number(cv::kFewestWordChars)), "the text has the word limit");
         CHECK(givenAsHint({"こうみゃくそ", "硬脈素", "", ""}), "6 kana and 3 characters are given");
-        CHECK(givenAsHint({"いでんけん", "遺伝研", "", ""}), "a reading of 5 kana (いでんけん, 遺伝研) is given");
+        CHECK(givenAsHint({"かがくしつ", "化学室", "", ""}), "a reading of 5 kana (かがくしつ, 化学室) is given");
         CHECK(!givenAsHint({"けんがく", "見学者", "", ""}), "a reading of 4 kana is not given");
         CHECK(!givenAsHint({"こうみゃくそ", "硬脈", "", ""}), "a word of 2 characters is not given");
         int first = static_cast<int>(marks.entries().size());
         marks.addEntry({"けんがく", "見学者", "", ""});       // 4 kana (12 bytes): short reading
         marks.addEntry({"こうみゃくそ", "硬脈", "", ""});       // word of 2 characters (6 bytes)
-        marks.addEntry({"いでんけん", "遺伝研", "", ""});       // 5 kana and 3 characters: meets both
+        marks.addEntry({"かがくしつ", "化学室", "", ""});       // 5 kana and 3 characters: meets both
         CHECK(marks.rowMarked(first), "the reading of 4 kana is marked");
         CHECK(marks.rowMarked(first + 1), "the short word is marked");
-        CHECK(!marks.rowMarked(first + 2), "いでんけん, 遺伝研 is not marked");
+        CHECK(!marks.rowMarked(first + 2), "かがくしつ, 化学室 is not marked");
         auto *table = marks.findChild<QTableWidget *>();
         CHECK(table != nullptr, "the table is there");
         if (table) {
