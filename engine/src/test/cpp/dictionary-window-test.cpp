@@ -113,14 +113,14 @@ int main(int argc, char **argv) {
     // The file that the dictionary tool of Mozc exports: reading, word, part of speech, comment
     {
         fs::path mozc = dir / "mozc.txt";
-        std::ofstream(mozc) << "\xEF\xBB\xBFいでんけん\t遺伝研\t組織\t国立遺伝学研究所\r\n"
+        std::ofstream(mozc) << "\xEF\xBB\xBFかがくしつ\t化学室\t組織\t化学の実験の部屋\r\n"
                                "# a comment\n\n"
                                "はんだごて\t半田鏝\t名詞\t\n"
                                "しゃっくり\t吃逆\t抑制単語\t\n"
                                "no word here\n"
                                "\x82\xa0\x82\xa2\t\x88\xc0\t\t\n";
         size_t skipped = 0;
-        const std::vector<DictionaryEntry> want = {{"いでんけん", "遺伝研", "組織", "国立遺伝学研究所"},
+        const std::vector<DictionaryEntry> want = {{"かがくしつ", "化学室", "組織", "化学の実験の部屋"},
                                                    {"はんだごて", "半田鏝", "名詞", ""}};
         CHECK(readWordList(mozc, skipped) == want, "the words of the Mozc file");
         CHECK(skipped == 3, "a suppressed word, a line without a word and a Shift_JIS line are skipped");
@@ -134,16 +134,16 @@ int main(int argc, char **argv) {
         CHECK(marks.condition().contains(QString::number(cv::kShortestReading)), "the text has the reading limit");
         CHECK(marks.condition().contains(QString::number(cv::kFewestWordChars)), "the text has the word limit");
         CHECK(givenAsHint({"こうみゃくそ", "硬脈素", "", ""}), "6 kana and 3 characters are given");
-        CHECK(givenAsHint({"いでんけん", "遺伝研", "", ""}), "a reading of 5 kana (いでんけん, 遺伝研) is given");
+        CHECK(givenAsHint({"かがくしつ", "化学室", "", ""}), "a reading of 5 kana (かがくしつ, 化学室) is given");
         CHECK(!givenAsHint({"けんがく", "見学者", "", ""}), "a reading of 4 kana is not given");
         CHECK(!givenAsHint({"こうみゃくそ", "硬脈", "", ""}), "a word of 2 characters is not given");
         int first = static_cast<int>(marks.entries().size());
         marks.addEntry({"けんがく", "見学者", "", ""});       // 4 kana (12 bytes): short reading
         marks.addEntry({"こうみゃくそ", "硬脈", "", ""});       // word of 2 characters (6 bytes)
-        marks.addEntry({"いでんけん", "遺伝研", "", ""});       // 5 kana and 3 characters: meets both
+        marks.addEntry({"かがくしつ", "化学室", "", ""});       // 5 kana and 3 characters: meets both
         CHECK(marks.rowMarked(first), "the reading of 4 kana is marked");
         CHECK(marks.rowMarked(first + 1), "the short word is marked");
-        CHECK(!marks.rowMarked(first + 2), "いでんけん, 遺伝研 is not marked");
+        CHECK(!marks.rowMarked(first + 2), "かがくしつ, 化学室 is not marked");
         auto *table = marks.findChild<QTableWidget *>();
         CHECK(table != nullptr, "the table is there");
         if (table) {

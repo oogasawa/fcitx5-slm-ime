@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /** The limits {@link HintRows} refuses instead of failing later or doing something else than asked. */
 class HintRowsLimitsTest {
 
-    private static final Map<String, List<String>> WORDS = Map.of("いでんけん", List.of("遺伝研"));
+    private static final Map<String, List<String>> WORDS = Map.of("かがくしつ", List.of("化学室"));
 
     @Test
     void noWorkersIsRefusedWithAClearError(@TempDir Path dir) throws IOException {
