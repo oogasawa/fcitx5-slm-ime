@@ -1,0 +1,21 @@
+# Maintainer: Osamu Ogasawara
+pkgname=fcitx5-slm-ime-model
+pkgver=1
+pkgrel=1
+_commit=4f26a2516ad0dcf89481d1817d1c279e9bafd0ed
+pkgdesc="Conversion model of fcitx5-slm-ime trained on the Japanese Wikipedia"
+arch=('any')
+url="https://huggingface.co/oogasawa/fcitx5-slm-ime"
+license=('CC-BY-SA-4.0')
+source=("$pkgname-$pkgver.safetensors::$url/resolve/$_commit/model.safetensors"
+        "$pkgname-$pkgver-tokenizer.json::$url/resolve/$_commit/tokenizer.json"
+        "$pkgname-$pkgver-README.md::$url/resolve/$_commit/README.md")
+sha256sums=('a7ad35c0e6ccb9757cddeb8f21bfd1b050929f2e1c111a345c60f864cf822c6f'
+            '38456e4c648264aad9e9aa26794dfc2273bb877efe9f38a5771f44e1c62b6981'
+            '35d32d3c577fcf48258f84fbd55c3970710bcc079f5f14f3172e02ce79c94734')
+
+package() {
+  install -Dm644 "$pkgname-$pkgver.safetensors" "$pkgdir/usr/share/slm-ime/model/model.safetensors"
+  install -Dm644 "$pkgname-$pkgver-tokenizer.json" "$pkgdir/usr/share/slm-ime/model/tokenizer.json"
+  install -Dm644 "$pkgname-$pkgver-README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

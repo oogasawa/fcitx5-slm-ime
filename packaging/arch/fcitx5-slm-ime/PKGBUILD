@@ -1,0 +1,31 @@
+# Maintainer: Osamu Ogasawara
+pkgname=fcitx5-slm-ime
+pkgver=2.5.1
+pkgrel=1
+pkgdesc="Japanese input method for fcitx5 based on a small Transformer model"
+arch=('x86_64')
+url="https://github.com/oogasawa/fcitx5-slm-ime"
+license=('Apache-2.0')
+depends=('fcitx5' 'fcitx5-slm-ime-model' 'anthy' 'qt5-base' 'libgcc' 'libstdc++' 'glibc')
+makedepends=('cmake' 'eigen' 'nlohmann-json')
+optdepends=('fcitx5-configtool: select and configure the input method'
+            'xdg-utils: show the key bindings in the browser')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('7e7c69de86295a74a27572f620566e39a60de94bcbb7a8b8eb6170b03232f148')
+
+build() {
+  cmake -B build -S "$pkgname-$pkgver/engine" \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -Wno-dev
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "$pkgname-$pkgver/README.md" -t "$pkgdir/usr/share/doc/$pkgname"
+}

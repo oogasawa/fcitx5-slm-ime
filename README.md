@@ -173,7 +173,16 @@ there, run `im-config -n fcitx5` and log out and in again before step 1.
 
 ## Install with the RPM packages
 
-Tested on Fedora 44. The packages are the same two: `fcitx5-slm-ime` and `fcitx5-slm-ime-model`. Download them from
+The packages are the same two: `fcitx5-slm-ime` and `fcitx5-slm-ime-model`. On Fedora, install them from the COPR
+repository [`oogasawa/fcitx5-slm-ime`](https://copr.fedorainfracloud.org/coprs/oogasawa/fcitx5-slm-ime/), so that `dnf
+upgrade` also upgrades them (tested on Fedora 43 and 44):
+
+```bash
+sudo dnf copr enable oogasawa/fcitx5-slm-ime
+sudo dnf install fcitx5-slm-ime
+```
+
+Or download the packages for Fedora 44 from
 <https://github.com/oogasawa/fcitx5-slm-ime/releases/latest> into one directory and run this command in it:
 
 ```bash
@@ -181,6 +190,22 @@ sudo dnf install ./fcitx5-slm-ime-*.rpm
 ```
 
 Then follow [After installing](#after-installing).
+
+## Install on Arch Linux
+
+The two packages are not on the AUR yet. Their `PKGBUILD` files are in [`packaging/arch`](packaging/arch) (tested on
+`x86_64`). Build and install the model first, then the program:
+
+```bash
+sudo pacman -S --needed base-devel git
+git clone https://github.com/oogasawa/fcitx5-slm-ime.git
+cd fcitx5-slm-ime/packaging/arch/fcitx5-slm-ime-model
+makepkg -si
+cd ../fcitx5-slm-ime
+makepkg -si
+```
+
+The model is downloaded from Hugging Face. Then follow [After installing](#after-installing).
 
 ## Install from source
 
