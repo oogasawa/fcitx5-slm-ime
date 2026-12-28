@@ -78,10 +78,13 @@ public final class Strategy3 {
     public static final String RUN_NAME = "strategy3-v2";
 
     /**
-     * The training job of {@link #RUN_NAME} on b200-04: 4 GPUs, with the settings shared with strategy 2.
+     * The training job of {@link #RUN_NAME} on b200-04: 2 GPUs, with the settings shared with strategy 2. The
+     * 1,024 rows of a step are shared by the 2 GPUs, so the steps are those of 4 GPUs. The memory is 500G: the 4
+     * GPUs of strategy2-v2 (90.3 million rows) used at most 741 GB, and this run has 2 processes and 28.7 million
+     * rows; with 500G the job fits beside the jobs of other users on b200-04.
      */
     public static final B200TrainingJob TRAINING_JOB =
-            new B200TrainingJob(RUN_NAME, 4, "1750G", "3-00:00:00", TrainingSettings.SHARED);
+            new B200TrainingJob(RUN_NAME, 2, "500G", "3-00:00:00", TrainingSettings.SHARED);
 
     /** The name of a chunk file of the hiragana-kanji pair intermediate data. */
     private static final Pattern CHUNK_NAME = Pattern.compile("wiki_(\\d{7})\\.tsv");
