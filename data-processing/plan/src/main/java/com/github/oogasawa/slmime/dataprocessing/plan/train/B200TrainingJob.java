@@ -112,7 +112,7 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
      * @param target the file it points to
      * @throws IOException if the link cannot be made, or {@code link} is there and is not a symbolic link
      */
-    private static void link(Path link, Path target) throws IOException {
+    static void link(Path link, Path target) throws IOException {
         if (Files.isSymbolicLink(link)) {
             Files.delete(link);
         } else if (Files.exists(link)) {

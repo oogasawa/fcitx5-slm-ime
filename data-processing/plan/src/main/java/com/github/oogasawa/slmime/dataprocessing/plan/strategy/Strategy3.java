@@ -13,6 +13,7 @@ import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitDictFixedBunsets
 import com.github.oogasawa.slmime.dataprocessing.plan.data.WeightFile;
 import com.github.oogasawa.slmime.dataprocessing.plan.ops.BunsetsuRows;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.B200TrainingJob;
+import com.github.oogasawa.slmime.dataprocessing.plan.train.H200TrainingJob;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.TrainingSettings;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.WeightExporter;
 import com.github.oogasawa.slmime.dataprocessing.plan.type.Purpose;
@@ -85,6 +86,14 @@ public final class Strategy3 {
      */
     public static final B200TrainingJob TRAINING_JOB =
             new B200TrainingJob(RUN_NAME, 2, "500G", "3-00:00:00", TrainingSettings.SHARED);
+
+    /**
+     * The training job of {@link #RUN_NAME} on GPUs 0 to 3 of h200-01, with the same settings as
+     * {@link #TRAINING_JOB}: the 1,024 rows of a step are shared by the 4 GPUs, so the steps are the same. It writes
+     * the same checkpoints, so step 7 reads them as it reads those of {@link #TRAINING_JOB}.
+     */
+    public static final H200TrainingJob H200_TRAINING_JOB =
+            new H200TrainingJob(RUN_NAME, List.of(0, 1, 2, 3), TrainingSettings.SHARED);
 
     /** The name of a chunk file of the hiragana-kanji pair intermediate data. */
     private static final Pattern CHUNK_NAME = Pattern.compile("wiki_(\\d{7})\\.tsv");
@@ -296,6 +305,21 @@ public final class Strategy3 {
     public static Checkpoint runTrain(Path root) throws IOException, InterruptedException {
         WikipediaDataLayout wiki = new WikipediaDataLayout(root);
         return TRAINING_JOB.submitAndWait(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
+                wiki.context.file(Strategy.STRATEGY3, Purpose.VALID));
+    }
+
+    /**
+     * Runs step 6 on h200-01 with {@link #H200_TRAINING_JOB}, on the context data that step 5 already made. This must
+     * be run on h200-01.
+     *
+     * @param root the root directory
+     * @return the checkpoint of the epoch with the lowest training loss
+     * @throws IOException          if the job cannot be started or fails
+     * @throws InterruptedException if the waiting is interrupted
+     */
+    public static Checkpoint runTrainH200(Path root) throws IOException, InterruptedException {
+        WikipediaDataLayout wiki = new WikipediaDataLayout(root);
+        return H200_TRAINING_JOB.runAndWait(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
                 wiki.context.file(Strategy.STRATEGY3, Purpose.VALID));
     }
 

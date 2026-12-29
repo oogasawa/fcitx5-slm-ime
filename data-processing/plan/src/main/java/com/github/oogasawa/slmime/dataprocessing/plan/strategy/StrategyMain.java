@@ -31,6 +31,7 @@ import java.util.stream.Stream;
  *   <li>{@code strategy3-pairs ROOT URL=MODEL=WORKERS[,...]}, {@code strategy3-dict ROOT},
  *       {@code strategy3-data ROOT TEST_A TEST_B}, {@code strategy3-train ROOT}, {@code strategy3-eval ROOT}: steps 1 and 2, step 3,
  *       steps 4 and 5, step 6 and steps 7 and 8 of strategy 3 ({@link Strategy3}).</li>
+ *   <li>{@code strategy3-train-h200 ROOT}: step 6 of strategy 3 on h200-01 ({@link Strategy3#runTrainH200}).</li>
  *   <li>{@code strategy1-hint ROOT}: puts dictionary hints in the data of {@code strategy1-v2} under
  *       {@code ROOT/strategy1} ({@link Strategy1Hint#hintData}).</li>
  *   <li>{@code strategy1-v4-train ROOT TRAIN_DIR}: trains {@code strategy1-v4} on the hint data with
@@ -167,6 +168,10 @@ public final class StrategyMain {
             out.println("best checkpoint: " + Strategy3.runTrain(Path.of(args[1])).file());
             return 0;
         }
+        if (command.equals("strategy3-train-h200") && args.length == 2) {
+            out.println("best checkpoint: " + Strategy3.runTrainH200(Path.of(args[1])).file());
+            return 0;
+        }
         if (command.equals("strategy3-eval") && args.length == 2) {
             out.println("accuracy table: " + Strategy3.runEvaluate(Path.of(args[1])).file());
             return 0;
@@ -228,6 +233,8 @@ public final class StrategyMain {
         out.println("  strategy3-dict ROOT                               step 3 of strategy 3");
         out.println("  strategy3-data ROOT TEST_A TEST_B                 steps 4 and 5 of strategy 3");
         out.println("  strategy3-train ROOT                              step 6 of strategy 3 (" + Strategy3.RUN_NAME
+                + ")");
+        out.println("  strategy3-train-h200 ROOT                         step 6 of strategy 3 on h200-01 (" + Strategy3.RUN_NAME
                 + ")");
         out.println("  strategy3-eval ROOT                               steps 7 and 8 of strategy 3 (" + Strategy3.RUN_NAME
                 + ")");
