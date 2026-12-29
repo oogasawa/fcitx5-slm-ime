@@ -182,6 +182,22 @@ public record B200TrainingJob(String runName, int gpus, String memory, String ti
             throw new IOException("The training job " + runName + " ended with status " + status + "; see the log in "
                     + jobs);
         }
-        return bestCheckpoint();
+        return checkWritten(bestCheckpoint());
+    }
+
+    /**
+     * Checks that a job wrote its checkpoint. {@code sbatch --wait} also ends with status 0 when the job was
+     * cancelled while it waited, so the status alone does not tell that the job trained.
+     *
+     * @param checkpoint the checkpoint the job writes
+     * @return {@code checkpoint}
+     * @throws IOException if the file of {@code checkpoint} is not there
+     */
+    static Checkpoint checkWritten(Checkpoint checkpoint) throws IOException {
+        if (!Files.isRegularFile(checkpoint.file())) {
+            throw new IOException("The job ended without writing " + checkpoint.file()
+                    + "; it may have been cancelled");
+        }
+        return checkpoint;
     }
 }

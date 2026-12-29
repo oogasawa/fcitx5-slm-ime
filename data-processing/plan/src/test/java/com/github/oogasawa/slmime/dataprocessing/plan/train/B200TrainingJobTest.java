@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.github.oogasawa.slmime.dataprocessing.plan.data.Checkpoint;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,5 +31,13 @@ class B200TrainingJobTest {
         assertDoesNotThrow(() -> B200TrainingJob.checkSameData(link, dir.resolve("a.tsv")));
         Files.createSymbolicLink(link, dir.resolve("a.tsv").toAbsolutePath());
         assertDoesNotThrow(() -> B200TrainingJob.checkSameData(link, dir.resolve("a.tsv")));
+    }
+
+    @Test
+    void aJobThatWroteNoCheckpointFailsBecauseItMayHaveBeenCancelled() throws IOException {
+        Checkpoint best = new Checkpoint(dir.resolve("best.pt"));
+        assertThrows(IOException.class, () -> B200TrainingJob.checkWritten(best));
+        Files.writeString(best.file(), "weights");
+        assertDoesNotThrow(() -> B200TrainingJob.checkWritten(best));
     }
 }
