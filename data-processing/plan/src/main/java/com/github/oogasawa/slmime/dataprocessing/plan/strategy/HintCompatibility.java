@@ -36,6 +36,9 @@ import java.util.logging.Logger;
  *     with the words of the hard-word table that occur in the correct texts, compared with the earlier run of
  *     {@code strategy1-v2} ({@code ROOT/evaluation/full/}). The results are in {@code ROOT/evaluation/strategy1-v4/}.
  *     </li>
+ * <li>{@code hint-strategy3-v4 ROOT CONVERSION_DUMP}: the models {@code strategy2-v4} and {@code strategy3-v4}, each
+ *     run without hints and with the words of the hard-word table that occur in the correct texts, as
+ *     {@code hint-v4} runs {@code strategy1-v4}. The results are in {@code ROOT/evaluation/strategy3-v4/}.</li>
  * </ul>
  */
 public final class HintCompatibility {
@@ -214,7 +217,7 @@ public final class HintCompatibility {
      */
     public static int run(String[] args, PrintStream out) throws IOException, InterruptedException {
         if (args.length != 3) {
-            out.println("usage: hint-compat|hint-most|hint-v4 ROOT CONVERSION_DUMP");
+            out.println("usage: hint-compat|hint-most|hint-v4|hint-strategy3-v4 ROOT CONVERSION_DUMP");
             return 2;
         }
         Strategy2DataLayout layout = new Strategy2DataLayout(Path.of(args[1]));
@@ -279,6 +282,22 @@ public final class HintCompatibility {
             pairs.add(new String[] {"strategy1-v4@nohints", "strategy1-v4@answerhints"});
             table = outDir.resolve("metrics-strategy1-v4.tsv");
             stem = "changed-strategy1-v4";
+        } else if (args[0].equals("hint-strategy3-v4")) {
+            outDir = evaluation.resolve("strategy3-v4");
+            Files.createDirectories(outDir);
+            Path answerWords = outDir.resolve("hard_words-answers.tsv");
+            int words = AnswerHintTable.write(hardWords, List.copyOf(benchmarks.values()), answerWords);
+            out.println("hint words that occur in the correct texts: " + words);
+            for (String run : List.of("strategy2-v4", "strategy3-v4")) {
+                Path model = evaluation.getParent().resolve("models").resolve(run);
+                Path weights = model.resolve(run + ".bin");
+                Path tokenizer = model.resolve("tokenizer.json");
+                variants.add(new Variant(run + "@nohints", weights, tokenizer, null, 0));
+                variants.add(new Variant(run + "@answerhints", weights, tokenizer, answerWords, 0));
+                pairs.add(new String[] {run + "@nohints", run + "@answerhints"});
+            }
+            table = outDir.resolve("metrics-strategy3-v4.tsv");
+            stem = "changed-strategy3-v4";
         } else {
             out.println("unknown command " + args[0]);
             return 2;

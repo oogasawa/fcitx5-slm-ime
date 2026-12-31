@@ -12,6 +12,7 @@ import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitContextDataAB;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.SplitDictFixedBunsetsuAB;
 import com.github.oogasawa.slmime.dataprocessing.plan.data.WeightFile;
 import com.github.oogasawa.slmime.dataprocessing.plan.ops.BunsetsuRows;
+import com.github.oogasawa.slmime.dataprocessing.plan.ops.HintRows;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.B200TrainingJob;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.H200TrainingJob;
 import com.github.oogasawa.slmime.dataprocessing.plan.train.TrainingSettings;
@@ -94,6 +95,19 @@ public final class Strategy3 {
      */
     public static final H200TrainingJob H200_TRAINING_JOB =
             new H200TrainingJob(RUN_NAME, List.of(0, 1, 2, 3), TrainingSettings.SHARED);
+
+    /** The name of the model of strategy 3 trained with dictionary hints, for the engine of version 4 (2.5). */
+    public static final String HINT_RUN_NAME = "strategy3-v4";
+
+    /**
+     * The training job of {@link #HINT_RUN_NAME} on GPUs 0 to 3 of h200-01: the settings of
+     * {@link #H200_TRAINING_JOB}, the hint data of {@link #hintData(Path)}.
+     */
+    public static final H200TrainingJob H200_HINT_TRAINING_JOB =
+            new H200TrainingJob(HINT_RUN_NAME, List.of(0, 1, 2, 3), TrainingSettings.SHARED);
+
+    /** The number of threads that make hints; h200-01 has 128 CPUs. */
+    public static final int HINT_WORKERS = 24;
 
     /** The name of a chunk file of the hiragana-kanji pair intermediate data. */
     private static final Pattern CHUNK_NAME = Pattern.compile("wiki_(\\d{7})\\.tsv");
@@ -321,6 +335,54 @@ public final class Strategy3 {
         WikipediaDataLayout wiki = new WikipediaDataLayout(root);
         return H200_TRAINING_JOB.runAndWait(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
                 wiki.context.file(Strategy.STRATEGY3, Purpose.VALID));
+    }
+
+    /**
+     * Puts dictionary hints in the context data of step 5, as {@link Strategy1Hint#hintData(Path)} does for
+     * {@code strategy1-v4}: the same dictionary, limits and share of wrong hints. The files written are
+     * {@code ROOT/wikipedia/6-hint/strategy3-train.tsv} and {@code strategy3-valid.tsv}; the input files are not changed.
+     *
+     * @param root the root directory
+     * @return the numbers of rows written, in the order training, training-loss
+     * @throws IOException if a file cannot be read or written
+     */
+    public static List<HintRows.Counts> hintData(Path root) throws IOException {
+        WikipediaDataLayout wiki = new WikipediaDataLayout(root);
+        HintRows rows = HintRows.answerAware(
+                HintRows.loadHardWords(new DictionaryLayout(root).hardWords(), Strategy1Hint.FEWEST_CHARS),
+                Strategy1Hint.SHORTEST, Strategy1Hint.MOST, Strategy1Hint.MAX_LEN, Strategy1Hint.WRONG_PERCENT);
+        Files.createDirectories(wiki.hint.dir);
+        List<HintRows.Counts> counts = new ArrayList<>();
+        for (Purpose purpose : List.of(Purpose.TRAIN, Purpose.VALID)) {
+            counts.add(rows.convertFile(wiki.context.file(Strategy.STRATEGY3, purpose),
+                    wiki.hint.file(Strategy.STRATEGY3, purpose), true, HINT_WORKERS));
+        }
+        return counts;
+    }
+
+    /**
+     * Trains {@value #HINT_RUN_NAME} on GPUs 0 to 3 of h200-01 with {@link #H200_HINT_TRAINING_JOB}, on the hint data
+     * of {@link #hintData(Path)}. The character table is that of {@value #RUN_NAME}, copied into the data directory of
+     * the run before the first start, so that both models read the same characters; a hint word with a character
+     * the table lacks is read as unknown. This must be run on h200-01. A run that was stopped is resumed by running
+     * this again.
+     *
+     * @param root the root directory
+     * @return the checkpoint of the epoch with the lowest training loss
+     * @throws IOException          if the character table of {@value #RUN_NAME} is missing, or the job fails
+     * @throws InterruptedException if the waiting is interrupted
+     */
+    public static Checkpoint runTrainHintH200(Path root) throws IOException, InterruptedException {
+        WikipediaDataLayout wiki = new WikipediaDataLayout(root);
+        Path dataDir = Files.createDirectories(
+                B200TrainingJob.TRAIN_HOME.resolve("data").resolve(HINT_RUN_NAME));
+        Path tokenizer = dataDir.resolve("tokenizer.json");
+        if (!Files.exists(tokenizer)) {
+            Files.copy(B200TrainingJob.TRAIN_HOME.resolve("data").resolve(RUN_NAME).resolve("tokenizer.json"),
+                    tokenizer);
+        }
+        return H200_HINT_TRAINING_JOB.runAndWait(wiki.hint.file(Strategy.STRATEGY3, Purpose.TRAIN),
+                wiki.hint.file(Strategy.STRATEGY3, Purpose.VALID));
     }
 
     /**

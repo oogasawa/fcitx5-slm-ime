@@ -32,6 +32,12 @@ import java.util.stream.Stream;
  *       {@code strategy3-data ROOT TEST_A TEST_B}, {@code strategy3-train ROOT}, {@code strategy3-eval ROOT}: steps 1 and 2, step 3,
  *       steps 4 and 5, step 6 and steps 7 and 8 of strategy 3 ({@link Strategy3}).</li>
  *   <li>{@code strategy3-train-h200 ROOT}: step 6 of strategy 3 on h200-01 ({@link Strategy3#runTrainH200}).</li>
+ *   <li>{@code strategy3-hint ROOT}: puts dictionary hints in the context data of strategy 3
+ *       ({@link Strategy3#hintData}).</li>
+ *   <li>{@code strategy3-v4-train-h200 ROOT}: trains {@code strategy3-v4} on that data on h200-01
+ *       ({@link Strategy3#runTrainHintH200}).</li>
+ *   <li>{@code hint-strategy3-v4 ROOT CONVERSION_DUMP}: measures {@code strategy2-v4} and {@code strategy3-v4} with
+ *       and without hints ({@link HintCompatibility}).</li>
  *   <li>{@code strategy1-hint ROOT}: puts dictionary hints in the data of {@code strategy1-v2} under
  *       {@code ROOT/strategy1} ({@link Strategy1Hint#hintData}).</li>
  *   <li>{@code strategy1-v4-train ROOT TRAIN_DIR}: trains {@code strategy1-v4} on the hint data with
@@ -120,7 +126,8 @@ public final class StrategyMain {
             }
             return 0;
         }
-        if (command.equals("hint-compat") || command.equals("hint-most") || command.equals("hint-v4")) {
+        if (command.equals("hint-compat") || command.equals("hint-most") || command.equals("hint-v4")
+                || command.equals("hint-strategy3-v4")) {
             return HintCompatibility.run(args, out);
         }
         if (command.equals("strategy2-v4-train") && args.length == 2) {
@@ -170,6 +177,18 @@ public final class StrategyMain {
         }
         if (command.equals("strategy3-train-h200") && args.length == 2) {
             out.println("best checkpoint: " + Strategy3.runTrainH200(Path.of(args[1])).file());
+            return 0;
+        }
+        if (command.equals("strategy3-hint") && args.length == 2) {
+            List<HintRows.Counts> counts = Strategy3.hintData(Path.of(args[1]));
+            String[] names = {"training", "training-loss"};
+            for (int i = 0; i < names.length; i++) {
+                out.println(names[i] + ": rows=" + counts.get(i).rows() + " hinted=" + counts.get(i).hintedRows());
+            }
+            return 0;
+        }
+        if (command.equals("strategy3-v4-train-h200") && args.length == 2) {
+            out.println("best checkpoint: " + Strategy3.runTrainHintH200(Path.of(args[1])).file());
             return 0;
         }
         if (command.equals("strategy3-eval") && args.length == 2) {
@@ -236,6 +255,11 @@ public final class StrategyMain {
                 + ")");
         out.println("  strategy3-train-h200 ROOT                         step 6 of strategy 3 on h200-01 (" + Strategy3.RUN_NAME
                 + ")");
+        out.println("  strategy3-hint ROOT                               dictionary hints in the context data of strategy 3");
+        out.println("  strategy3-v4-train-h200 ROOT                      train " + Strategy3.HINT_RUN_NAME
+                + " on that data on h200-01");
+        out.println("  hint-strategy3-v4 ROOT CONVERSION_DUMP            measure strategy2-v4 and " + Strategy3.HINT_RUN_NAME
+                + " with and without hints");
         out.println("  strategy3-eval ROOT                               steps 7 and 8 of strategy 3 (" + Strategy3.RUN_NAME
                 + ")");
         out.println("  zenzai-local-build WORK                           build Zenzai in WORK on this machine");

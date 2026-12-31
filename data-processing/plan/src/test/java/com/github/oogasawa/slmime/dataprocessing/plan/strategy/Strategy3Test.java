@@ -122,6 +122,44 @@ class Strategy3Test {
     }
 
     @Test
+    void hintDataKeepsEveryRowAndHintsOnlyWordsOfTheAnswer() throws IOException {
+        WikipediaDataLayout wiki = new WikipediaDataLayout(root);
+        Path hardWords = new DictionaryLayout(root).hardWords();
+        Files.createDirectories(hardWords.getParent());
+        Files.writeString(hardWords, "かんじへんかん\t漢字変換\nかんじへんかん\t感じ返還\n", StandardCharsets.UTF_8);
+        Files.createDirectories(wiki.context.dir);
+        String sep = "\u001f";
+        Files.writeString(wiki.context.file(Strategy.STRATEGY3, Purpose.TRAIN),
+                "前" + sep + "かんじへんかんする\t漢字変換|する\n" + sep + "あめ\t雨\n", StandardCharsets.UTF_8);
+        Files.writeString(wiki.context.file(Strategy.STRATEGY3, Purpose.VALID),
+                sep + "かんじへんかん\t漢字変換\n", StandardCharsets.UTF_8);
+
+        var counts = Strategy3.hintData(root);
+
+        assertEquals(2, counts.get(0).rows());
+        assertEquals(1, counts.get(0).hintedRows());
+        assertEquals(1, counts.get(1).rows());
+        List<String> train = Files.readAllLines(wiki.hint.file(Strategy.STRATEGY3, Purpose.TRAIN));
+        // one wrong word may be added to a hinted row, chosen by the checksum of the row
+        assertTrue(train.get(0).contains("かんじへんかん=漢字変換"), train.get(0));
+        assertTrue(train.get(0).endsWith(sep + "前" + sep + "かんじへんかんする\t漢字変換|する"), train.get(0));
+        assertEquals(sep + "あめ\t雨", train.get(1));
+    }
+
+    @Test
+    void theHintedModelHasItsOwnNameAndTheCommandsAreListed() throws IOException, InterruptedException {
+        assertEquals("strategy3-v4", Strategy3.H200_HINT_TRAINING_JOB.runName());
+        assertEquals(List.of(0, 1, 2, 3), Strategy3.H200_HINT_TRAINING_JOB.gpuIds());
+        assertTrue(Strategy3.H200_HINT_TRAINING_JOB.script().contains("--run-name strategy3-v4"));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        StrategyMain.run(new String[] {"help"}, new PrintStream(bytes, true, StandardCharsets.UTF_8));
+        String usage = bytes.toString(StandardCharsets.UTF_8);
+        for (String command : List.of("strategy3-hint", "strategy3-v4-train-h200", "hint-strategy3-v4")) {
+            assertTrue(usage.contains(command), command);
+        }
+    }
+
+    @Test
     void evaluationUsesTheContextDataOfStep5AndTheCheckpointOfTheTrainingJob() {
         Strategy3 strategy3 = new Strategy3(Path.of("/tmp/s3root"), null);
         SplitContextDataAB files = strategy3.contextFiles();
