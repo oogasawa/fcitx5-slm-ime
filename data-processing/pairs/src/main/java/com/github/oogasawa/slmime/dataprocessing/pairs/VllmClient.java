@@ -2,7 +2,8 @@
 // commit 5fabd30, the version that made the training pairs of the releases (Apache License 2.0, the same author).
 // Only the package, ActionResult (now in this package), the headers for a GPU broker (sent only when the system
 // property pairs.background is true) and the URL and the model (arguments of the constructor, with no default
-// address or model) were changed.
+// address or model) were changed. For read-kanji, the lines per request, max_tokens and a check that the bunsetsu
+// marks stay where they were became arguments of a second constructor; the first constructor keeps the old values.
 package com.github.oogasawa.slmime.dataprocessing.pairs;
 
 import java.net.URI;
@@ -119,6 +120,8 @@ public class VllmClient {
      * measurement is recorded.
      */
     private static final int BATCH_SIZE = 20;
+    /** The most tokens the model may write in one answer, for the first constructor. */
+    private static final int MAX_TOKENS = 8192;
     /**
      * The number of times a line whose reading was not acceptable is asked again, one line at a time.
      *
@@ -131,6 +134,15 @@ public class VllmClient {
     private final String vllmUrl;
     /** The name of the model that the server serves. */
     private final String model;
+    /** The number of lines whose readings are asked in one request. */
+    private final int batchSize;
+    /** The most tokens the model may write in one answer. */
+    private final int maxTokens;
+    /**
+     * Whether the text the model writes back must have its {@code |} marks where the input has them. When false, only
+     * their number must be the same.
+     */
+    private final boolean sameMarks;
 
     /**
      * Makes a client for one server.
@@ -141,6 +153,32 @@ public class VllmClient {
      * @throws IllegalArgumentException when one of them is missing
      */
     public VllmClient(String url, String model) {
+        this(url, model, BATCH_SIZE, MAX_TOKENS, false);
+    }
+
+    /**
+     * Makes a client for one server, with the size of the requests given.
+     *
+     * <p>For example, {@code read-kanji} asks 10 lines at a time with at most 2,048 tokens in an answer, so that a
+     * model that handles only 4,096 tokens of input and output can answer, and it needs the marks where they were, so
+     * that bunsetsu n of the reading is bunsetsu n of the text of the benchmark.
+     *
+     * @param url the chat completions URL of an OpenAI-compatible server
+     * @param model the model that server serves
+     * @param batchSize the number of lines whose readings are asked in one request; at least 1
+     * @param maxTokens the most tokens the model may write in one answer; at least 1
+     * @param sameMarks true if a line is accepted only when the text written back has its {@code |} marks at the same
+     *                  places as the input line
+     * @throws IllegalArgumentException when the URL or the model is missing, or a number is below 1
+     */
+    public VllmClient(String url, String model, int batchSize, int maxTokens, boolean sameMarks) {
+        if (batchSize < 1 || maxTokens < 1) {
+            throw new IllegalArgumentException("batch size and max tokens must be at least 1: " + batchSize + ", "
+                    + maxTokens);
+        }
+        this.batchSize = batchSize;
+        this.maxTokens = maxTokens;
+        this.sameMarks = sameMarks;
         if (url == null || url.isBlank()) {
             throw new IllegalArgumentException("URL is required");
         }
@@ -168,11 +206,11 @@ public class VllmClient {
                 {
                     "model": %s,
                     "messages": [{"role": "user", "content": %s}],
-                    "max_tokens": 8192,
+                    "max_tokens": %d,
                     "temperature": 0.0,
                     "chat_template_kwargs": {"enable_thinking": false}
                 }
-                """.formatted(jsonEscape(model), jsonEscape(prompt));
+                """.formatted(jsonEscape(model), jsonEscape(prompt), maxTokens);
 
         logger.info("vLLM request URL: " + vllmUrl);
         logger.info("vLLM request body (first 500 chars): " + body.substring(0, Math.min(500, body.length())));
@@ -365,6 +403,9 @@ public class VllmClient {
         if (columns.length != 2) {
             return false; // A third column (or more) is not a pair
         }
+        if (sameMarks && !withoutSpaces(columns[1]).equals(withoutSpaces(inputLine))) {
+            return false;
+        }
         return containsHiragana(columns[0]) && BunsetsuCheck.sameBoundaryCount(columns[0], columns[1])
                 && withoutMarks(columns[1]).equals(withoutMarks(inputLine));
     }
@@ -377,6 +418,16 @@ public class VllmClient {
      */
     private static String withoutMarks(String line) {
         return line.replaceAll("[\\s|]", "");
+    }
+
+    /**
+     * Removes white space, to tell whether two lines are the same text with the same bunsetsu.
+     *
+     * @param line the line
+     * @return the line without white space
+     */
+    private static String withoutSpaces(String line) {
+        return line.replaceAll("\\s", "");
     }
 
     /**
@@ -527,7 +578,7 @@ public class VllmClient {
     /**
      * Step 2: Convert bunsetsu-segmented kanji text to hiragana/kanji pairs.
      *
-     * <p>Processes input in batches of {@value #BATCH_SIZE} lines. For each batch,
+     * <p>Processes input in batches of {@code batchSize} lines ({@value #BATCH_SIZE} with the first constructor). For each batch,
      * validates that lines containing Japanese have hiragana readings. Lines that fail
      * validation are retried individually (up to {@value #MAX_LINE_RETRIES} times).
      * Purely ASCII/numeric lines require no hiragana and are passed through.</p>
@@ -548,8 +599,8 @@ public class VllmClient {
 
         List<String> results = new ArrayList<>();
         try {
-            for (int i = 0; i < inputLines.size(); i += BATCH_SIZE) {
-                List<String> batch = inputLines.subList(i, Math.min(i + BATCH_SIZE, inputLines.size()));
+            for (int i = 0; i < inputLines.size(); i += batchSize) {
+                List<String> batch = inputLines.subList(i, Math.min(i + batchSize, inputLines.size()));
                 List<String> batchResults = processBatch(batch);
                 results.addAll(batchResults);
             }
