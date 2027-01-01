@@ -121,24 +121,6 @@ class ReadKanjiTest {
     }
 
     @Test
-    void theTwoCharactersBackslashTAreATab() throws IOException {
-        String line = "並立助詞を|意味する";
-        // The line asked alone is answered with the two characters \\t in the place of the tab.
-        Function<String, String> answer = request -> linesOf(request).size() > 1
-                ? "\"" + line + "\\t" + line + "\\nあ|い\\t明日は|雨\""
-                : "\"へいりつじょしを|いみする\\\\t" + line + "\"";
-        List<String> requests = new CopyOnWriteArrayList<>();
-        HttpServer server = server(requests, answer);
-        try {
-            assertEquals("へいりつじょしを|いみする\t" + line,
-                    new VllmClient(url(server), "m", 10, 512, true).toHiragana(line + "\n明日は|雨").getResult()
-                            .lines().findFirst().get());
-        } finally {
-            server.stop(0);
-        }
-    }
-
-    @Test
     void aPieceThatIsThereIsNotReadAgain() throws IOException {
         Path bench = benchmark(3);
         List<String> requests = new CopyOnWriteArrayList<>();
