@@ -131,26 +131,22 @@ inline bool isVowel(char c) {
 }
 
 /**
- * Tells whether a symbol belongs to the number it is typed in, and so stays as it is: a full stop, a hyphen or a slash
- * between two digits (3.14, 2027-01-01, 1/2), and a comma between a digit and exactly three digits (1,000). The comma
- * of 3,4 stays a Japanese one (3、4).
+ * Tells whether a comma belongs to the number it is typed in, and so stays as it is: it is between a digit and exactly
+ * three digits (1,000). The comma of 3,4 stays a Japanese one (3、4).
  *
  * @param input the typed letters
- * @param i the position of the symbol
- * @return true if the symbol stays as it is
+ * @param i the position of the character
+ * @return true if it is such a comma
  */
-inline bool isNumberSymbol(const std::string &input, size_t i) {
-    if (i == 0 || i + 1 >= input.size() || !isDigit(input[i - 1]) || !isDigit(input[i + 1])) {
+inline bool isNumberComma(const std::string &input, size_t i) {
+    if (input[i] != ',' || i == 0 || !isDigit(input[i - 1])) {
         return false;
     }
-    if (input[i] == ',') {
-        size_t end = i + 1;
-        while (end < input.size() && isDigit(input[end])) {
-            end++;
-        }
-        return end - i - 1 == 3;
+    size_t end = i + 1;
+    while (end < input.size() && isDigit(input[end])) {
+        end++;
     }
-    return input[i] == '.' || input[i] == '-' || input[i] == '/';
+    return end - i - 1 == 3;
 }
 
 /**
@@ -198,6 +194,8 @@ struct ReadingCost {
     static constexpr int kWord = 100;
     /** A vowel after a word that ends with a consonant: "testsuru" is test and suru, not tests and uru. */
     static constexpr int kVowelAfterWord = 50;
+    /** A word of less than five letters with a capital: it costs more than the capital alone, as "Ban" is B案. */
+    static constexpr int kShortCapitalized = 60;
     /** A word after a kana that is a particle and another word: "koredetest" is これ, で and test, not detest. */
     static constexpr int kParticleInWord = 10;
 };
@@ -215,7 +213,7 @@ struct ReadingCost {
 inline ReadingPart kanaPart(const std::string &input, size_t i, size_t pending, int &cost) {
     cost = 0;
     const size_t left = input.size() - i;
-    if (isNumberSymbol(input, i)) {
+    if (isNumberComma(input, i)) {
         return {i, 1, input.substr(i, 1), false};
     }
     // The same consonant letter twice. Only a letter: "400" stays 400, and ".." stays two full stops.
@@ -273,8 +271,7 @@ inline size_t pendingStart(const std::string &input) {
 /**
  * Tells whether an English word starts at a position and has the given length.
  *
- * A capital in the middle of capitals starts no word (NHKnews is not read from the K on). A word with a capital whose
- * other letters are kana has five letters or more: "Ban" is B案.
+ * A capital in the middle of capitals starts no word (NHKnews is not read from the K on).
  *
  * @param input the typed letters
  * @param i the position of the first letter
@@ -282,7 +279,7 @@ inline size_t pendingStart(const std::string &input) {
  * @return true if they are a word
  */
 inline bool isWordAt(const std::string &input, size_t i, size_t length) {
-    if (isUpper(input[i]) && ((i > 0 && isUpper(input[i - 1])) || (length < 5 && isLower(input[i + 1])))) {
+    if (i > 0 && isUpper(input[i]) && isUpper(input[i - 1])) {
         return false;
     }
     if (isDigit(input[i]) || (i + length < input.size() && isUpper(input[i + length - 1]) && isUpper(input[i + length]))) {
@@ -317,8 +314,8 @@ inline bool startsWithParticle(const std::string &input, size_t i, size_t length
  *
  * The same consonant letter twice gives っ for the first of them ("kka" gives っか). An n before a letter that is not a
  * vowel or y, or at the end of the input, gives ん. A character that is no part of a spelling in
- * {@link llmime::romajiTable} (upper case letters, digits, symbols not in the table) stays as it is, as does a symbol
- * inside a number ({@link llmime::isNumberSymbol}).
+ * {@link llmime::romajiTable} (upper case letters, digits, symbols not in the table) stays as it is, as does the comma
+ * inside a number ({@link llmime::isNumberComma}).
  *
  * English words are looked for only when something in the input is no Japanese spelling: a consonant letter without its
  * vowel, a capital before a lower case letter, or a small vowel typed with l in an unusual place. The division that
@@ -329,7 +326,7 @@ inline bool startsWithParticle(const std::string &input, size_t i, size_t length
  *        nothing to explain: the t of "hat" may be the た of はた.
  * @return the parts in order; together they cover the whole input
  */
-inline std::vector<ReadingPart> readingParts(const std::string &input, bool finished = false) {
+inline std::vector<ReadingPart> divided(const std::string &input, bool finished) {
     const size_t size = input.size();
     const size_t pending = finished ? size : pendingStart(input);
     std::vector<ReadingPart> parts;
@@ -368,6 +365,9 @@ inline std::vector<ReadingPart> readingParts(const std::string &input, bool fini
             if (end < size && isVowel(input[end]) && !isVowel(input[end - 1])) {
                 word += ReadingCost::kVowelAfterWord;
             }
+            if (length < 5 && isUpper(input[i])) {
+                word += ReadingCost::kShortCapitalized;
+            }
             if (startsWithParticle(input, i, length)) {
                 word += ReadingCost::kParticleInWord;
             }
@@ -382,6 +382,31 @@ inline std::vector<ReadingPart> readingParts(const std::string &input, bool fini
         parts.push_back(last[end]);
     }
     std::reverse(parts.begin(), parts.end());
+    return parts;
+}
+
+/** Tells whether the character is an ASCII letter or digit. */
+inline bool isLetterOrDigit(char c) {
+    return isDigit(c) || isLower(c) || isUpper(c);
+}
+
+/**
+ * Divides the typed letters as {@link llmime::divided} does, and leaves a full stop, a hyphen or a slash as it is typed
+ * where the letters and digits on both sides stay as typed too: UTF-8, TCP/IP, example.com.
+ *
+ * @param input the typed letters, in ASCII
+ * @param finished whether the user has finished typing it, as for {@link llmime::divided}
+ * @return the parts in order; together they cover the whole input
+ */
+inline std::vector<ReadingPart> readingParts(const std::string &input, bool finished = false) {
+    std::vector<ReadingPart> parts = divided(input, finished);
+    for (size_t i = 1; i + 1 < parts.size(); i++) {
+        const char symbol = input[parts[i].start];
+        if (parts[i].length == 1 && (symbol == '.' || symbol == '-' || symbol == '/') &&
+            isLetterOrDigit(parts[i - 1].text.back()) && isLetterOrDigit(parts[i + 1].text.front())) {
+            parts[i].text = std::string(1, symbol);
+        }
+    }
     return parts;
 }
 
@@ -520,6 +545,20 @@ inline int shownCursorBytes(const std::string &input, size_t cursor) {
 }
 
 /**
+ * Tells whether kana can follow an English word in its bunsetsu: nothing, a particle, a form of する or だ, or a symbol.
+ *
+ * @param kana the reading after the word
+ * @return true if it starts with one of them
+ */
+inline bool canFollowWord(const std::string &kana) {
+    static const char *const starts[] = {"は", "が", "を", "に", "で", "と", "も", "の", "へ", "や", "から", "まで",
+                                         "より", "だけ", "だ", "など", "なら", "する", "すれ", "した", "して", "しな",
+                                         "しま", "され", "させ", "っぽ", "、", "。", "「", "」", "（", "）", "？", "！"};
+    return kana.empty() || std::any_of(std::begin(starts), std::end(starts),
+                                       [&](const char *start) { return kana.rfind(start, 0) == 0; });
+}
+
+/**
  * Gives the candidate with an English word for a bunsetsu whose letters are all kana: "makewo" shows まけを, and the
  * candidate is makeを.
  *
@@ -527,7 +566,8 @@ inline int shownCursorBytes(const std::string &input, size_t cursor) {
  * @param from the byte offset of the bunsetsu in {@link llmime::romajiToHiragana} of {@code input}
  * @param to the byte offset of its end
  * @return the longest word of four letters or more that starts the bunsetsu and ends at the border of a kana in it, then
- *         the other kana of the bunsetsu; empty when there is none, or when the bunsetsu has a word kept as letters
+ *         the other kana of the bunsetsu; empty when there is none, when the other kana do not follow a word
+ *         ({@link llmime::canFollowWord}), or when the bunsetsu has a word kept as letters
  */
 inline std::string englishCandidate(const std::string &input, size_t from, size_t to) {
     constexpr size_t kShortest = 4;
@@ -556,7 +596,7 @@ inline std::string englishCandidate(const std::string &input, size_t from, size_
             rest.clear();
         }
         if (shown == to) {
-            return found.empty() ? "" : found + rest;
+            return found.empty() || !canFollowWord(rest) ? "" : found + rest;
         }
     }
     return "";

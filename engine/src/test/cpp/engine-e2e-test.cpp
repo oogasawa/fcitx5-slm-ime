@@ -338,8 +338,9 @@ void englishCandidate() {
         send("space");
     });
     when("the list is shown", [] { return !list().empty(); },
-         [] { expectText(list(), "[負けを] makeを 巻けを", "the word is the second candidate"); });
+         [] { expectText(list(), "[負けを] 巻けを makeを", "the word comes after the candidates of the model"); });
     then("choose", [] {
+        send("space");
         send("space");
         send("Return");
         expect(commits == std::vector<std::string>{"makeを"}, "the word is committed");

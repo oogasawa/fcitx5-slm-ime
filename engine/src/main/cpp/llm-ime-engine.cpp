@@ -858,8 +858,10 @@ private:
     }
 
     /**
-     * Puts the candidate with an English word ({@code englishCandidate}) after the first candidate of a bunsetsu, unless
-     * the bunsetsu has it already. Nothing is added when the reading is no longer the one of the typed letters.
+     * Puts the candidate with an English word ({@code englishCandidate}) at the end of the first page of the candidates
+     * of a bunsetsu, unless the bunsetsu has it already. Nothing is added when the reading is no longer the one of the
+     * typed letters. The place keeps the word in sight without moving the candidates of the model: one bunsetsu in a
+     * hundred has letters that are an English word by chance.
      *
      * @param state the state that holds the conversion
      * @param idx index of the bunsetsu; it must be in the conversion
@@ -878,7 +880,7 @@ private:
         if (text.empty() || std::find(seg.candidates.begin(), seg.candidates.end(), text) != seg.candidates.end()) {
             return;
         }
-        seg.candidates.insert(seg.candidates.begin() + 1, text);
+        seg.candidates.insert(seg.candidates.begin() + std::min<size_t>(seg.candidates.size(), kPageSize - 1), text);
     }
 
     /**

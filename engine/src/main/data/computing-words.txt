@@ -64,6 +64,7 @@ abstract
 addon
 addons
 alias
+alt
 alter
 amazon
 amd
@@ -111,6 +112,7 @@ bedtools
 benchmark
 benchmarks
 bert
+bin
 bios
 bitbucket
 blog
@@ -122,6 +124,7 @@ branch
 brew
 browser
 browsers
+btn
 buffer
 buffers
 build
@@ -193,9 +196,11 @@ crontab
 csh
 css
 csv
+ctrl
 cuda
 curl
 cut
+cwd
 daemonset
 dashboard
 database
@@ -216,6 +221,7 @@ deno
 deploy
 deployment
 destructor
+dev
 dhcp
 dict
 diff
@@ -223,6 +229,7 @@ diffs
 directories
 directory
 discord
+div
 django
 dmesg
 dnf
@@ -252,11 +259,14 @@ emoji
 encoder
 endif
 enum
+env
 epoch
 epochs
 erlang
 errno
+esc
 eslint
+etc
 ethernet
 exception
 exceptions
@@ -326,7 +336,6 @@ github
 gitlab
 gmail
 gnome
-go
 gofmt
 golang
 google
@@ -342,7 +351,6 @@ groovy
 grpc
 grub
 gtk
-gz
 gzip
 h264
 hash
@@ -357,6 +365,7 @@ helm
 hibernate
 homepage
 hostname
+href
 html
 htop
 http
@@ -373,6 +382,7 @@ ibus
 ifdef
 ifndef
 imap
+img
 implements
 import
 index
@@ -418,6 +428,7 @@ kafka
 kde
 keras
 kernel
+keygen
 kibana
 kill
 killall
@@ -434,6 +445,7 @@ laravel
 layout
 less
 lexer
+lib
 libraries
 library
 license
@@ -519,12 +531,12 @@ objects
 ocaml
 octave
 offline
-ok
 okay
 online
 openai
 openbsd
 opensuse
+opt
 oracle
 org
 override
@@ -536,6 +548,7 @@ parameter
 parameters
 parser
 pascal
+passphrase
 passwd
 password
 paste
@@ -575,17 +588,17 @@ prompt
 prompts
 protected
 proxy
-ps
+pubkey
 public
 pull
 push
+pwd
 pypi
 pytest
 python
 pytorch
 qemu
 qiita
-qt
 quarkus
 queries
 query
@@ -626,7 +639,6 @@ runtime
 rust
 rustc
 rustup
-s3
 safari
 samtools
 scala
@@ -669,12 +681,14 @@ sprintf
 sql
 sqlite
 squash
+src
 sscanf
 ssd
 ssh
 sshd
 ssl
 stack
+stackoverflow
 stash
 statefulset
 static
@@ -722,6 +736,7 @@ throws
 tiktok
 timestamp
 tls
+tmp
 tmux
 token
 tokenizer
@@ -765,17 +780,18 @@ url
 usb
 userid
 username
+usr
 utf
 utf8
 vagrant
 valgrind
+var
 variable
 variables
 vcf
 vector
 version
 versions
-vi
 vim
 virtualbox
 vite
@@ -805,7 +821,6 @@ x86
 xargs
 xml
 xorg
-xz
 yaml
 yarn
 yield

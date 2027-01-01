@@ -39,6 +39,10 @@ static void numbers() {
     checkReading("3.", "3。");
     checkReading("ko-hi-", "こーひー");
     checkReading("2-", "2ー");
+    checkReading("UTF-8", "UTF-8");
+    checkReading("UTF-", "UTFー");
+    checkReading("TCP/IPno", "TCP/IPの");
+    checkReading("NHK.", "NHK。");
     checkReading("a/i", "あ・い");
     check("3.14 left from end", movedByOneKana("3.14", 4, -1), 3);
     check("3.14 left from 2", movedByOneKana("3.14", 2, -1), 1);
@@ -54,6 +58,8 @@ static void words() {
     checkReading("koredetestwosuru", "これでtestをする");
     checkReading("pullrequestwo", "pullrequestを");
     checkReading("applewo", "appleを");
+    checkReading("ssh-keygen", "ssh-keygen");
+    checkReading("google.comni", "google.comに");
     checkReading("wwwdesu", "wwwです");
     checkReading("hellowo", "helloを");
     checkReading("Pythonde", "Pythonで");
@@ -69,7 +75,8 @@ static void words() {
     checkReading("konnnani", "こんなに");
     checkReading("NHKno", "NHKの");
     checkReading("Asanto", "Aさんと");
-    checkReading("Bann", "Bあん");
+    checkReading("Ban", "Bあん");
+    checkReading("Websaito", "Webさいと");
     checkReading("100kmwo", "100kmを");
     checkReading("dsu", "dす");
     // while it is typed, the last letters wait for their kana
@@ -90,6 +97,7 @@ static void words() {
     checkText("makewo", englishCandidate("makewo", 0, 9), "makeを");
     checkText("korewomakede", englishCandidate("korewomakede", 9, 18), "makeで");
     checkText("aida", englishCandidate("aida", 0, 9), "");
+    checkText("not before other kana", englishCandidate("shinshutsu", 0, 15), "");
     checkText("not at the start", englishCandidate("korewomakede", 6, 18), "");
 }
 
