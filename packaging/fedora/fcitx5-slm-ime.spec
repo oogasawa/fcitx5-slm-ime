@@ -71,6 +71,8 @@ separate morphological analyzer.
 %{_libdir}/fcitx5/llm-ime.so
 %{_datadir}/fcitx5/addon/llm-ime.conf
 %{_datadir}/fcitx5/inputmethod/llm-ime.conf
+%license engine/src/main/data/english-words.copyright
+%{_datadir}/fcitx5-slm-ime/
 
 %changelog
 * Sun Dec 27 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.5.1-1

@@ -111,7 +111,8 @@ install(TARGETS llm-ime DESTINATION "${FCITX_INSTALL_LIBDIR}")
 install(TARGETS slm-ime-keys slm-ime-dictionary DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES src/main/cpp/llm-ime-addon.conf DESTINATION "${FCITX_INSTALL_ADDONDIR}" RENAME llm-ime.conf)
 install(FILES src/main/cpp/llm-ime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod" RENAME llm-ime.conf)
-install(FILES src/main/data/english-words.txt src/main/data/computing-words.txt DESTINATION "${SLM_IME_WORDS_DIR}")
+install(FILES src/main/data/english-words.txt src/main/data/english-words.copyright
+              src/main/data/computing-words.txt DESTINATION "${SLM_IME_WORDS_DIR}")
 
 # Tests that need no fcitx5: the reading and its cursor
 enable_testing()
