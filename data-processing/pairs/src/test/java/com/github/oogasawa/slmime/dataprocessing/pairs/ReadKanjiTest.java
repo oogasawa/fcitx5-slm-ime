@@ -141,6 +141,27 @@ class ReadKanjiTest {
     }
 
     @Test
+    void aLineAskedAloneMayBeAnsweredWithItsReadingOnly() throws IOException {
+        String line = "並立助詞を|意味する";
+        // Every request is answered with the reading only; it is taken only for a line asked alone.
+        Function<String, String> answer = request -> linesOf(request).size() > 1
+                ? "\"へいりつじょしを|いみする\\nあした|あめ\""
+                : linesOf(request).get(0).equals(line) ? "\"へいりつじょしを|いみする\"" : "\"あしたは|あめ\"";
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = server(requests, answer);
+        try {
+            VllmClient client = new VllmClient(url(server), "m", 1, 512, true);
+            assertEquals("へいりつじょしを|いみする\t" + line, client.toHiragana(line).getResult().strip());
+            // In a batch of two, the readings alone are not taken; each line is asked again alone.
+            assertEquals(List.of("へいりつじょしを|いみする\t" + line, "あしたは|あめ\t明日は|雨"),
+                    new VllmClient(url(server), "m", 10, 512, true).toHiragana(line + "\n明日は|雨").getResult()
+                            .lines().toList());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void aPieceThatIsThereIsNotReadAgain() throws IOException {
         Path bench = benchmark(3);
         List<String> requests = new CopyOnWriteArrayList<>();

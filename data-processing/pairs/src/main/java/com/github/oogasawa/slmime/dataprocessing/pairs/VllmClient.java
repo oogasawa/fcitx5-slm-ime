@@ -521,7 +521,7 @@ public class VllmClient {
             boolean aligned = responseLines.size() >= japaneseLines.size();
             for (int j = 0; j < japaneseLines.size(); j++) {
                 String inputLine = japaneseLines.get(j);
-                String responseLine = strict ? firstAcceptable(inputLine, responseLines)
+                String responseLine = strict ? firstAcceptable(inputLine, responseLines, japaneseLines.size() == 1)
                         : aligned ? responseLines.get(j) : "";
                 int origIndex = japaneseIndices.get(j);
 
@@ -544,14 +544,19 @@ public class VllmClient {
      * Finds the answer to a line by its text, in the strict mode.
      *
      * <p>In the strict mode an acceptable answer writes the line back, so the answer to a line can be found wherever
-     * it is. LLM-jp 172B writes the format of the answer before it, or only writes the lines back.
+     * it is. LLM-jp 172B writes the format of the answer before it, or only writes the lines back. Asked about one
+     * line alone, it often writes only the reading; when the request had that line alone, the first answer line
+     * without a tab is taken as its reading, and the pair is checked as usual.
      *
      * @param inputLine the line asked
      * @param responseLines the lines of the answer
+     * @param alone true if the request had this line alone
      * @return the first line acceptable for the line, or an empty string if there is none
      */
-    private String firstAcceptable(String inputLine, List<String> responseLines) {
-        return responseLines.stream().filter(l -> isAcceptable(inputLine, l)).findFirst().orElse("");
+    private String firstAcceptable(String inputLine, List<String> responseLines, boolean alone) {
+        return responseLines.stream()
+                .map(l -> alone && !l.contains("\t") ? l + "\t" + inputLine : l)
+                .filter(l -> isAcceptable(inputLine, l)).findFirst().orElse("");
     }
 
     /**
@@ -567,7 +572,7 @@ public class VllmClient {
             logger.info("Retrying line (attempt " + attempt + "): " + inputLine);
             String response = callVllm(HIRAGANA_PROMPT.formatted(inputLine));
             List<String> lines = response.lines().map(String::strip).filter(l -> !l.isBlank()).toList();
-            String line = strict ? firstAcceptable(inputLine, lines) : lines.isEmpty() ? "" : lines.get(0);
+            String line = strict ? firstAcceptable(inputLine, lines, true) : lines.isEmpty() ? "" : lines.get(0);
             if (isAcceptable(inputLine, line)) {
                 return line;
             }
