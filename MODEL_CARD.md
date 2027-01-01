@@ -42,7 +42,9 @@ kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Dec
   unit (bunsetsu) boundaries, with the text before it as the context. The reading of every sentence and the phrasal
   unit boundaries were made by a large language model and checked against KANJIDIC2, JMdict and Sudachi; they were not
   written by hand. The language model was Gemma 4 (`google/gemma-4-31B-it`, Apache License 2.0). The pairs are
-  published at https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data.
+  published at https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data. About 0.01 % of the rows are
+  not sentences of Wikipedia but answers of Gemma 4 itself, such as a message that the input is empty; they were not
+  removed, and the model was trained with them.
 - Amount: 28,671,746 training rows from all of the Japanese Wikipedia (dump of 2026-07-01). The sentences of the
   benchmark tests are not in the training rows.
 - Hints (words of a dictionary in front of the row, as `reading=word`, the form in which the user dictionary gives its
