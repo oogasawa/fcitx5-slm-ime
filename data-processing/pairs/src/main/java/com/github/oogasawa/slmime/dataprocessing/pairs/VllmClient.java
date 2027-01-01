@@ -409,6 +409,18 @@ public class VllmClient {
      * @param responseLine the line the model wrote for it
      * @return true if the response line can be used as the pair of the input line
      */
+    /**
+     * Turns the two characters {@code \\t} into a tab, in the strict mode, when the line has no tab.
+     *
+     * <p>LLM-jp 33B, asked about one line alone, often writes the two characters in the place of the tab.
+     *
+     * @param line a line of the answer
+     * @return the line, with the two characters made a tab when the mode is strict and the line has no tab
+     */
+    private String tabbed(String line) {
+        return strict && !line.contains("\t") ? line.replace("\\t", "\t") : line;
+    }
+
     private boolean isAcceptable(String inputLine, String responseLine) {
         if (!containsJapanese(inputLine)) {
             return true; // No Japanese → no reading required
@@ -521,7 +533,7 @@ public class VllmClient {
             boolean aligned = responseLines.size() >= japaneseLines.size();
             for (int j = 0; j < japaneseLines.size(); j++) {
                 String inputLine = japaneseLines.get(j);
-                String responseLine = aligned ? responseLines.get(j) : "";
+                String responseLine = aligned ? tabbed(responseLines.get(j)) : "";
                 int origIndex = japaneseIndices.get(j);
 
                 if (isAcceptable(inputLine, responseLine)) {
@@ -555,6 +567,7 @@ public class VllmClient {
                     .map(String::strip)
                     .filter(l -> !l.isBlank())
                     .findFirst()
+                    .map(this::tabbed)
                     .orElse("");
             if (isAcceptable(inputLine, line)) {
                 return line;
