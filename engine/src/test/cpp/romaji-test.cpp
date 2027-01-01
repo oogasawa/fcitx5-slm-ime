@@ -39,6 +39,8 @@ static void numbers() {
     checkReading("3.", "3。");
     checkReading("ko-hi-", "こーひー");
     checkReading("2-", "2ー");
+    checkReading("3z/4banhoutou", "3・4ばんほうとう");
+    checkReading("Az/Bdan", "A・Bだん");
     checkReading("UTF-8", "UTF-8");
     checkReading("UTF-", "UTFー");
     checkReading("TCP/IPno", "TCP/IPの");
