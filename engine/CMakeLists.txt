@@ -93,6 +93,10 @@ target_link_libraries(slm-ime-dictionary PRIVATE slm-ime-userdict)
 target_compile_definitions(slm-ime-dictionary PRIVATE FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}")
 target_compile_definitions(llm-ime PRIVATE SLM_IME_DICTIONARY_PATH="${CMAKE_INSTALL_FULL_BINDIR}/slm-ime-dictionary")
 
+# The English words that stay letters in a Japanese reading
+set(SLM_IME_WORDS_DIR "${CMAKE_INSTALL_FULL_DATADIR}/fcitx5-slm-ime")
+target_compile_definitions(llm-ime PRIVATE SLM_IME_WORDS_DIR="${SLM_IME_WORDS_DIR}")
+
 set_target_properties(llm-ime PROPERTIES
     PREFIX ""
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
@@ -107,12 +111,13 @@ install(TARGETS llm-ime DESTINATION "${FCITX_INSTALL_LIBDIR}")
 install(TARGETS slm-ime-keys slm-ime-dictionary DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES src/main/cpp/llm-ime-addon.conf DESTINATION "${FCITX_INSTALL_ADDONDIR}" RENAME llm-ime.conf)
 install(FILES src/main/cpp/llm-ime.conf DESTINATION "${FCITX_INSTALL_PKGDATADIR}/inputmethod" RENAME llm-ime.conf)
+install(FILES src/main/data/english-words.txt src/main/data/computing-words.txt DESTINATION "${SLM_IME_WORDS_DIR}")
 
-# Tests that need no fcitx5: the cursor of the reading
+# Tests that need no fcitx5: the reading and its cursor
 enable_testing()
 add_executable(romaji-test src/test/cpp/romaji-test.cpp)
 target_include_directories(romaji-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp)
-add_test(NAME romaji-test COMMAND romaji-test)
+add_test(NAME romaji-test COMMAND romaji-test ${CMAKE_CURRENT_SOURCE_DIR}/src/main/data)
 
 # Tests that need no fcitx5: the committed text that stands for the text before the cursor and that can be taken back
 add_executable(committed-text-test src/test/cpp/committed-text-test.cpp)
@@ -167,7 +172,7 @@ target_include_directories(llm-ime-scripted PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/
 target_link_libraries(llm-ime-scripted PRIVATE Fcitx5::Core slm-ime-script)
 target_compile_definitions(llm-ime-scripted PRIVATE FCITX_GETTEXT_DOMAIN="fcitx5-slm-ime"
     FCITX_INSTALL_LOCALEDIR="${CMAKE_INSTALL_FULL_LOCALEDIR}" SLM_IME_KEYS_PATH="slm-ime-keys"
-    SLM_IME_DICTIONARY_PATH="slm-ime-dictionary")
+    SLM_IME_DICTIONARY_PATH="slm-ime-dictionary" SLM_IME_WORDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src/main/data")
 set_target_properties(llm-ime-scripted PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 file(READ src/main/cpp/llm-ime-addon.conf E2E_ADDON_CONF)
 string(REPLACE "Library=llm-ime" "Library=llm-ime-scripted" E2E_ADDON_CONF "${E2E_ADDON_CONF}")
@@ -183,7 +188,11 @@ foreach(scenario take-back-then-escape
         resize-rest-mismatches
         resize-single-kanji-fails
         resize-model-conversion
-        number-before-list
+        digit-after-conversion
+        digit-while-choosing
+        number-keeps-symbols
+        english-word-kept
+        english-candidate
         next-page-before-list
         late-prefetch
         retype-same-reading

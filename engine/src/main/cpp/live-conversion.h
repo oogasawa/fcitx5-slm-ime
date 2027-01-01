@@ -51,6 +51,23 @@ inline bool endsWithPunctuation(const std::string &reading) {
 }
 
 /**
+ * Tells whether a reading ends with a digit and a full stop or a comma, which the next key may make a part of a number
+ * (the 3。 of 3.14).
+ *
+ * @param reading the reading as typed, in UTF-8
+ * @return true if the last character is 、 or 。 and the one before it an ASCII digit
+ */
+inline bool mayBeInsideNumber(const std::string &reading) {
+    const size_t mark = std::string("。").size();
+    if (reading.size() <= mark) {
+        return false;
+    }
+    const char before = reading[reading.size() - mark - 1];
+    const std::string last = reading.substr(reading.size() - mark);
+    return before >= '0' && before <= '9' && (last == "。" || last == "、");
+}
+
+/**
  * One bunsetsu of the answer of the conversion inside the engine ({@link llm_ime::LocalConversion::post}):
  * its reading and the text the model gives for it.
  */
