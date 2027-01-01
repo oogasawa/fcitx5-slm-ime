@@ -48,10 +48,12 @@ public final class PublishedPairs {
     static final double SHARED_PART = 0.24;
 
     /**
-     * The shares of empty titles between which a result is accepted. The file of 2026-12-24 has 0.10 %; the bounds
-     * are chosen by hand, five times below and above it, and no measurement is recorded.
+     * The shares of empty titles between which a result is accepted. The file of 2026-12-24 has 0.10 %; the upper
+     * bound is chosen by hand, five times above it. The lower bound was five times below it at first; the files of
+     * wikipedia-29M have 0.014 % (train) and 0.012 % (validation), because the readings of Gemma 4 31B have fewer
+     * answers that are not a sentence of the article than those of 26B. It is now 0.005 %, a quarter of that.
      */
-    static final double MIN_EMPTY = 0.0002;
+    static final double MIN_EMPTY = 0.00005;
 
     /** See {@link #MIN_EMPTY}. */
     static final double MAX_EMPTY = 0.005;
