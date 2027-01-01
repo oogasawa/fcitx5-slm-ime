@@ -133,9 +133,9 @@ public class Release implements AutoCloseable {
 
     /** The SHA-256 of every input; an empty one is of a file that is not made yet, and a build that needs it stops. */
     private static final Map<String, String> INPUT_SHA256 = Map.of(
-            "standard/model.pt", "cb40e5000cf628ca9754179675566f78419662a0b38eaa464f049fb1136fc251",
-            "standard/model.safetensors", "a7ad35c0e6ccb9757cddeb8f21bfd1b050929f2e1c111a345c60f864cf822c6f",
-            "standard/tokenizer.json", "38456e4c648264aad9e9aa26794dfc2273bb877efe9f38a5771f44e1c62b6981");
+            "standard/model.pt", "bf74e179abd96e19ec036f60cd68bf7de01f75ed1d87c9233db33f2753e94983",
+            "standard/model.safetensors", "7b75be5ed27bd5b108232adc641570aa9caf48ee34fead23e26f5c16e984ae52",
+            "standard/tokenizer.json", "7ad5fd1d3f9d6ef570109e81df782825836b744c64ed4721f117853759b43f3e");
 
     /** The repository that the tag is read from. */
     private final Path repo;
@@ -148,6 +148,13 @@ public class Release implements AutoCloseable {
 
     /** The work directory. */
     private final Path work;
+
+    /**
+     * Whether this build only adds a model to the published release of its line ({@code build-model}): the
+     * engine is built from {@link ReleaseLine#modelUpdateSource()} to check the model with, the model packaging is
+     * taken from {@code HEAD}, and step 5 upgrades from the model {@code 1-1} of the same release.
+     */
+    private final boolean modelOnly;
 
     /** The time of this run in base 36, which keeps the container names of two runs apart. */
     private final String run = Long.toString(System.currentTimeMillis() / 1000, 36);
@@ -171,10 +178,29 @@ public class Release implements AutoCloseable {
      * @throws java.io.UncheckedIOException if a directory cannot be made
      */
     public Release(Path repo, String tag, Path work) {
+        this(repo, tag, work, false);
+    }
+
+    /**
+     * Prepares a build, or a model update of the published release of a line.
+     *
+     * @param repo      the repository that the tag is in
+     * @param tag       the tag to build
+     * @param work      the work directory; it is made if it does not exist
+     * @param modelOnly whether only the model of the release {@link ReleaseLine#modelReleaseTag()} is updated
+     * @throws IllegalStateException    if the tag belongs to no {@link ReleaseLine}, or a model update names
+     *                                  another tag than the published release of its line
+     * @throws java.io.UncheckedIOException if a directory cannot be made
+     */
+    public Release(Path repo, String tag, Path work, boolean modelOnly) {
         this.repo = repo.toAbsolutePath();
         this.tag = tag;
         this.line = ReleaseLine.of(tag);
         this.work = work.toAbsolutePath();
+        this.modelOnly = modelOnly;
+        if (modelOnly && !tag.equals(line.modelReleaseTag())) {
+            throw new IllegalStateException("a model update adds to " + line.modelReleaseTag() + ", not to " + tag);
+        }
         try {
             Files.createDirectories(this.work.resolve("out"));
             Files.createDirectories(this.work.resolve("log"));
@@ -678,16 +704,19 @@ public class Release implements AutoCloseable {
     }
 
     /**
-     * Sends the source of the tag to a container and unpacks it; for 1.5 also the packaging files of {@code HEAD}.
+     * Sends the source of the tag to a container and unpacks it; for 1.5 and for a model update also the packaging
+     * files of {@code HEAD}.
      *
      * @param host the container
      */
     private void sendSource(BuildHost host) {
         host.send(work.resolve("source.tar"), "/work/source.tar");
         host.script("tar -xf /work/source.tar -C /work\n");
-        if (line == ReleaseLine.VERSION_1_5) {
+        if (line == ReleaseLine.VERSION_1_5 || modelOnly) {
             host.send(work.resolve("tools.tar"), "/work/tools.tar");
-            host.script("tar -xf /work/tools.tar -C /work/src\n");
+            // the model packaging of HEAD replaces the one of the source, not only its files of the same name
+            host.script((modelOnly ? "rm -rf /work/src/packaging/model\n" : "")
+                    + "tar -xf /work/tools.tar -C /work/src\n");
         }
     }
 
@@ -699,16 +728,30 @@ public class Release implements AutoCloseable {
      */
     public void step1() {
         boolean server = line == ReleaseLine.VERSION_1_5;
-        String version = checkVersions(tag, git("show", tag + ":debian/changelog"),
-                server ? null : git("show", tag + ":packaging/fedora/fcitx5-slm-ime.spec"));
+        String source = modelOnly ? line.modelUpdateSource() : tag;
+        String version = checkVersions(tag, git("show", source + ":debian/changelog"),
+                server ? null : git("show", source + ":packaging/fedora/fcitx5-slm-ime.spec"));
         checkKnownChecksums(line);
         inputNames(line).forEach(this::requireInput);
-        git("archive", "--prefix=src/", "-o", work.resolve("source.tar").toString(), tag);
+        git("archive", "--prefix=src/", "-o", work.resolve("source.tar").toString(), source);
         if (server) {
             checkSwitchPackages(input("version2.5"));
-            git("archive", "-o", work.resolve("tools.tar").toString(), "HEAD", "packaging/model",
-                    "packaging/debian/build-release.sh", "engine/src/test/cpp/release-typing.cpp");
+        }
+        if (server || modelOnly) {
+            List<String> tools = new ArrayList<>(List.of("archive", "-o", work.resolve("tools.tar").toString(),
+                    "HEAD", "packaging/model"));
+            if (server) {
+                tools.addAll(List.of("packaging/debian/build-release.sh", "engine/src/test/cpp/release-typing.cpp"));
+            }
+            if (modelOnly) {
+                // the RPM of the model carries these two files of the repository root
+                tools.addAll(List.of("MODEL_CARD.md", "LICENSE-model.txt"));
+            }
+            git(tools.toArray(new String[0]));
             rows.add("packaging\t" + git("rev-parse", "HEAD").strip());
+        }
+        if (modelOnly) {
+            rows.add("mode\tmodel\t" + source + "\t" + git("rev-list", "-n1", source).strip());
         }
         try {
             Files.deleteIfExists(work.resolve(REPORT));
@@ -932,7 +975,8 @@ public class Release implements AutoCloseable {
     }
 
     /**
-     * Upgrades the container of a target from the previous release to the built files.
+     * Upgrades the container of a target from the previous release to the built files; for a model update, from the
+     * model {@code 1-1} of the same release.
      *
      * @param target the target
      * @throws IllegalStateException if step 4 left no container for the target or a check fails
@@ -942,8 +986,15 @@ public class Release implements AutoCloseable {
         if (host == null) {
             throw new IllegalStateException("step4 has no container for " + target.id());
         }
-        List<Path> previous = line.previous(target).stream()
-                .map(asset -> download(line.previousUrl(), asset, "previous")).toList();
+        List<Path> previous = new ArrayList<>((modelOnly ? line.modelUpdatePrevious(target) : line.previous(target))
+                .stream().map(asset -> download(modelOnly ? ReleaseLine.releaseUrl(tag) : line.previousUrl(), asset,
+                        "previous"))
+                .toList());
+        if (modelOnly && line == ReleaseLine.VERSION_1_5) {
+            // 1.5 has no published engine: the built engine and server are installed with the model 1-1
+            List<Path> built = packagesOf(target);
+            previous.addAll(0, built.subList(0, built.size() - 1));
+        }
         boolean deb = target.format() == ReleaseTarget.Format.DEB;
         String purge = line == ReleaseLine.VERSION_1_5 ? "'fcitx5-slm-ime*' 'slm-ime-*'" : "'fcitx5-slm-ime*'";
         host.script(deb

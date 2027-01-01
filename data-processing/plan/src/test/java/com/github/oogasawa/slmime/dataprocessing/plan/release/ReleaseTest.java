@@ -197,4 +197,100 @@ class ReleaseTest {
         assertThrows(IllegalStateException.class,
                 () -> Release.checkVersions("v1.5.0", "fcitx5-slm-ime (1.3.0-1) x\n", null));
     }
+
+    private List<String> modelReport(String tag, ReleaseLine line) throws IOException {
+        Files.createDirectories(work.resolve("out"));
+        List<String> rows = new ArrayList<>(List.of("tag\t" + tag + "\tabc\t" + tag.substring(1),
+                "mode\tmodel\t" + tag + "\tabc"));
+        for (String check : line.requiredChecks()) {
+            rows.add("check\t" + check.replace(' ', '\t') + "\tok");
+        }
+        List<String> names = new ArrayList<>();
+        for (ReleaseTarget target : line.targets()) {
+            names.add("fcitx5-slm-ime_x." + target.id() + ".deb");
+            if (line == ReleaseLine.VERSION_1_5) {
+                names.add("slm-ime-server_x." + target.id() + ".deb");
+            }
+        }
+        names.add(line.modelPackage() + "_2-1_all.deb");
+        if (line == ReleaseLine.VERSION_2_5) {
+            names.set(names.size() - 2, "fcitx5-slm-ime-2.5.1-1.fc44.x86_64.rpm");
+            names.add(line.modelPackage() + "-2-1.fc44.noarch.rpm");
+        }
+        for (String name : names) {
+            Path file = work.resolve("out").resolve(name);
+            Files.writeString(file, "content " + name);
+            rows.add("file\t" + name + "\t" + Release.sha256(file) + "\t9");
+        }
+        return rows;
+    }
+
+    private static final String PUBLISHED_SUMS = "1111111111111111111111111111111111111111111111111111111111111111"
+            + "  fcitx5-slm-ime-model_1-1_all.deb\n"
+            + "2222222222222222222222222222222222222222222222222222222222222222  fcitx5-slm-ime_2.5.1-1.deb13_amd64.deb\n";
+
+    @Test
+    void aModelUpdateAddsOnlyTheModelsAndTheirSums() throws IOException {
+        List<String> rows = modelReport("v2.5.1", ReleaseLine.VERSION_2_5);
+        assertEquals(ReleaseLine.VERSION_2_5.expectedFiles(), rows.stream().filter(r -> r.startsWith("file")).count());
+        Files.write(work.resolve(Release.REPORT), rows);
+        List<List<String>> commands = new ArrayList<>();
+        ReleaseMain.publishModel(work, commands::add, tag -> "abc", tag -> PUBLISHED_SUMS);
+        assertEquals(1, commands.size());
+        List<String> command = commands.get(0);
+        assertEquals(List.of("gh", "release", "upload", "v2.5.1"), command.subList(0, 4));
+        assertEquals(List.of("fcitx5-slm-ime-model-2-1.fc44.noarch.rpm", "fcitx5-slm-ime-model_2-1_all.deb",
+                "SHA256SUMS"), command.subList(4, 7).stream().map(f -> Path.of(f).getFileName().toString()).toList());
+        assertEquals("--clobber", command.get(7));
+        List<String> sums = Files.readAllLines(work.resolve("upload").resolve("SHA256SUMS"));
+        assertEquals(4, sums.size());
+        assertTrue(sums.containsAll(PUBLISHED_SUMS.lines().toList()));
+        assertTrue(sums.contains(Release.sha256(work.resolve("out").resolve("fcitx5-slm-ime-model_2-1_all.deb"))
+                + "  fcitx5-slm-ime-model_2-1_all.deb"));
+    }
+
+    @Test
+    void aModelUpdateOfVersion15AddsTheTorchScriptModel() throws IOException {
+        Files.write(work.resolve(Release.REPORT), modelReport("v1.5.0", ReleaseLine.VERSION_1_5));
+        List<List<String>> commands = new ArrayList<>();
+        ReleaseMain.publishModel(work, commands::add, tag -> "abc", tag -> "");
+        assertEquals(List.of("fcitx5-slm-ime-model-torchscript_2-1_all.deb", "SHA256SUMS"), commands.get(0)
+                .subList(4, 6).stream().map(f -> Path.of(f).getFileName().toString()).toList());
+    }
+
+    @Test
+    void aModelUpdateStopsIfTheReleaseHasTheFileAlready() throws IOException {
+        Files.write(work.resolve(Release.REPORT), modelReport("v2.5.1", ReleaseLine.VERSION_2_5));
+        List<List<String>> commands = new ArrayList<>();
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> ReleaseMain.publishModel(work,
+                commands::add, tag -> "abc", tag -> PUBLISHED_SUMS.replace("_1-1_", "_2-1_")));
+        assertTrue(e.getMessage().contains("already has fcitx5-slm-ime-model_2-1_all.deb"), e.getMessage());
+        assertTrue(commands.isEmpty());
+    }
+
+    @Test
+    void theTwoKindsOfBuildArePublishedOnlyByTheirOwnCommand() throws IOException {
+        assertTrue(stopped(modelReport("v2.5.1", ReleaseLine.VERSION_2_5)).contains("publish it with publish-model"));
+        Files.write(work.resolve(Release.REPORT), report());
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> ReleaseMain.publishModel(work,
+                c -> { }, tag -> "abc", tag -> PUBLISHED_SUMS));
+        assertTrue(e.getMessage().contains("the report is not of a model update"), e.getMessage());
+    }
+
+    @Test
+    void aModelUpdateAddsToThePublishedReleaseAndUpgradesFromItsModel() {
+        assertThrows(IllegalStateException.class, () -> new Release(work, "v2.5.0", work, true));
+        assertEquals("v2.5.1", ReleaseLine.VERSION_2_5.modelUpdateSource());
+        assertEquals("origin/1.x", ReleaseLine.VERSION_1_5.modelUpdateSource());
+        assertEquals(List.of("fcitx5-slm-ime_2.5.1-1.deb13_amd64.deb", "fcitx5-slm-ime-model_1-1_all.deb"),
+                ReleaseLine.VERSION_2_5.modelUpdatePrevious(ReleaseTarget.DEBIAN13_AMD64).stream()
+                        .map(ReleaseTarget.Asset::name).toList());
+        assertEquals(List.of("fcitx5-slm-ime-2.5.1-1.fc44.x86_64.rpm", "fcitx5-slm-ime-model-1-1.fc44.noarch.rpm"),
+                ReleaseLine.VERSION_2_5.modelUpdatePrevious(ReleaseTarget.FEDORA44_X86_64).stream()
+                        .map(ReleaseTarget.Asset::name).toList());
+        assertEquals(List.of("fcitx5-slm-ime-model-torchscript_1-1_all.deb"),
+                ReleaseLine.VERSION_1_5.modelUpdatePrevious(ReleaseTarget.UBUNTU2404_ARM64).stream()
+                        .map(ReleaseTarget.Asset::name).toList());
+        assertTrue(ReleaseLine.releaseUrl("v2.5.1").endsWith("/v2.5.1/"));
+    }
 }
