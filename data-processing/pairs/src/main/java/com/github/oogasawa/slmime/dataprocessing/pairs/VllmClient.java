@@ -521,7 +521,8 @@ public class VllmClient {
             boolean aligned = responseLines.size() >= japaneseLines.size();
             for (int j = 0; j < japaneseLines.size(); j++) {
                 String inputLine = japaneseLines.get(j);
-                String responseLine = aligned ? responseLines.get(j) : "";
+                String responseLine = strict ? firstAcceptable(inputLine, responseLines)
+                        : aligned ? responseLines.get(j) : "";
                 int origIndex = japaneseIndices.get(j);
 
                 if (isAcceptable(inputLine, responseLine)) {
@@ -540,6 +541,20 @@ public class VllmClient {
     }
 
     /**
+     * Finds the answer to a line by its text, in the strict mode.
+     *
+     * <p>In the strict mode an acceptable answer writes the line back, so the answer to a line can be found wherever
+     * it is. LLM-jp 172B writes the format of the answer before it, or only writes the lines back.
+     *
+     * @param inputLine the line asked
+     * @param responseLines the lines of the answer
+     * @return the first line acceptable for the line, or an empty string if there is none
+     */
+    private String firstAcceptable(String inputLine, List<String> responseLines) {
+        return responseLines.stream().filter(l -> isAcceptable(inputLine, l)).findFirst().orElse("");
+    }
+
+    /**
      * Retries a single input line up to {@link #MAX_LINE_RETRIES} times.
      *
      * @param inputLine the line to ask for
@@ -551,11 +566,8 @@ public class VllmClient {
         for (int attempt = 1; attempt <= MAX_LINE_RETRIES; attempt++) {
             logger.info("Retrying line (attempt " + attempt + "): " + inputLine);
             String response = callVllm(HIRAGANA_PROMPT.formatted(inputLine));
-            String line = response.lines()
-                    .map(String::strip)
-                    .filter(l -> !l.isBlank())
-                    .findFirst()
-                    .orElse("");
+            List<String> lines = response.lines().map(String::strip).filter(l -> !l.isBlank()).toList();
+            String line = strict ? firstAcceptable(inputLine, lines) : lines.isEmpty() ? "" : lines.get(0);
             if (isAcceptable(inputLine, line)) {
                 return line;
             }

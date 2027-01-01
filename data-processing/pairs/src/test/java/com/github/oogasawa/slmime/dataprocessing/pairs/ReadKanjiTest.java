@@ -121,6 +121,26 @@ class ReadKanjiTest {
     }
 
     @Test
+    void theAnswerToALineIsFoundByItsText() throws IOException {
+        String line = "並立助詞を|意味する";
+        // The batch is answered with the lines only written back; the line asked alone is answered with the format
+        // first and the reading after it.
+        Function<String, String> answer = request -> linesOf(request).size() > 1
+                ? "\"" + line + "\\n明日は|雨\""
+                : "\"ひらがな読み（文節を|で区切る）\\t漢字文（文節を|で区切る）\\n\\nへいりつじょしを|いみする\\t" + line
+                        + "\"";
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = server(requests, answer);
+        try {
+            assertEquals("へいりつじょしを|いみする\t" + line,
+                    new VllmClient(url(server), "m", 10, 512, true).toHiragana(line + "\n明日は|雨").getResult()
+                            .lines().findFirst().get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void aPieceThatIsThereIsNotReadAgain() throws IOException {
         Path bench = benchmark(3);
         List<String> requests = new CopyOnWriteArrayList<>();
