@@ -31,8 +31,8 @@ import java.util.regex.Pattern;
  * </ul>
  *
  * <p>The old program was not kept; the rule was found again on {@code strategy1-valid.tsv}, where it gives the same
- * 42,487 rows with the same readings and texts as {@code wikipedia-5M_validation.tsv}, the same titles for all 42,399
- * rows with a title there, and 4 more empty titles.
+ * 42,487 rows with the same readings and texts as {@code wikipedia-5M_validation.tsv}, the same titles for all rows
+ * but the 2 that have an empty title there; see {@link #SHARED_PART}.
  *
  * <p>It reads both files once, from the beginning to the end, and stops if the rows go back in {@code jawiki_text.tsv}.
  * It writes to a temporary file that it renames at the end, only if the checks pass. One thread; no state is shared.
@@ -41,9 +41,11 @@ public final class PublishedPairs {
 
     /**
      * The share of the sentence below which the longest shared part makes the title empty. Chosen on
-     * {@code strategy1-valid.tsv}: it gives 87 of its 88 empty titles.
+     * {@code strategy1-valid.tsv}: it gives 86 of the 88 empty titles of {@code wikipedia-5M_validation.tsv} and no
+     * other, the fewest differences of any threshold. The two others have shares 0.25 and 0.4, and two rows with a
+     * title there have 0.244, so no threshold gives all.
      */
-    static final double SHARED_PART = 0.3;
+    static final double SHARED_PART = 0.24;
 
     /**
      * The shares of empty titles between which a result is accepted. The file of 2026-12-24 has 0.10 %; the bounds
