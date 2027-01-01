@@ -98,6 +98,29 @@ class ReadKanjiTest {
     }
 
     @Test
+    void aReplyWhoseReadingIsTheTextIsNotAReading() throws IOException {
+        String line = "並立助詞を|意味する";
+        // The answer to the batch writes the text in the place of the reading; the line asked alone gets a reading.
+        Function<String, String> answer = request -> linesOf(request).size() > 1
+                ? "\"" + line + "\\t" + line + "\\nあ|い\\t明日は|雨\""
+                : "\"へいりつじょしを|いみする\\t" + line + "\"";
+        List<String> requests = new CopyOnWriteArrayList<>();
+        HttpServer server = server(requests, answer);
+        try {
+            String two = line + "\n明日は|雨";
+            // The client of the pairs takes the text, because it has a hiragana ...
+            assertEquals(line + "\t" + line,
+                    new VllmClient(url(server), "m").toHiragana(two).getResult().lines().findFirst().get());
+            // ... read-kanji asks the line again and gets its reading.
+            assertEquals("へいりつじょしを|いみする\t" + line,
+                    new VllmClient(url(server), "m", 10, 512, true).toHiragana(two).getResult().lines().findFirst()
+                            .get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void aPieceThatIsThereIsNotReadAgain() throws IOException {
         Path bench = benchmark(3);
         List<String> requests = new CopyOnWriteArrayList<>();

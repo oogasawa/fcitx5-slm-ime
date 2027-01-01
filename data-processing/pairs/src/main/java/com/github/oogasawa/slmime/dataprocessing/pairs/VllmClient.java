@@ -3,7 +3,7 @@
 // Only the package, ActionResult (now in this package), the headers for a GPU broker (sent only when the system
 // property pairs.background is true) and the URL and the model (arguments of the constructor, with no default
 // address or model) were changed. For read-kanji, the lines per request, max_tokens and a check that the bunsetsu
-// marks stay where they were became arguments of a second constructor; the first constructor keeps the old values.
+// marks stay where they were and the reading has no kanji became arguments of a second constructor; the first constructor keeps the old values.
 package com.github.oogasawa.slmime.dataprocessing.pairs;
 
 import java.net.URI;
@@ -139,10 +139,11 @@ public class VllmClient {
     /** The most tokens the model may write in one answer. */
     private final int maxTokens;
     /**
-     * Whether the text the model writes back must have its {@code |} marks where the input has them. When false, only
-     * their number must be the same.
+     * Whether a line is accepted only when the text the model writes back has its {@code |} marks where the input has
+     * them, and the reading has no kanji. When false, only the number of marks must be the same, and a reading with
+     * a hiragana is accepted even if it is the text itself.
      */
-    private final boolean sameMarks;
+    private final boolean strict;
 
     /**
      * Makes a client for one server.
@@ -161,24 +162,25 @@ public class VllmClient {
      *
      * <p>For example, {@code read-kanji} asks 10 lines at a time with at most 2,048 tokens in an answer, so that a
      * model that handles only 4,096 tokens of input and output can answer, and it needs the marks where they were, so
-     * that bunsetsu n of the reading is bunsetsu n of the text of the benchmark.
+     * that bunsetsu n of the reading is bunsetsu n of the text of the benchmark, and a reading without kanji, because
+     * a model may write the text itself, which has hiragana too, in the place of the reading.
      *
      * @param url the chat completions URL of an OpenAI-compatible server
      * @param model the model that server serves
      * @param batchSize the number of lines whose readings are asked in one request; at least 1
      * @param maxTokens the most tokens the model may write in one answer; at least 1
-     * @param sameMarks true if a line is accepted only when the text written back has its {@code |} marks at the same
-     *                  places as the input line
+     * @param strict true if a line is accepted only when the text written back has its {@code |} marks at the same
+     *               places as the input line and the reading has no kanji
      * @throws IllegalArgumentException when the URL or the model is missing, or a number is below 1
      */
-    public VllmClient(String url, String model, int batchSize, int maxTokens, boolean sameMarks) {
+    public VllmClient(String url, String model, int batchSize, int maxTokens, boolean strict) {
         if (batchSize < 1 || maxTokens < 1) {
             throw new IllegalArgumentException("batch size and max tokens must be at least 1: " + batchSize + ", "
                     + maxTokens);
         }
         this.batchSize = batchSize;
         this.maxTokens = maxTokens;
-        this.sameMarks = sameMarks;
+        this.strict = strict;
         if (url == null || url.isBlank()) {
             throw new IllegalArgumentException("URL is required");
         }
@@ -250,6 +252,21 @@ public class VllmClient {
     private static boolean containsHiragana(String text) {
         for (char c : text.toCharArray()) {
             if (c >= '\u3041' && c <= '\u3096') return true;
+        }
+        return false;
+    }
+
+    /**
+     * Tells whether a text has a kanji.
+     *
+     * @param text the text
+     * @return true if some character is a CJK ideograph (basic block or extension A) or the iteration mark 々
+     */
+    private static boolean containsKanji(String text) {
+        for (char c : text.toCharArray()) {
+            if ((c >= '\u4E00' && c <= '\u9FFF') || (c >= '\u3400' && c <= '\u4DBF') || c == '\u3005') {
+                return true;
+            }
         }
         return false;
     }
@@ -403,7 +420,7 @@ public class VllmClient {
         if (columns.length != 2) {
             return false; // A third column (or more) is not a pair
         }
-        if (sameMarks && !withoutSpaces(columns[1]).equals(withoutSpaces(inputLine))) {
+        if (strict && (!withoutSpaces(columns[1]).equals(withoutSpaces(inputLine)) || containsKanji(columns[0]))) {
             return false;
         }
         return containsHiragana(columns[0]) && BunsetsuCheck.sameBoundaryCount(columns[0], columns[1])
