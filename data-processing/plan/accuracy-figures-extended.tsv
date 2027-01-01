@@ -4,6 +4,6 @@ system	name	table
 strategy2-v4@nohints	slm-ime (extended model)	192.168.5.13:kkime_termdict/evaluation/hint-compat/metrics-hint-most.tsv
 zenzai	Zenzai v3.2-small	192.168.5.13:kkime_termdict/evaluation/strategy2/metrics-strategy2-with-zenz.tsv
 zenz	zenz v3.2-small alone (no dictionary)	192.168.5.13:kkime_termdict/evaluation/strategy2/metrics-strategy2-with-zenz.tsv
-strategy1-v4@nohints	slm-ime	192.168.5.13:kkime_termdict/evaluation/strategy1-v4/metrics-strategy1-v4.tsv
+strategy3-v4@nohints	slm-ime	192.168.5.13:kkime_termdict/evaluation/strategy3-v4/metrics-strategy3-v4.tsv
 mozc	Mozc	192.168.5.13:kkime_termdict/evaluation/full/metrics-full-internal.tsv
 anthy	Anthy	192.168.5.13:kkime_termdict/evaluation/full/metrics-full-internal.tsv
