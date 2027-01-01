@@ -1,7 +1,7 @@
 # fcitx5-slm-ime
 
 A Japanese kana-to-kanji input method editor (IME) powered by a small language model (SLM): a character-level
-Transformer (encoder-decoder) that converts hiragana into kanji-kana text, with about 62.5 million parameters. The model
+Transformer (encoder-decoder) that converts hiragana into kanji-kana text, with about 70.9 million parameters. The model
 is small enough to run on the CPU of an ordinary laptop or mini PC alone; no GPU is needed. It runs on Linux, on top
 of fcitx5.
 
@@ -68,29 +68,30 @@ trained on the Japanese Wikipedia, with nothing in the user dictionary. `MODEL_C
 with and without words of a dictionary.
 
 Compared with Mozc and Anthy, the open-source Japanese IMEs most widely used on Linux, it converts sentences of the
-Japanese Wikipedia with fewer errors: 81 % of them without an error (Mozc 51 %, Anthy 44 %). The difference is
-largest for long readings: of readings of 60 characters or more, it converts 44 % without an error (Mozc 9 %,
-Anthy 3 %).
+Japanese Wikipedia with fewer errors: 84 % of them without an error (Mozc 51 %, Anthy 44 %). Zenzai v3.2-small, the
+conversion system of azooKey, which uses the GPT-2 model zenz together with a dictionary, converts 81 % of them without
+an error. The difference is largest for long readings: of readings of 60 characters or more, it converts 52 % without
+an error (Zenzai v3.2-small 46 %, Mozc 9 %, Anthy 3 %).
 
-We compared the conversion with Mozc and Anthy on 36,116 examples from the Japanese Wikipedia that were not used for
-training. Every example is a stretch of a sentence as a user types it: the reading of a few phrasal units (bunsetsu),
-with the text before the cursor. Mozc and Anthy are given the reading only; this program is also given the text before
-the cursor. The chart shows the readings of 20 characters or more, by length.
+We compared the conversion with Zenzai, Mozc and Anthy on 36,116 examples from the Japanese Wikipedia that were not
+used for training. Every example is a stretch of a sentence as a user types it: the reading of a few phrasal units
+(bunsetsu), with the text before the cursor. Mozc and Anthy are given the reading only; this program and Zenzai are
+also given the text before the cursor. The chart shows the readings of 20 characters or more, by length.
 
-![Accuracy by the length of the reading: SLM-IME, Mozc and Anthy](docs/accuracy-by-length.svg)
+![Accuracy by the length of the reading: SLM-IME, Zenzai, Mozc and Anthy](docs/accuracy-by-length.svg)
 
 A place to correct is a run of characters where the output differs from the correct text. Strict scoring counts every
 different character as an error. Loose scoring also accepts another way of writing the same words: differences of
 okurigana, kana or kanji, character width, numerals and symbols.
 
-The training set has about 4.8 million examples from the Japanese Wikipedia. The model has about 62.5 million
-parameters. The correct texts are the original sentences. The readings were written by Gemma 4, a
+The training set has about 28.7 million examples from all of the Japanese Wikipedia. The model has about 70.9 million
+parameters. The correct texts are the original sentences. The readings were written by Gemma 4 31B, a
 large language model that needs GPUs, and the obvious errors were corrected by post-processing. The ideal for this
 program is the accuracy of such a language model with this correction, on a PC without a GPU.
 
-There is also an [extended model](https://github.com/oogasawa/fcitx5-slm-ime-extended-model), which is more accurate
-because it learned from about 19 times as much text: all of the Japanese Wikipedia and web pages. It is kept in a
-repository of its own because of the license of its training data, and is installed in place of the model of this
+There is also an [extended model](https://github.com/oogasawa/fcitx5-slm-ime-extended-model), which is more accurate on
+web pages because it learned from about 3 times as much text: all of the Japanese Wikipedia and web pages. It is kept in
+a repository of its own because of the license of its training data, and is installed in place of the model of this
 program.
 
 ## Speed
@@ -321,13 +322,14 @@ The model learns from rows of a reading and the kanji-kana text of that reading,
 The kanji-kana text comes from published text. The readings and the phrasal unit (bunsetsu) boundaries are written by a
 large language model, checked with dictionaries, and corrected where the check fails.
 
-This section describes how the model was made, in the order of the work, with the program of each step. The steps were
-run by the programs of `data-processing/plan`, which hold the order and the settings. They also hold the addresses and
-directories of the machines on which we ran them, so they do not run elsewhere as they are. The programs of the single
-steps below do.
+This section describes how the standard model `wikipedia-29M` was made, in the order of the work, with the program of
+each step. The steps were run by the programs of `data-processing/plan`, which hold the order and the settings. They
+also hold the addresses and directories of the machines on which we ran them, so they do not run elsewhere as they are.
+The programs of the single steps below do.
 
 The pairs made by steps 1 to 4 are published at
-https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data.
+https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data, as `wikipedia-29M_train.tsv` and
+`wikipedia-29M_validation.tsv`.
 
 ```bash
 mvn install                                                         # JDK 25 and Maven
@@ -352,25 +354,26 @@ java -cp $CORPUS_JAR com.github.oogasawa.slmime.dataprocessing.corpus.WikiToChun
 
 The text is the dump of the Japanese Wikipedia of 2026-07-01. The first program skips redirects and pages that are not
 articles, and removes the wiki markup with simple rules. The second one cuts the paragraphs into sentences and writes
-them in chunks. The model uses the chunks whose number ends in 0 or 5: 10,118 chunks, a fifth of the
-Wikipedia, taken evenly over the whole dump.
+them in chunks. The model uses all 50,586 chunks, the whole Wikipedia.
 
 ### 2. Have a language model write the readings
 
 ```bash
 # ORDER_FILE has the path of one chunk per line; WORKERS chunks are worked on at a time
-java -jar $PAIRS_JAR LLM_URL google/gemma-4-26B-A4B-it WORKERS ORDER_FILE PAIRS_DIR
+java -jar $PAIRS_JAR LLM_URL google/gemma-4-31B-it WORKERS ORDER_FILE PAIRS_DIR
 ```
 
 `LLM_URL` is the chat completions URL of an OpenAI-compatible server that serves Gemma 4; set one up as you like, for
 example with [vLLM](https://docs.vllm.ai/). For every paragraph, Gemma 4 first cuts the sentences into phrasal units,
 and then writes the reading of every unit. The result is a file `<chunk>_pairs.tsv`, in which a sentence is written as
 a reading and as kanji-kana text, both cut by `|`; the n-th unit of the reading answers the n-th unit of the text.
-4,580,058 sentences got a reading. This is the only step that needs a large language model.
+This is the only step that needs a large language model.
 
-Gemma 4 does not always do as it is told. About 7,500 rows (0.17 %) are not sentences of the article but answers of
-Gemma 4 itself, such as 「申し訳ありませんが、対象となる「OCRテキスト」が入力されていないようです。」 These rows were not
-removed: the model was trained and tested with them. In the published training data their `title` is empty.
+Gemma 4 does not always do as it is told. Some rows are not sentences of the article but answers of Gemma 4 itself,
+such as 「OCRテキストが入力されていません。解析対象のテキストをご提示ください。」 These rows were not removed: the model was
+trained with them. In the published data, a row whose text does not come from the paragraph of the article, mostly
+such an answer, has an empty `title`: 3,278 of the 23,276,881 training pairs (0.014 %) and 27 of the 229,693
+validation pairs.
 
 ### 3. Correct the readings with dictionaries
 
@@ -386,34 +389,41 @@ The language model gets some readings wrong (相互作用 read そうごさく�
 program checks that the reading of every phrasal unit can be made of the readings of its kanji in KANJIDIC2 or of its
 words in JMdict and JMnedict. A reading that fails is replaced by the reading of Sudachi for the same stretch of the
 sentence, if that one passes. A sentence that neither explains is marked `skip`: it is not used as an answer, only as
-the text before the cursor of the sentences after it. Of the 42.7 million phrasal units, 5.8 % failed the check and 94 %
-of these were replaced; 2.9 % of the sentences were marked `skip`.
+the text before the cursor of the sentences after it.
 
 ### 4. Set the test data apart
 
 ```bash
-# the test chunks: the CRC32 of the file name, modulo 100, is 1
+# the test chunks of wikipedia-5M: the number ends in 0 or 5, and the CRC32 of the file name, modulo 100, is 1
 mkdir TEST_DIR
 python3 -c 'import glob, os, shutil, sys, zlib
-for p in glob.glob(sys.argv[1] + "/*_pairs.tsv"):
-    if zlib.crc32(os.path.basename(p).encode()) % 100 == 1: shutil.copy(p, sys.argv[2])' CLEAN_DIR TEST_DIR
-# the other chunks without the test sentences; the test chunks are put back so that step 5 finds them
-java -jar $PROD_JAR drop-eval-sentences TEST_DIR TEST_DIR CLEAN_DIR SPLIT_DIR
-cp TEST_DIR/*_pairs.tsv SPLIT_DIR/
+for p in glob.glob(sys.argv[1] + "/wiki_*_pairs.tsv"):
+    n = os.path.basename(p)
+    if n[-11] in "05" and zlib.crc32(n.encode()) % 100 == 1: shutil.copy(p, sys.argv[2])' CLEAN_DIR_5M TEST_DIR
+# the other chunks without the test sentences
+java -jar $PROD_JAR drop-eval-sentences TEST_DIR FW_TEST_DIR CLEAN_DIR SPLIT_DIR
 ```
 
-A chunk belongs as a whole to the training data, to the validation data or to the test data, chosen by a hash of its
-file name (98 %, 1 % and 1 %). The sentences of a chunk come from neighboring articles, so rows of one chunk in two of
-them would leak the test text into the training. A sentence that is the same as a test sentence is also removed from the
-training and validation data. `drop-eval-sentences` takes two directories of test chunks, one of Wikipedia and one of
-FineWeb-2; the same directory is given twice here, as this model has no FineWeb-2. The benchmark of the section
-"Accuracy" is made from the test chunks.
+The test data are those of the earlier standard model `wikipedia-5M`, so that the two models are measured on the same
+sentences. They are the rows of 83 chunks whose number ends in 0 or 5 and whose file name has a CRC32 of 1 modulo 100;
+their readings were written by Gemma 4 (`google/gemma-4-26B-A4B-it`) and corrected as in step 3. `CLEAN_DIR_5M` is the
+directory of these chunks after step 3, and the rows are published as `wikipedia-5M_test-A.tsv`. `FW_TEST_DIR` has the
+FineWeb-2 test data of the extended model `wikipedia-fineweb2-78M`, made as in its README; they are not published, and
+an empty directory may be given instead.
+
+A chunk belongs as a whole to the training data, to the validation data or to the test data. The sentences of a chunk
+come from neighboring articles, so rows of one chunk in two of them would leak the test text into the training.
+`drop-eval-sentences` leaves out the 83 test chunks by name. Of the other chunks, those whose file name has a CRC32 of 0
+modulo 100 are the validation data (step 5 chooses them), and the rest are the training data: 50,010 training chunks
+and 493 validation chunks. A sentence that is the same as a sentence of the test data of Wikipedia or of FineWeb-2 is
+removed from both: 167,124 rows of the training chunks and 1,766 rows of the validation chunks. The benchmark of the
+section "Accuracy" is made from the test chunks of Wikipedia.
 
 ### 5. Make the training rows
 
 ```bash
-java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR build-context-data SPLIT_DIR DATA_DIR \
-     --context-chars 100 --partial-end-percent 20 --hiragana-source
+java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR build-context-data SPLIT_DIR DATA_DIR --test-percent 0 \
+     --context-chars 100 --empty-percent 20 --partial-end-percent 20 --partial-start-percent 20 --hiragana-source
 ```
 
 The program cuts each sentence the way a user types it, from left to right. A row is the reading of a few phrasal units
@@ -424,10 +434,14 @@ kanji-kana text of that reading with `|` kept.
   that do not tell what is before the cursor.
 - 20 % of the training rows get a twin whose reading stops inside the okurigana or particles at the end of the last unit
   (`せいどがよ` for `せいどがよい`), as when the user has typed only a part of them.
+- Another 20 % of the training rows get a twin whose reading starts inside the okurigana or particles of the unit
+  before.
 - The katakana of the readings is written in hiragana, as the user types it.
 
-The program chooses the chunks of step 4 by the same hash and writes `train.tsv`, `valid.tsv` and `test.tsv`.
-There are 4,776,020 training rows and 42,487 validation rows.
+The first command writes `train.tsv` and `valid.tsv`, choosing the validation chunks by the hash of step 4;
+`--test-percent 0` leaves `test.tsv` empty, as the test chunks are not in `SPLIT_DIR`. There are 28,671,746 training
+rows and 229,693 validation rows. The test rows were not made again: `TEST_DATA_DIR/test.tsv` is the `test.tsv` that
+the same program wrote from the test chunks for `wikipedia-5M`.
 
 ### 6. Add the hints
 
@@ -446,7 +460,7 @@ var words = HintRows.loadHardWords(Path.of("hard_words.tsv"), 3)
 var hints = HintRows.answerAware(words, 5, 10, 192, 38)
 hints.convertFile(Path.of("DATA_DIR/train.tsv"), Path.of("HINT_DIR/train.tsv"), true, 8)
 hints.convertFile(Path.of("DATA_DIR/valid.tsv"), Path.of("HINT_DIR/valid.tsv"), true, 8)
-hints.convertFile(Path.of("DATA_DIR/test.tsv"), Path.of("HINT_DIR/test.tsv"), false, 8)
+hints.convertFile(Path.of("TEST_DATA_DIR/test.tsv"), Path.of("HINT_DIR/test.tsv"), false, 8)
 EOF
 ```
 
@@ -463,28 +477,29 @@ small dictionary of the user's own words. The table is not published.
 - A row gets a word if the reading of the word has 5 kana or more and is found in the reading of the row, and if the
   word has 3 characters or more and occurs in the answer of the row; at most 10 words.
 - About a tenth of the rows with hints are to get one wrong word.
-- 784,829 of the 4,776,020 training rows have hints.
+- 4,734,956 of the 28,671,746 training rows and 38,278 of the 229,693 validation rows have hints.
 - The test rows get every word whose reading is found in the reading of the row, as the engine gives them
   (`false` above).
 
 ### 7. Train
 
 ```bash
-python3 -u data-processing/src/main/python/train.py --data-dir HINT_DIR --run-name NAME --epochs 8 \
-        --batch-size 1024 --accum-steps 8 --lr 0.001 --d-model 512 --nhead 8 --enc-layers 6 --dec-layers 6 \
-        --d-ff 2048 --dropout 0.1 --max-len 192
+torchrun --standalone --nproc_per_node=4 data-processing/src/main/python/train.py --data-dir HINT_DIR --run-name NAME \
+         --epochs 8 --batch-size 1024 --lr 0.001 --num-workers 6 --d-model 512 --nhead 8 --enc-layers 6 \
+         --dec-layers 6 --d-ff 2048 --dropout 0.1 --max-len 192 --amp tf32
 ```
 
 The model is a Transformer of 512 dimensions, 8 heads, 6 encoder layers and 6 decoder layers. It reads characters: its
-vocabulary is the characters of the training rows of step 5, 11,957 characters, and it has about 62.5 million
-parameters. The program reads the vocabulary from `HINT_DIR/tokenizer.json`; if there is none, it builds one from
-`train.tsv` and saves it there.
+vocabulary is the characters of the training rows of step 5, 17,435 characters, and it has 70,936,091 parameters
+(about 70.9 million). The program reads the vocabulary from `HINT_DIR/tokenizer.json`; if there is none, it builds one
+from `train.tsv` and saves it there.
 
 The optimizer is AdamW with a one-cycle schedule of the learning rate, whose highest value is 0.001. A step learns from
-1,024 rows; `--accum-steps 8` computes them in 8 parts of 128 rows, which fit in a GPU of 16 GB. The model was
-trained on one RTX 4080, for 8 epochs of about 1 hour 50 minutes each. After every epoch the program saves
-`checkpoints/NAME/last.pt`, and `best.pt` when the loss on `valid.tsv` is the lowest so far. The released model is
-`best.pt`, here that of the last epoch. Two runs do not give the same weights bit for bit.
+1,024 rows, shared by the four GPUs; `--num-workers 6` gives each GPU 6 processes that tokenize the rows, and
+`--amp tf32` computes in TF32. The model was trained on four NVIDIA H200 GPUs, for 8 epochs, from 2026-12-31 12:02 to
+2027-01-01 00:00. After every epoch the program saves `checkpoints/NAME/last.pt`, and `best.pt` when the loss on
+`valid.tsv` is the lowest so far. The loss on `valid.tsv` fell in every epoch, from 0.0915 to 0.0454, and the released
+model is `best.pt`, that of the 8th epoch. Two runs do not give the same weights bit for bit.
 
 ### 8. Export the model
 
@@ -507,8 +522,9 @@ source".
 # all test rows (the third argument; 300 if left out), with hints, and 8 examples printed
 python3 $PY/eval/greedy_check.py checkpoints/NAME HINT_DIR 1000000 8
 # the same rows without hints, compared with Mozc and Anthy; mozc_server must be running
-python3 $PY/eval/greedy_check.py checkpoints/NAME HINT_DIR 1000000 8 DATA_DIR/test.tsv NAME.tsv
-java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR compare-systems cut DATA_DIR/test.tsv compared.tsv NAME=NAME.tsv
+python3 $PY/eval/greedy_check.py checkpoints/NAME HINT_DIR 1000000 8 TEST_DATA_DIR/test.tsv NAME.tsv
+java --enable-native-access=ALL-UNNAMED -jar $PROD_JAR compare-systems cut TEST_DATA_DIR/test.tsv compared.tsv \
+     NAME=NAME.tsv
 ```
 
 The first program converts the rows of `test.tsv` with the checkpoint, in the same way as the engine (greedy decoding),
@@ -554,7 +570,7 @@ The model is a package of its own and can be exchanged. It comes in two formats:
 
 | Training text | Readings written by | Package for 1.5 | Package for 2.5 | Model files |
 |---|---|---|---|---|
-| Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
+| Japanese Wikipedia | Gemma 4 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_2-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model_2-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model-2-1.fc44.noarch.rpm) | [Hugging Face](https://huggingface.co/oogasawa/fcitx5-slm-ime) |
 
 The packages are on GitHub Releases: [version 2.5.1](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v2.5.1)
 and [version 1.5.0](https://github.com/oogasawa/fcitx5-slm-ime/releases/tag/v1.5.0). Of version 1.5 only the model
@@ -567,9 +583,9 @@ The model is installed together with the program: see
 ## Future directions
 
 **More training data.** The [extended model](https://github.com/oogasawa/fcitx5-slm-ime-extended-model) already shows
-what more training data brings. It learned from about 19 times as much data as the standard model, made from all of the
-Japanese Wikipedia and from web pages. The share of sentences that need no correction rose from 81 % to 84 % on
-Wikipedia, and from 70 % to 81 % on web pages. It still runs on an ordinary CPU.
+what more training data brings. It learned from about 3 times as much data as the standard model, made from all of the
+Japanese Wikipedia and from web pages. The share of sentences that need no correction is 84 % on Wikipedia for both
+models, and rose from 75 % to 81 % on web pages. It still runs on an ordinary CPU.
 
 **Dictionaries of special fields.** The model takes the words of the [user dictionary](#user-dictionary) into account
 when it converts a sentence. With well-prepared dictionaries of technical terms, for example of medicine, law or

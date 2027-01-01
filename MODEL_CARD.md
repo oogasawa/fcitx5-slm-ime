@@ -9,7 +9,7 @@ written in Java; fcitx5-slm-ime 2.5 computes it in C++ inside the engine.
 
 | Model | Training text | Vocabulary | Parameters | Package for 1.5 | Package for 2.5 |
 |---|---|---|---|---|---|
-| standard | Japanese Wikipedia | 11,957 | 62,516,405 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_1-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model_1-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model-1-1.fc44.noarch.rpm) |
+| standard (`wikipedia-29M`) | Japanese Wikipedia | 17,435 | 70,936,091 | `fcitx5-slm-ime-model-torchscript`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v1.5.0/fcitx5-slm-ime-model-torchscript_2-1_all.deb) | `fcitx5-slm-ime-model`: [deb](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model_2-1_all.deb), [rpm](https://github.com/oogasawa/fcitx5-slm-ime/releases/download/v2.5.1/fcitx5-slm-ime-model-2-1.fc44.noarch.rpm) |
 
 The parameters are the trained weights (the fixed table of position encodings, `pos_enc.pe`, is not counted).
 
@@ -41,15 +41,15 @@ kanji-kana text for the hiragana, with `|` between phrasal units (bunsetsu). Dec
 - Data: pairs of a reading and kanji-kana text. Each row is a stretch of one sentence that starts and ends at phrasal
   unit (bunsetsu) boundaries, with the text before it as the context. The reading of every sentence and the phrasal
   unit boundaries were made by a large language model and checked against KANJIDIC2, JMdict and Sudachi; they were not
-  written by hand. The language model was Gemma 4 (`google/gemma-4-26B-A4B-it`, Apache License 2.0). The pairs are
+  written by hand. The language model was Gemma 4 (`google/gemma-4-31B-it`, Apache License 2.0). The pairs are
   published at https://huggingface.co/datasets/oogasawa/fcitx5-slm-ime-training-data.
-- Amount: 4,776,020 training rows from a fifth of the Japanese Wikipedia (dump of 2026-07-01). The sentences of the
+- Amount: 28,671,746 training rows from all of the Japanese Wikipedia (dump of 2026-07-01). The sentences of the
   benchmark tests are not in the training rows.
 - Hints (words of a dictionary in front of the row, as `reading=word`, the form in which the user dictionary gives its
-  words): up to 10 in 784,829 training rows.
+  words): up to 10 in 4,734,956 training rows.
 - Settings: `d_model` 512, 8 heads, 6 encoder layers, 6 decoder layers, `d_ff` 2048, dropout 0.1, longest input 192
   characters; 8 epochs, 1,024 rows for a step, AdamW with a one-cycle learning rate up to 0.001. The model was
-  trained on one RTX 4080. The weights are those of the epoch with the lowest loss on the validation rows, the
+  trained on four NVIDIA H200 GPUs. The weights are those of the epoch with the lowest loss on the validation rows, the
   last one.
 - The section "Train" of `README.md` describes the steps and their programs.
 
@@ -62,8 +62,8 @@ another way of writing the same words (okurigana, kana or kanji, character width
 
 | Model | Hints | Wikipedia, strict | Wikipedia, loose | FineWeb-2, strict | FineWeb-2, loose |
 |---|---|---|---|---|---|
-| standard | none | 80.6 % | 86.2 % | 70.3 % | 84.7 % |
-| standard | yes | 81.9 % | 87.7 % | 71.3 % | 86.0 % |
+| standard | none | 83.9 % | 89.4 % | 75.0 % | 88.3 % |
+| standard | yes | 84.9 % | 90.5 % | 76.0 % | 89.4 % |
 
 The hint table held only the words of the hint dictionary that occur in the correct texts of the test sentences (11,771
 words). This imitates a user who has registered the words that they write; the words were chosen by looking at the
