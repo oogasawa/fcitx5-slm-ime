@@ -1,3 +1,10 @@
+fcitx5-slm-ime-model (2-1) UNRELEASED; urgency=medium
+
+  * New weights: wikipedia-29M, about 70.9 million parameters, trained on
+    28.7 million pairs of a reading and text made from the Japanese Wikipedia.
+
+ -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Fri, 01 Jan 2027 12:00:00 +0900
+
 fcitx5-slm-ime-model (1-1) UNRELEASED; urgency=medium
 
   * First weights under this name.
