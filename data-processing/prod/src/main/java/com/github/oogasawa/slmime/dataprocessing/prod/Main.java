@@ -21,7 +21,12 @@ public final class Main {
             new SampleByLengthOp(),
             new EngineRequestsOp(),
             new ScoreConversionsOp(),
-            new EvaluateEngineOp());
+            new EvaluateEngineOp(),
+            new EffectTablesOp(),
+            new EffectCountOp("effect-differs"),
+            new EffectCountOp("effect-sample"),
+            new EffectCountOp("effect-judge"),
+            new EffectCountOp("effect-score"));
 
     /** Prevents instantiation; the class only has static members. */
     private Main() {

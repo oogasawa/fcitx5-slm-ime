@@ -218,7 +218,7 @@ public final class ReadingCleaner {
      * @return one reading for each bunsetsu, in hiragana, or null where no reading could be made; all null if
      *     Sudachi cannot analyze the sentence
      */
-    List<String> sudachiReadings(List<String> texts) {
+    public List<String> sudachiReadings(List<String> texts) {
         StringBuilder joined = new StringBuilder();
         int n = texts.size();
         int[] ends = new int[n];
