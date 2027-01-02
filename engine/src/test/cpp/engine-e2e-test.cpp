@@ -251,7 +251,101 @@ void keyBeforeList(const std::string &key) {
     });
 }
 
-void numberBeforeList() { keyBeforeList("2"); }
+// The labels of the candidate list on the screen, joined
+std::string labels() {
+    auto candidates = ic->inputPanel().candidateList();
+    std::string s;
+    for (int i = 0; candidates && i < candidates->size(); i++) {
+        s += candidates->label(i).toString();
+    }
+    return s;
+}
+
+// A digit right after the conversion is text: it commits the conversion and starts the next reading, although the list
+// has come by itself meanwhile
+void digitAfterConversion() {
+    script::answer("convert:あい", segments({{"あい", {"愛"}}}));
+    script::answer("cand:あい", words({"愛", "藍", "会い"}));
+    then("convert", [] {
+        type("ai");
+        send("space");
+    });
+    when("the list is shown", [] { return !list().empty(); }, [] {
+        expectText(labels(), "", "the digits do not choose yet, and the list does not show them");
+        type("234");
+    });
+    then("check", [] {
+        expectText(shown(), "234", "the digits are the next reading");
+        expect(commits == std::vector<std::string>{"愛"}, "the conversion is committed");
+    });
+}
+
+// Once the user has pressed a key of the list, a digit chooses from it
+void digitWhileChoosing() {
+    script::answer("convert:あい", segments({{"あい", {"愛"}}}));
+    script::answer("cand:あい", words({"愛", "藍", "会い"}));
+    then("convert", [] {
+        type("ai");
+        send("space");
+    });
+    when("the list is shown", [] { return !list().empty(); }, [] { send("space"); });
+    idle();
+    then("check", [] {
+        expect(labels().find("3") != std::string::npos, "the list shows the digits: " + labels());
+        send("3");
+        expectText(shown(), "会い", "the digit chooses");
+        expect(commits.empty(), "nothing is committed");
+    });
+}
+
+// The symbols inside a number stay as they are typed
+void numberKeepsSymbols() {
+    then("type", [] {
+        for (const char *key : {"3", "period", "1", "4"}) {
+            send(key);
+        }
+        expectText(shown(), "3.14", "the full stop inside the number");
+        send("Return");
+        expect(commits == std::vector<std::string>{"3.14"}, "the number is committed");
+    });
+}
+
+// An English word whose letters are no Japanese spelling stays letters, and is erased letter by letter
+void englishWordKept() {
+    script::answer("convert:printfで", segments({{"printfで", {"printfで"}}}));
+    then("type", [] {
+        type("printfde");
+        expectText(shown(), "printfで", "the word stays letters");
+        send("BackSpace");
+        send("BackSpace");
+        expectText(shown(), "print", "one letter is erased");
+        type("fde");
+        send("space");
+    });
+    idle();
+    then("check", [] {
+        send("Return");
+        expect(commits == std::vector<std::string>{"printfで"}, "the word is committed");
+    });
+}
+
+// An English word whose letters are all kana is the second candidate
+void englishCandidate() {
+    script::answer("convert:まけを", segments({{"まけを", {"負けを"}}}));
+    script::answer("cand:まけを", words({"負けを", "巻けを"}));
+    then("convert", [] {
+        type("makewo");
+        send("space");
+    });
+    when("the list is shown", [] { return !list().empty(); },
+         [] { expectText(list(), "[負けを] 巻けを makeを", "the word comes after the candidates of the model"); });
+    then("choose", [] {
+        send("space");
+        send("space");
+        send("Return");
+        expect(commits == std::vector<std::string>{"makeを"}, "the word is committed");
+    });
+}
 
 void nextPageBeforeList() { keyBeforeList("Next"); }
 
@@ -455,7 +549,11 @@ const std::map<std::string, void (*)()> scenarios = {
     {"live-conversion-off", liveConversionOff},
     {"live-conversion-on", liveConversionOn},
     {"next-page-before-list", nextPageBeforeList},
-    {"number-before-list", numberBeforeList},
+    {"digit-after-conversion", digitAfterConversion},
+    {"digit-while-choosing", digitWhileChoosing},
+    {"number-keeps-symbols", numberKeepsSymbols},
+    {"english-word-kept", englishWordKept},
+    {"english-candidate", englishCandidate},
     {"release-while-waiting", releaseWhileWaiting},
     {"resize-bunsetsu-fails", resizeBunsetsuFails},
     {"resize-model-conversion", resizeModelConversion},

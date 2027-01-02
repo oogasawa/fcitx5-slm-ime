@@ -193,6 +193,8 @@ public:
     bool converting_ = false;
     /** Counts the conversions, so that candidates fetched in the background for an earlier one are dropped. */
     unsigned conversionId_ = 0;
+    /** Whether the user has done something with the conversion shown: the digits then choose from the list. */
+    bool choosing_ = false;
     /** Whether the conversion shown is the model's conversion of the whole reading (ModelConvert). */
     bool llmMode_ = false;
     /** The whole reading of the conversion in hiragana, for converting it again. */
@@ -359,7 +361,25 @@ public:
                                                           &factory_);
         dispatcher_.attach(&instance->eventLoop());
         watchCursor(instance);
+        loadEnglishWords();
         reloadConfig();
+    }
+
+    /**
+     * Reads the English words that stay letters in a reading, from the directory the package installs them to or from
+     * {@code $SLM_IME_WORDS_DIR}. Without them every word is read as kana.
+     */
+    static void loadEnglishWords() {
+        if (!englishWords().empty()) {
+            return;
+        }
+        const char *dir = std::getenv("SLM_IME_WORDS_DIR");
+        const std::string from = dir != nullptr ? dir : SLM_IME_WORDS_DIR;
+        for (const char *name : {"/english-words.txt", "/computing-words.txt"}) {
+            if (!englishWords().load(from + name)) {
+                FCITX_WARN() << "slm-ime: no English words, cannot read " << from << name;
+            }
+        }
     }
 
     /** Waits for the work still running on other threads, because that work uses the engine. */
@@ -838,6 +858,32 @@ private:
     }
 
     /**
+     * Puts the candidate with an English word ({@code englishCandidate}) at the end of the first page of the candidates
+     * of a bunsetsu, unless the bunsetsu has it already. Nothing is added when the reading is no longer the one of the
+     * typed letters. The place keeps the word in sight without moving the candidates of the model: one bunsetsu in a
+     * hundred has letters that are an English word by chance.
+     *
+     * @param state the state that holds the conversion
+     * @param idx index of the bunsetsu; it must be in the conversion
+     */
+    void addEnglishCandidate(LlmImeState *state, int idx) {
+        const std::string &input = state->buffer_.userInput();
+        if (state->fullHiragana_ != romajiToHiragana(input, true)) {
+            return;
+        }
+        size_t from = 0;
+        for (int i = 0; i < idx; i++) {
+            from += state->segments_[i].reading.size();
+        }
+        auto &seg = state->segments_[idx];
+        const std::string text = englishCandidate(input, from, from + seg.reading.size());
+        if (text.empty() || std::find(seg.candidates.begin(), seg.candidates.end(), text) != seg.candidates.end()) {
+            return;
+        }
+        seg.candidates.insert(seg.candidates.begin() + std::min<size_t>(seg.candidates.size(), kPageSize - 1), text);
+    }
+
+    /**
      * Fetches the model's candidates for the active bunsetsu. It is called by the keys that need the list
      * (NextCandidate, PrevCandidate, NextPage, PrevPage, SingleKanji and the number keys). When the request fails, the
      * candidates of the bunsetsu stay as they were and the list is shown with them.
@@ -861,6 +907,7 @@ private:
             json req = {{"input", seg.reading}, {"context", context}, {"n", 5}};
             json resp = ask(state, "/api/segment-candidates", req);
             takeCandidates(seg, resp);
+            addEnglishCandidate(state, idx);
         } catch (const std::exception &) {
             // The fetch failed; keep the candidates of the segment conversion
         }
@@ -918,6 +965,11 @@ private:
             commitConversion(ic, state);
             event.filterAndAccept();
             return;
+        }
+
+        // Any other operation on the conversion begins the choosing: the digits choose from the list from now on
+        for (size_t i = 0; i < keys_.size() && !state->choosing_; i++) {
+            state->choosing_ = key.checkKeyList(keys_[i]);
         }
 
         // The active bunsetsu in another kind of characters (F6 to F10)
@@ -1060,9 +1112,13 @@ private:
             return;
         }
 
-        // Number keys 1-9 -> select candidate directly
+        // Number keys 1-9 -> select candidate directly, once the user has begun to choose. Right after the conversion
+        // a digit is the next thing typed: the list comes by itself, so whether it is there tells nothing of the user.
         for (int n = 1; n <= 9; n++) {
             if (key.check(Key(static_cast<KeySym>(FcitxKey_1 + n - 1)))) {
+                if (!state->choosing_) {
+                    break;    // text, as a letter is (below)
+                }
                 auto &seg = state->segments_[state->activeSegment_];
                 if (!listShown(state)) {
                     // No list on the screen yet: show it, and let the user choose from what is shown
@@ -1318,6 +1374,7 @@ private:
                         auto &seg = state->segments_[idx];
                         if (!seg.llmFetched && seg.reading == reading) {
                             takeCandidates(seg, *resp);
+                            addEnglishCandidate(state, idx);
                             seg.llmFetched = true;
                             if (state->converting_ && state->activeSegment_ == idx) {
                                 updateConversionDisplay(ic, state);
@@ -1481,7 +1538,8 @@ private:
         const bool wanted = paused ? wantsPausedConversion(hiragana, state->liveAskedFor_)
                                    : wantsLiveConversion(chars, state->liveAskedAt_,
                                                          static_cast<size_t>(*config_.liveConversionChars),
-                                                         endsWithPunctuation(hiragana));
+                                                         endsWithPunctuation(hiragana) &&
+                                                             !mayBeInsideNumber(hiragana));
         if (state->liveAsking_ || state->converting_ || !wanted) {
             return;
         }
@@ -1563,6 +1621,7 @@ private:
         state->segments_.clear();
         state->activeSegment_ = 0;
         state->converting_ = false;
+        state->choosing_ = false;
         state->llmMode_ = false;
         state->fullHiragana_.clear();
         state->live_ = {};
@@ -1725,7 +1784,7 @@ private:
      * @throws Waiting when the answer is not there yet
      */
     void startConversion(InputContext *ic, LlmImeState *state) {
-        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+        std::string hiragana = romajiToHiragana(state->buffer_.userInput(), true);
         state->fullHiragana_ = hiragana;
 
         try {
@@ -1741,6 +1800,7 @@ private:
             state->activeSegment_ = 0;
             state->converting_ = true;
             state->conversionId_++;
+            state->choosing_ = false;
             state->llmMode_ = false;
 
             if (resp.contains("segments")) {
@@ -1785,7 +1845,7 @@ private:
      * @param kind the kind of characters, as for {@code applyKind}
      */
     void startKindConversion(InputContext *ic, LlmImeState *state, Action kind) {
-        std::string hiragana = romajiToHiragana(state->buffer_.userInput());
+        std::string hiragana = romajiToHiragana(state->buffer_.userInput(), true);
         state->fullHiragana_ = hiragana;
         state->textBefore_ = textBeforeCursor(ic, state);
         state->segments_.clear();
@@ -1796,6 +1856,7 @@ private:
         state->activeSegment_ = 0;
         state->converting_ = true;
         state->conversionId_++;
+        state->choosing_ = false;
         state->llmMode_ = false;
         applyKind(state, 0, kind);
         updateConversionDisplay(ic, state);
@@ -1817,7 +1878,7 @@ private:
             // Already in conversion mode: use stored hiragana
             hiragana = state->fullHiragana_;
         } else {
-            hiragana = romajiToHiragana(state->buffer_.userInput());
+            hiragana = romajiToHiragana(state->buffer_.userInput(), true);
         }
         state->fullHiragana_ = hiragana;
 
@@ -1905,6 +1966,7 @@ private:
         state->buffer_.clear();
         state->buffer_.type(last.input);
         state->converting_ = true;
+        state->choosing_ = true;    // taken back to be changed
         updateConversionDisplay(ic, state);
         return true;
     }
@@ -1998,8 +2060,9 @@ private:
                 Text(activeSeg.candidates[i]),
                 state->activeSegment_, i);
         }
-        // The numbers 1 to 9 on each page: the number keys choose on the page shown
-        candidateList->setSelectionKey(Key::keyListFromString("1 2 3 4 5 6 7 8 9"));
+        // The numbers 1 to 9 on each page, once the number keys choose on the page shown
+        candidateList->setSelectionKey(
+            state->choosing_ ? Key::keyListFromString("1 2 3 4 5 6 7 8 9") : KeyList());
         if (activeSeg.selectedIndex < (int)candidateList->totalSize()) {
             candidateList->setPage(activeSeg.selectedIndex / kPageSize);
             candidateList->setGlobalCursorIndex(activeSeg.selectedIndex);

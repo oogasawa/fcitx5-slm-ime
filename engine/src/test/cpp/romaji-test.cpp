@@ -22,7 +22,88 @@ static void checkText(const char *what, const std::string &got, const std::strin
     }
 }
 
-int main() {
+// The input without its English words found, as the reading is shown while typing (finished false) or converted (true)
+static void checkReading(const std::string &typed, const std::string &want, bool finished = true) {
+    checkText(typed.c_str(), romajiToHiragana(typed, finished), want);
+}
+
+// Numbers with their symbols
+static void numbers() {
+    checkReading("3.14", "3.14");
+    checkReading("1,000", "1,000");
+    checkReading("1,234,567", "1,234,567");
+    checkReading("2027-01-01", "2027-01-01");
+    checkReading("1/2", "1/2");
+    checkReading("3,4nin", "3、4にん");
+    checkReading("10,2000", "10、2000");
+    checkReading("3.", "3。");
+    checkReading("ko-hi-", "こーひー");
+    checkReading("2-", "2ー");
+    checkReading("3z/4banhoutou", "3・4ばんほうとう");
+    checkReading("Az/Bdan", "A・Bだん");
+    checkReading("UTF-8", "UTF-8");
+    checkReading("UTF-", "UTFー");
+    checkReading("TCP/IPno", "TCP/IPの");
+    checkReading("NHK.", "NHK。");
+    checkReading("a/i", "あ・い");
+    check("3.14 left from end", movedByOneKana("3.14", 4, -1), 3);
+    check("3.14 left from 2", movedByOneKana("3.14", 2, -1), 1);
+    check("3.14 shown cursor", shownCursorBytes("3.14", 2), 2);
+}
+
+// English words kept as letters
+static void words() {
+    checkReading("printfde", "printfで");
+    checkReading("printf", "printf");
+    checkReading("testsuru", "testする");
+    checkReading("testsworu", "testsをる");
+    checkReading("koredetestwosuru", "これでtestをする");
+    checkReading("pullrequestwo", "pullrequestを");
+    checkReading("applewo", "appleを");
+    checkReading("ssh-keygen", "ssh-keygen");
+    checkReading("google.comni", "google.comに");
+    checkReading("wwwdesu", "wwwです");
+    checkReading("hellowo", "helloを");
+    checkReading("Pythonde", "Pythonで");
+    checkReading("GitHubni", "GitHubに");
+    // what is Japanese stays Japanese, also where it holds the letters of a word
+    checkReading("made", "まで");
+    checkReading("node", "ので");
+    checkReading("hatto", "はっと");
+    checkReading("kitte", "きって");
+    checkReading("fairu", "ふぁいる");
+    checkReading("teli-", "てぃー");
+    checkReading("nele", "ねぇ");
+    checkReading("konnnani", "こんなに");
+    checkReading("NHKno", "NHKの");
+    checkReading("Asanto", "Aさんと");
+    checkReading("Ban", "Bあん");
+    checkReading("Websaito", "Webさいと");
+    checkReading("100kmwo", "100kmを");
+    checkReading("dsu", "dす");
+    // while it is typed, the last letters wait for their kana
+    checkReading("hat", "はt", false);
+    checkReading("hat", "hat", true);
+    checkReading("kak", "かk", false);
+    checkReading("korehash", "これはsh", false);
+    checkReading("printf", "printf", false);
+
+    // the cursor goes through a word letter by letter
+    check("printfde left from end", movedByOneKana("printfde", 8, -1), 6);
+    check("printfde left from 6", movedByOneKana("printfde", 6, -1), 5);
+    check("printfde right from 0", movedByOneKana("printfde", 0, +1), 1);
+    check("printfde shown cursor at 3", shownCursorBytes("printfde", 3), 3);
+    check("printfde shown cursor at end", shownCursorBytes("printfde", 8), 9);
+
+    // a word that is all kana is a candidate
+    checkText("makewo", englishCandidate("makewo", 0, 9), "makeを");
+    checkText("korewomakede", englishCandidate("korewomakede", 9, 18), "makeで");
+    checkText("aida", englishCandidate("aida", 0, 9), "");
+    checkText("not before other kana", englishCandidate("shinshutsu", 0, 15), "");
+    checkText("not at the start", englishCandidate("korewomakede", 6, 18), "");
+}
+
+int main(int argc, char **argv) {
     // a doubled consonant is っ; doubled digits and punctuation stay as they are
     checkText("kitte", romajiToHiragana("kitte"), "きって");
     checkText("400sai", romajiToHiragana("400sai"), "400さい");
@@ -67,6 +148,15 @@ int main() {
     check("shown cursor inside ka", shownCursorBytes("kaki", 1), 0);
     check("shown cursor inside ki", shownCursorBytes("kaki", 3), 3);
     check("shown cursor of pending k at end", shownCursorBytes("kak", 3), 4);
+
+    numbers();
+    if (argc > 1) {
+        const std::string dir = argv[1];
+        check("the words are read", englishWords().load(dir + "/english-words.txt") &&
+                                        englishWords().load(dir + "/computing-words.txt"), 1);
+        words();
+        numbers();
+    }
 
     if (failures == 0) {
         std::printf("romaji-test: all passed\n");

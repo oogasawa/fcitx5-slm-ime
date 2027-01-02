@@ -41,6 +41,8 @@ int main() {
     check("no mark", !endsWithPunctuation("きょうは"));
     check("mark inside", !endsWithPunctuation("きょうは、はれ"));
     check("empty", !endsWithPunctuation(""));
+    check("a number may go on", mayBeInsideNumber("えんしゅうは3。") && mayBeInsideNumber("1、"));
+    check("no number", !mayBeInsideNumber("はれです。") && !mayBeInsideNumber("。") && !mayBeInsideNumber("3"));
     // the user stopped typing: asked for unless one character, already asked or a letter pending
     check("paused", wantsPausedConversion("きょうは", ""));
     check("paused after a longer one", wantsPausedConversion("きょうはは", "きょうは"));
