@@ -407,7 +407,8 @@ java -jar $PROD_JAR drop-eval-sentences TEST_DIR FW_TEST_DIR CLEAN_DIR SPLIT_DIR
 The test data are those of the earlier standard model `wikipedia-5M`, so that the two models are measured on the same
 sentences. They are the rows of 83 chunks whose number ends in 0 or 5 and whose file name has a CRC32 of 1 modulo 100;
 their readings were written by Gemma 4 (`google/gemma-4-26B-A4B-it`) and corrected as in step 3. `CLEAN_DIR_5M` is the
-directory of these chunks after step 3, and the rows are published as `wikipedia-5M_test-A.tsv`. `FW_TEST_DIR` has the
+directory of these chunks after step 3. The published benchmark, `wikipedia-benchmark.tsv`, has these sentences with
+corrected readings. `FW_TEST_DIR` has the
 FineWeb-2 test data of the extended model `wikipedia-fineweb2-78M`, made as in its README; they are not published, and
 an empty directory may be given instead.
 
