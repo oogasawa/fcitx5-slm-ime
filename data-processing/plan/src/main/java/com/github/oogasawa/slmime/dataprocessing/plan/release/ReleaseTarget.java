@@ -16,10 +16,9 @@ public enum ReleaseTarget {
     /** Ubuntu 24.04 on aarch64. */
     UBUNTU2404_ARM64("ubuntu24.04-arm64", Images.UBUNTU_2404, "ubuntu", "24.04", "aarch64", Format.DEB, Host.GB10,
             "ubuntu24.04", Previous.UBUNTU_ARM64, Previous.MODEL_DEB),
-    // The published deb13 amd64 package of 2.1.0 does not install on Debian 13: the Ubuntu one is upgraded from.
     /** Debian 13 on x86_64. */
     DEBIAN13_AMD64("debian13-amd64", Images.DEBIAN_13, "debian", "13", "x86_64", Format.DEB, Host.W206,
-            "deb13", Previous.UBUNTU_AMD64, Previous.MODEL_DEB),
+            "deb13", Previous.DEBIAN_AMD64, Previous.MODEL_DEB),
     /** Debian 13 on aarch64. */
     DEBIAN13_ARM64("debian13-arm64", Images.DEBIAN_13, "debian", "13", "aarch64", Format.DEB, Host.GB10,
             "deb13", Previous.DEBIAN_ARM64, Previous.MODEL_DEB),
@@ -65,26 +64,29 @@ public enum ReleaseTarget {
                 "ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09";
     }
 
-    /** The files of release 2.1.0 that installations are upgraded from, with the SHA-256 of each. */
+    /** The files of release 2.5.1 that installations are upgraded from, with the SHA-256 of each. */
     private static final class Previous {
+        /** The engine package for Debian 13 on x86_64. */
+        static final Asset DEBIAN_AMD64 = new Asset("fcitx5-slm-ime_2.5.1-1.deb13_amd64.deb",
+                "3b8656c102ad16289faec51531ef330b4b4b85c216988d5b065eedad68d4ffc0");
         /** The engine package for Debian 13 on aarch64. */
-        static final Asset DEBIAN_ARM64 = new Asset("fcitx5-slm-ime_2.1.0-1.deb13_arm64.deb",
-                "8f59a4b049598eb2f4d40913e88b346788ab2d37a40b430c6092856634adeb01");
+        static final Asset DEBIAN_ARM64 = new Asset("fcitx5-slm-ime_2.5.1-1.deb13_arm64.deb",
+                "1d88f52326ddf07614eadfc5eb96ff41ed05fa28a0004115f7099403bec9a1b5");
         /** The engine package for Fedora 44 on x86_64. */
-        static final Asset FEDORA = new Asset("fcitx5-slm-ime-2.1.0-1.fc44.x86_64.rpm",
-                "ec185dd3a38ac43ad9c773849cc1ad3d46da282b90a1e7ae736065b64704517f");
+        static final Asset FEDORA = new Asset("fcitx5-slm-ime-2.5.1-1.fc44.x86_64.rpm",
+                "814446af1d81d3c7a691710579b46e2cffe5a7bdba5cd7f771320e3d3a2d6458");
         /** The model package for Debian and Ubuntu. */
-        static final Asset MODEL_DEB = new Asset("slm-ime-model_2.1.0-1_all.deb",
-                "12a96b2982b188d37bd9a0eb5a888ae635af83d7fcfae0805f2946e927cea82d");
+        static final Asset MODEL_DEB = new Asset("fcitx5-slm-ime-model_1-1_all.deb",
+                "5d283fdcffabea9dde0c291a43c1c4ae5ae9d66105821a725bad575c1f0aa830");
         /** The model package for Fedora. */
-        static final Asset MODEL_RPM = new Asset("slm-ime-model-2.1.0-1.fc44.noarch.rpm",
-                "c7f9e329e0b50157090d03218d64a38db387a86e6b2396436fb78dc7db797a76");
+        static final Asset MODEL_RPM = new Asset("fcitx5-slm-ime-model-1-1.fc44.noarch.rpm",
+                "1dc534389dc443a2690c79bdbdae64489bd0ff1a61d893e43c93092e3d33d354");
         /** The engine package for Ubuntu 24.04 on x86_64. */
-        static final Asset UBUNTU_AMD64 = new Asset("fcitx5-slm-ime_2.1.0-1.ubuntu24.04_amd64.deb",
-                "09eea36c82d4a5ab89c2a8a58ceed4e20cb81427fab4cd7443078c3c802b060c");
+        static final Asset UBUNTU_AMD64 = new Asset("fcitx5-slm-ime_2.5.1-1.ubuntu24.04_amd64.deb",
+                "df64803a047a33d7b606282a56f597f3f7d36d29d5326020b302b52b03a4d9f1");
         /** The engine package for Ubuntu 24.04 on aarch64. */
-        static final Asset UBUNTU_ARM64 = new Asset("fcitx5-slm-ime_2.1.0-1.ubuntu24.04_arm64.deb",
-                "a28bfdb9ed38ea4fe3ce41407af31f4baf532f145ae4b9266d174e1c3e366b88");
+        static final Asset UBUNTU_ARM64 = new Asset("fcitx5-slm-ime_2.5.1-1.ubuntu24.04_arm64.deb",
+                "ca2ca821216afaaa9f60589cba78d7f918b83b297a8a67b99b967458f5ec354a");
     }
 
     /** The name of the target in file names and reports. */

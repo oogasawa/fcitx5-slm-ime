@@ -17,7 +17,7 @@ public enum ReleaseLine {
     /** The tags {@code v1.*}: a conversion server in Java computes a TorchScript model. */
     VERSION_1_5("v1.", "v1.3.0", "model.pt", "-torchscript"),
     /** The tags {@code v2.*}: the engine computes a safetensors model itself. */
-    VERSION_2_5("v2.", "v2.1.0", "model.safetensors", "");
+    VERSION_2_5("v2.", "v2.5.1", "model.safetensors", "");
 
     /** The check of 1.5 that an installation moves to 2.5 with its model; on {@link #SWITCH_TARGET} only. */
     static final String SWITCH_CHECK = "to-2.5";
@@ -155,24 +155,7 @@ public enum ReleaseLine {
             return List.of(new ReleaseTarget.Asset("fcitx5-slm-ime-model-torchscript_1-1_all.deb",
                     "73995e97e497a49e9d8357eb707729e8eda1666b795a564c4a887c86d604ee19"));
         }
-        ReleaseTarget.Asset engine = switch (target) {
-            case UBUNTU2404_AMD64 -> new ReleaseTarget.Asset("fcitx5-slm-ime_2.5.1-1.ubuntu24.04_amd64.deb",
-                    "df64803a047a33d7b606282a56f597f3f7d36d29d5326020b302b52b03a4d9f1");
-            case UBUNTU2404_ARM64 -> new ReleaseTarget.Asset("fcitx5-slm-ime_2.5.1-1.ubuntu24.04_arm64.deb",
-                    "ca2ca821216afaaa9f60589cba78d7f918b83b297a8a67b99b967458f5ec354a");
-            case DEBIAN13_AMD64 -> new ReleaseTarget.Asset("fcitx5-slm-ime_2.5.1-1.deb13_amd64.deb",
-                    "3b8656c102ad16289faec51531ef330b4b4b85c216988d5b065eedad68d4ffc0");
-            case DEBIAN13_ARM64 -> new ReleaseTarget.Asset("fcitx5-slm-ime_2.5.1-1.deb13_arm64.deb",
-                    "1d88f52326ddf07614eadfc5eb96ff41ed05fa28a0004115f7099403bec9a1b5");
-            case FEDORA44_X86_64 -> new ReleaseTarget.Asset("fcitx5-slm-ime-2.5.1-1.fc44.x86_64.rpm",
-                    "814446af1d81d3c7a691710579b46e2cffe5a7bdba5cd7f771320e3d3a2d6458");
-        };
-        ReleaseTarget.Asset model = target.format() == ReleaseTarget.Format.DEB
-                ? new ReleaseTarget.Asset("fcitx5-slm-ime-model_1-1_all.deb",
-                        "5d283fdcffabea9dde0c291a43c1c4ae5ae9d66105821a725bad575c1f0aa830")
-                : new ReleaseTarget.Asset("fcitx5-slm-ime-model-1-1.fc44.noarch.rpm",
-                        "1dc534389dc443a2690c79bdbdae64489bd0ff1a61d893e43c93092e3d33d354");
-        return List.of(engine, model);
+        return previous(target);
     }
 
     /**
