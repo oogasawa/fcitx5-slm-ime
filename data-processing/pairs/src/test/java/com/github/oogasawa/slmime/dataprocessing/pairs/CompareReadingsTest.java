@@ -2,6 +2,7 @@ package com.github.oogasawa.slmime.dataprocessing.pairs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -30,10 +31,26 @@ class CompareReadingsTest {
     }
 
     @Test
-    void theDifferencesAreTheBunsetsuWhoseReadingsDiffer() {
-        assertEquals("今日は(きょうは/こんにちは)",
-                CompareReadings.differences("今日は|晴れ", List.of("きょうは|はれ", "こんにちは|ハレ")));
-        assertEquals("whole", CompareReadings.differences("今日は|晴れ", List.of("きょうは|はれ", "きょうははれ")));
+    void everyBunsetsuWhoseReadingsDifferIsOnePlace() {
+        assertEquals(List.of("1\t今日は\tきょうは\tこんにちは\tきょうは\t\t\t【今日は】良く晴れ",
+                "3\t晴れ\tはれ\tハレ\tばれ\t\t\t今日は良く【晴れ】"),
+                CompareReadings.places("今日は|良く|晴れ",
+                        List.of("きょうは|よく|はれ", "こんにちは|よく|ハレ", "きょうは|ヨク|ばれ")));
+    }
+
+    @Test
+    void inASentenceWithAnEmptyReadingEveryBunsetsuIsInAPlace() {
+        assertEquals(List.of("1-3\t今日は|良く|晴れ\t\tきょうは|よく|はれ\tきょうは|よく|ハレ\t\t\t【今日は良く晴れ】"),
+                CompareReadings.places("今日は|良く|晴れ", List.of("", "きょうは|よく|はれ", "きょうは|よく|ハレ")));
+        assertEquals(List.of("1\t今日は\t\tきょうは\tこんにちは\t\t\t【今日は】良く晴れ",
+                "2-3\t良く|晴れ\t\tよく|はれ\tよく|はれ\t\t\t今日は【良く晴れ】"),
+                CompareReadings.places("今日は|良く|晴れ", List.of("", "きょうは|よく|はれ", "こんにちは|よく|はれ")));
+    }
+
+    @Test
+    void aReadingCutInAnotherWayIsRefused() {
+        assertThrows(IllegalArgumentException.class,
+                () -> CompareReadings.places("今日は|晴れ", List.of("きょうは|はれ", "こんにちははれ")));
     }
 
     @Test
@@ -49,8 +66,8 @@ class CompareReadingsTest {
                 List.of("hiragana\tkanji\tpage\tsource", "アメ\t雨\t1\tw\tskip"), StandardCharsets.UTF_8);
         Path out = dir.resolve("to-check.tsv");
         assertEquals(0, CompareReadings.run(new String[] {out.toString(), "x=" + a, "y=" + parts}));
-        assertEquals(List.of("row\ttext\tx\ty\tdifferences\tcorrect",
-                "1\t今日は|晴れ\tきょうは|はれ\tこんにちは|はれ\t今日は(きょうは/こんにちは)\t"),
+        assertEquals(List.of("row\tbunsetsu\tpart\t1 x\t2 y\tanswer\treading\tsentence",
+                "1\t1\t今日は\tきょうは\tこんにちは\t\t\t【今日は】晴れ"),
                 Files.readAllLines(out));
     }
 
