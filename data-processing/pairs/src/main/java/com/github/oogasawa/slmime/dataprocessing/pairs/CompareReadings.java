@@ -28,7 +28,8 @@ import java.util.stream.Stream;
  * {@code row TAB bunsetsu TAB part TAB reading of each NAME TAB answer TAB reading TAB sentence}. {@code row} is the
  * number of the sentence in the benchmark (1 is the row under the header), {@code bunsetsu} is the number of the
  * bunsetsu in the sentence ({@code 3}, or {@code 3-7} for several), {@code part} is their text, and {@code sentence}
- * is the whole sentence with the part in brackets. A bunsetsu whose readings differ is one place. In a sentence that
+ * is the whole sentence with the part in brackets. The readings are written in hiragana, and a value with a double
+ * quote is quoted as in CSV. A bunsetsu whose readings differ is one place. In a sentence that
  * has an empty reading every bunsetsu has to be checked; the neighbouring bunsetsu in which the other readings agree
  * are one place. The person writes into {@code answer} the number of the right reading (1 is the first NAME), or 0
  * when none is right and then the right reading into {@code reading}. The counts are printed.
@@ -167,7 +168,16 @@ public final class CompareReadings {
      * @return the reading without white space and {@code |}, after NFKC, with katakana turned into hiragana
      */
     static String normal(String reading) {
-        String text = Normalizer.normalize(reading, Normalizer.Form.NFKC).replaceAll("[\\s|]", "");
+        return hiragana(Normalizer.normalize(reading, Normalizer.Form.NFKC).replaceAll("[\\s|]", ""));
+    }
+
+    /**
+     * Turns katakana into hiragana.
+     *
+     * @param text the text
+     * @return the text with every katakana letter replaced by the hiragana letter of the same sound
+     */
+    static String hiragana(String text) {
         StringBuilder sb = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -254,14 +264,24 @@ public final class CompareReadings {
         if (to > from + 1) {
             sb.append('-').append(to);
         }
-        sb.append('\t').append(String.join("|", Arrays.copyOfRange(segments, from, to)));
+        sb.append('\t').append(field(String.join("|", Arrays.copyOfRange(segments, from, to))));
         for (String[] parts : cut) {
             String reading = String.join("|", Arrays.copyOfRange(parts, from, to));
-            sb.append('\t').append(reading.replace("|", "").isBlank() ? "" : reading);
+            sb.append('\t').append(reading.replace("|", "").isBlank() ? "" : field(hiragana(reading)));
         }
-        sb.append("\t\t\t").append(String.join("", Arrays.copyOfRange(segments, 0, from)));
-        sb.append('\u3010').append(String.join("", Arrays.copyOfRange(segments, from, to))).append('\u3011');
-        sb.append(String.join("", Arrays.copyOfRange(segments, to, segments.length)));
+        sb.append("\t\t\t").append(field(String.join("", Arrays.copyOfRange(segments, 0, from))
+                + '\u3010' + String.join("", Arrays.copyOfRange(segments, from, to)) + '\u3011'
+                + String.join("", Arrays.copyOfRange(segments, to, segments.length))));
         return sb.toString();
+    }
+
+    /**
+     * Writes a value so that a spreadsheet reads it back as it is.
+     *
+     * @param value the value
+     * @return the value, in double quotes with its own double quotes doubled when it has any
+     */
+    static String field(String value) {
+        return value.indexOf('"') < 0 ? value : '"' + value.replace("\"", "\"\"") + '"';
     }
 }

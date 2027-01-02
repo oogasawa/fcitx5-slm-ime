@@ -33,18 +33,24 @@ class CompareReadingsTest {
     @Test
     void everyBunsetsuWhoseReadingsDifferIsOnePlace() {
         assertEquals(List.of("1\t今日は\tきょうは\tこんにちは\tきょうは\t\t\t【今日は】良く晴れ",
-                "3\t晴れ\tはれ\tハレ\tばれ\t\t\t今日は良く【晴れ】"),
+                "3\t晴れ\tはれ\tはれ\tばれ\t\t\t今日は良く【晴れ】"),
                 CompareReadings.places("今日は|良く|晴れ",
                         List.of("きょうは|よく|はれ", "こんにちは|よく|ハレ", "きょうは|ヨク|ばれ")));
     }
 
     @Test
     void inASentenceWithAnEmptyReadingEveryBunsetsuIsInAPlace() {
-        assertEquals(List.of("1-3\t今日は|良く|晴れ\t\tきょうは|よく|はれ\tきょうは|よく|ハレ\t\t\t【今日は良く晴れ】"),
+        assertEquals(List.of("1-3\t今日は|良く|晴れ\t\tきょうは|よく|はれ\tきょうは|よく|はれ\t\t\t【今日は良く晴れ】"),
                 CompareReadings.places("今日は|良く|晴れ", List.of("", "きょうは|よく|はれ", "きょうは|よく|ハレ")));
         assertEquals(List.of("1\t今日は\t\tきょうは\tこんにちは\t\t\t【今日は】良く晴れ",
                 "2-3\t良く|晴れ\t\tよく|はれ\tよく|はれ\t\t\t今日は【良く晴れ】"),
                 CompareReadings.places("今日は|良く|晴れ", List.of("", "きょうは|よく|はれ", "こんにちは|よく|はれ")));
+    }
+
+    @Test
+    void aValueWithADoubleQuoteIsQuoted() {
+        assertEquals(List.of("1\t\"\"\"3\"\"の\"\t\"\"\"3\"\"の\"\t\"\"\"3\"\"が\"\t\t\t\"【\"\"3\"\"の】形\""),
+                CompareReadings.places("\"3\"の|形", List.of("\"3\"の|かた", "\"3\"が|かた")));
     }
 
     @Test
