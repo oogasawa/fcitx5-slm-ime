@@ -2,7 +2,7 @@
 %global _vpath_srcdir engine
 
 Name:           fcitx5-slm-ime
-Version:        2.5.1
+Version:        2.6.0
 Release:        1%{?dist}
 Summary:        Japanese input method for fcitx5 based on a small Transformer model
 
@@ -75,6 +75,13 @@ separate morphological analyzer.
 %{_datadir}/fcitx5-slm-ime/
 
 %changelog
+* Sat Jan 02 2027 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.6.0-1
+- Numbers and English words typed inside a Japanese reading stay as typed: 3.14, 1,000, 2027-01-01, UTF-8, printf
+- An English word that is all kana when typed, like make, is offered as a candidate after the kana conversion
+- A number typed right after a conversion starts the next reading, until a key such as Space or an arrow is pressed
+- z/ types the middle dot
+- The list of English words comes from the Debian package wamerican
+
 * Sun Dec 27 2026 Osamu Ogasawara <osamu.ogasawara@gmail.com> - 2.5.1-1
 - The package fcitx5-slm-ime-data and its table of words are removed, with the button of the dictionary editor for it
 

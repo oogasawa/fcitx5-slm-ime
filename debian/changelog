@@ -1,3 +1,17 @@
+fcitx5-slm-ime (2.6.0-1) unstable; urgency=medium
+
+  * Numbers and English words typed inside a Japanese reading stay as typed:
+    3.14, 1,000, 2027-01-01, UTF-8 and printf no longer become kana or
+    Japanese punctuation, so Shift+Space is not needed to type them.
+  * An English word that is all kana when typed, like make, is offered as a
+    candidate after the kana conversion.
+  * A number typed right after a conversion starts the next reading, until a
+    key such as Space or an arrow is pressed.
+  * z/ types the middle dot.
+  * The list of English words comes from the Debian package wamerican.
+
+ -- Osamu Ogasawara <osamu.ogasawara@gmail.com>  Sat, 02 Jan 2027 22:10:00 +0900
+
 fcitx5-slm-ime (2.5.1-1) unstable; urgency=medium
 
   * The package fcitx5-slm-ime-data and its table of words are removed, and

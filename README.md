@@ -42,7 +42,10 @@ SLM IME engine (llm-ime.so, loaded into the fcitx5 process)
 fcitx5 -> application: the preedit, the candidate window and the committed text
 ```
 
-1. While the user types, the engine turns the romaji into hiragana and shows it in the preedit.
+1. While the user types, the engine turns the romaji into hiragana and shows it in the preedit. Numbers, the symbols
+   between them and English words stay as typed (`3.14`, `2027-01-01`, `UTF-8`, `printfde` -> `printfで`), so
+   they are typed without turning SLM IME off. An English word that is all kana when typed, like `make`, becomes kana,
+   and the word is offered among the candidates. `z/` types the middle dot `・`.
 2. When the user presses the convert key, the engine takes the text before the cursor from the application through
    fcitx5. If the application does not provide it, the engine takes the text the user committed before in the same
    input field. The engine gives the converter the reading and the last 100 characters of that text.
@@ -117,7 +120,7 @@ it also reaches rare words, single kanji and proper nouns that a small model is 
 
 ## Install with the Debian packages
 
-The current version is 2.5; [Versions 1, 2 and 2.5](#versions-1-2-and-25) tells how it differs from the earlier ones.
+The current version is 2.6; [Versions 1, 2 and 2.5](#versions-1-2-and-25) tells how it differs from the earlier ones.
 The packages are built for Ubuntu 24.04 and Debian 13; the Ubuntu 24.04 package also installs on Ubuntu 26.04. The
 program consists of two Debian packages:
 
@@ -558,6 +561,10 @@ The model was trained to read such hints, also with wrong words among them, so t
 fits the sentence. The user's own words thus take part in the conversion of the whole sentence, and the words around
 them are chosen together with them. Only when the model fails to write a word, for example because of a kanji it was
 never trained to write, is the word put in afterwards.
+
+Version 2.6 keeps numbers and English words as typed inside a Japanese reading, as step 1 of
+[How it works](#how-it-works) shows. An English word is kept when the romaji leaves a consonant that no kana takes
+and the word is in a list of English words (the Debian package `wamerican` and terms of programming).
 
 Version 1.5 has the functions and the model of version 2.5, but computes the model with PyTorch in a server, as
 version 1 does.
