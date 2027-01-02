@@ -56,8 +56,8 @@ public final class ReadingCleaner {
      * clean_readings.clean_file: reads {@code path}, writes {@code outPath} (UTF-8, "\n"). A run that stops leaves a
      * partial file there; {@code CleanReadingsOp} gives a temporary name for this reason.
      *
-     * <p>The header row and rows with fewer than two columns are copied. Every other row is written with four
-     * columns, and with a fifth column {@code skip} when a bad reading could not be replaced. The whole input file is
+     * <p>The header row and rows with fewer than two columns are copied. Every other row is written with its reading
+     * in hiragana (katakana are converted, also in the rows that need no correction) and with four columns, and with a fifth column {@code skip} when a bad reading could not be replaced. The whole input file is
      * read into memory.
      *
      * @param path    the pairs file to clean
@@ -81,6 +81,7 @@ public final class ReadingCleaner {
                     continue;
                 }
                 counts.merge("rows", 1L, Long::sum);
+                columns.set(0, Checker.hiragana(columns.get(0)));
                 List<String> readingList = split(columns.get(0), '|');
                 List<String> textList = split(columns.get(1), '|');
                 boolean whole;
@@ -211,7 +212,7 @@ public final class ReadingCleaner {
 
     /**
      * The reading of every bunsetsu by Sudachi, from the whole sentence; null where a word crosses a border of the
-     * bunsetsu or has no reading. Words without kanji are written as they stand.
+     * bunsetsu or has no reading. Words without kanji are written as they stand, with katakana turned into hiragana.
      *
      * @param texts the bunsetsu of a sentence, in order
      * @return one reading for each bunsetsu, in hiragana, or null where no reading could be made; all null if
@@ -273,7 +274,7 @@ public final class ReadingCleaner {
                 }
                 pieces.get(bunsetsu).append(reading);
             } else {
-                pieces.get(bunsetsu).append(surface);
+                pieces.get(bunsetsu).append(Checker.hiragana(surface));
             }
         }
         List<String> result = new ArrayList<>(n);

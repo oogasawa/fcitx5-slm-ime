@@ -113,4 +113,23 @@ class CleanReadingsOpTest {
                 + "がっこう|の|やまがわ|で\t学校|の|山川\t1\twiki_x\tskip\n",
                 Files.readString(out.resolve("wiki_0000009_pairs.tsv")));
     }
+
+    /** The reading of every row is written in hiragana, whether the row is corrected or not. */
+    @Test
+    void everyReadingIsWrittenInHiragana(@TempDir Path tmp) throws Exception {
+        Path in = Files.createDirectory(tmp.resolve("in"));
+        Files.writeString(in.resolve("wiki_0000009_pairs.tsv"),
+                "hiragana\tkanji\tpage\tsource\n"
+                + "アンパサンドの|がっこう\tアンパサンドの|学校\t1\twiki_x\n"
+                + "アンパサンドの|まちがい\tアンパサンドの|学校ヴァ\t1\twiki_x\n",
+                StandardCharsets.UTF_8);
+        Path out = tmp.resolve("out");
+        CleanReadingsOp.execute(in, out, CheckerTest.resource("kanjidic2-mini.xml.gz"),
+                CheckerTest.resource("jmdict-mini.tsv"), 1, 0, CleanReadingsOpTest::stub,
+                new PrintStream(new ByteArrayOutputStream()));
+        assertEquals("hiragana\tkanji\tpage\tsource\n"
+                + "あんぱさんどの|がっこう\tアンパサンドの|学校\t1\twiki_x\n"
+                + "あんぱさんどの|がっこうゔぁ\tアンパサンドの|学校ヴァ\t1\twiki_x\n",
+                Files.readString(out.resolve("wiki_0000009_pairs.tsv")));
+    }
 }

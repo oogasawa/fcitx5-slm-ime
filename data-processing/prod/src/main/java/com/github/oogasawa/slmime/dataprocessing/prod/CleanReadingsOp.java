@@ -29,7 +29,7 @@ import java.util.stream.Stream;
 
 /**
  * Java version of {@code prep/clean_readings.py}: checks the reading of every bunsetsu of the {@code *_pairs.tsv}
- * files, corrects what it can, and writes the cleaned files and a log of the changes ({@code changes.tsv}).
+ * files, corrects what it can, turns the katakana of every reading into hiragana, and writes the cleaned files and a log of the changes ({@code changes.tsv}).
  *
  * <p>Arguments as in Python: {@code PAIRS_DIR OUT_DIR --kanjidic F --jmdict F [--checker DIR] [--workers 8]
  * [--limit 0]}, plus {@code --sudachi-dict system.dic} (the Python takes the dictionary of the sudachidict_full
